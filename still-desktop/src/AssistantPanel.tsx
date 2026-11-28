@@ -21,7 +21,7 @@ import {reviewLibraryProposal} from './domain/libraryOrganisation.ts';
 import type {WorkbenchAction} from './domain/workbenchActions.ts';
 
 type AssistantConfirmation='open_saved_apps'|'workspace_actions';
-type Props={libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
+type Props={libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
 type Mention={id:string;label:string};
 type LibraryResourceSource={name:string;path:string;size:number;text:string;notes:string;fileWidgetId:string|null;fileActionAllowed:boolean;truncated:boolean};
 type LibraryResourceContext={name:string;path:string;size:number;text:string;notes:string;prompt:string;fileWidgetId:string|null;fileActionAllowed:boolean;sources:LibraryResourceSource[];noteTarget?:NoteTarget;flashcardTarget?:FlashcardTarget};
@@ -266,7 +266,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
     const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
     if(runWorkbench||appRequest){
-      sending.current=true;setBusy(true);setProgressStage('applying');setPending(prompt);setError('');
+      sending.current=true;setBusy(true);setProgressStage(runWorkbench?'checking':'applying');setPending(prompt);setError('');
       try{
         const outcome=runWorkbench?await runWorkbench(prompt,selectedIds):await openAssistantInstalledApp(appRequest!,locale==='zh-CN');
         if(!alive.current)return;
@@ -274,7 +274,8 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           pendingSelection.current=null;
           const message=outcome.message;
           if(typeof message!=='string'||!message.trim())throw new Error('Still could not confirm the operation result. Check the current workspace before retrying.');
-          setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(message)]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
+          const entry:ChatMessage=!runWorkbench||('receipt' in outcome&&outcome.receipt)?receiptMessage(message):{role:'model',text:message};
+          setMessages(current=>[...current,{role:'user',text:displayPrompt},entry]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
         }
       }catch(reason){if(alive.current)explainTurnFailure(owner.id,reason);return}
       finally{sending.current=false;if(alive.current){setBusy(false);setPending('')}}

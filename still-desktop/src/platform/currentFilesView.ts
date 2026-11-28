@@ -1,6 +1,16 @@
 import type { Workspace } from '../domain/workspaces.ts';
 
 const focusedFiles = new Map<string, string>();
+const lastFocusedWidget = new Map<string, string>();
+
+export function recordWorkspaceWidgetFocus(workspaceId:string,widgetId:string,isFiles:boolean){
+  lastFocusedWidget.set(workspaceId,widgetId);
+  if(isFiles)focusFilesView(workspaceId,widgetId);
+}
+
+export function currentWorkspaceWidget(workspace:Workspace){
+  return workspace.widgets.find(widget=>widget.id===lastFocusedWidget.get(workspace.id)&&!widget.minimized);
+}
 
 export function focusFilesView(workspaceId: string, widgetId: string) {
   focusedFiles.set(workspaceId, widgetId);

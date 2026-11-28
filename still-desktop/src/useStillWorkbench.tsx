@@ -1,4 +1,4 @@
-import {currentFileRequest,currentFilesView,isFilesLocationQuestion} from './platform/currentFilesView.ts';
+import {currentFileRequest,currentFilesView,currentWorkspaceWidget,isFilesLocationQuestion} from './platform/currentFilesView.ts';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceState} from './domain/workspaces.ts';
 import type {InterfaceAction,NoteIdentity,WorkbenchAction} from './domain/workbenchActions.ts';
@@ -102,12 +102,12 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    const action:WorkbenchAction=request.kind==='rename'
     ?{operation:'file.rename',widgetId:view.widgetId,path:source!,name}
     :{operation:'file.createText',widgetId:view.widgetId,path:view.folder?`${view.folder}/${name}`:name,text:''};
-   return{handled:true,message:await executeWorkbench([action],prompt)};
+   return{handled:true,message:await executeWorkbench([action],prompt),receipt:true};
   }
   if(!isDirectRuleRequest(prompt))return{handled:false};
   const result=await runner.createFromText(ruleRequestText(prompt));
   if(result.kind==='unsupported')return{handled:true,message:result.message};
-  if(result.kind==='rule')return{handled:true,message:'Saved the automation rule. You can see its execution results in Rules.'};
+  if(result.kind==='rule')return{handled:true,message:'Saved the automation rule. You can see its execution results in Rules.',receipt:true};
   if(result.kind==='clarification'&&result.code==='layout-mode-required')latest.current.onRuleModeRequired?.(ruleRequestText(prompt));
   return{handled:true,message:result.message};
  };
@@ -115,11 +115,13 @@ export function useStillWorkbench(host:StillWorkbenchHost){
   const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES};
   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);
   const view=workspace&&currentFilesView(workspace,selectedIds);
-  if(!view)return snapshot;
+  const active=workspace&&currentWorkspaceWidget(workspace);
+  const focus=active?{focusedWidget:{id:active.id,type:active.type}}:{};
+  if(!view)return {...snapshot,...focus};
   // Exact relative paths are available for file operations. Other turns get display names only.
   const referencesFiles=/\b(?:file|files|folder|directory|rename)\b|文件|目录/i.test(prompt);
   const {folder,onlyFile,selectedFile,...visible}=view;
-  return {...snapshot,currentFilesView:referencesFiles?view:{
+  return {...snapshot,...focus,currentFilesView:referencesFiles?view:{
    ...visible,
    folderName:folder.split('/').at(-1)||visible.folderName,
    selectedFileName:selectedFile?.split('/').at(-1),

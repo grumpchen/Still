@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type DragEvent,type MouseEvent as ReactMouseEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {registerCanvas} from './platform/canvasCommands.ts';
-import {focusFilesView} from './platform/currentFilesView.ts';
+import {recordWorkspaceWidgetFocus} from './platform/currentFilesView.ts';
 import {Icon} from './Icon.tsx';
 import TimerWidget from './TimerWidget.tsx';
 import {runAiCommand,widgetRegistry} from './widgets.tsx';
@@ -331,8 +331,8 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
     <div className={`canvas-viewport ${overCanvas?'canvas-drop':''} ${activeSnapLayout?'layout-scroll-locked':''}`} ref={viewport} aria-label={t('workspaceCanvas')} onContextMenu={canvasContextMenu}>
        <section className="workspace-canvas" aria-label={t('workspaceWidgets')} style={{width:extent,height}}>
          {widgets.map((w,index)=>{if(w.type!=="tagStatus"&&!matchesWidgetTaskStatus(w,taskStatusFilter))return null;const d=widgetRegistry[w.type],Component=d.component,p=bounded(w,placement(w.type,w.placement)),group=w.type==='group'?groups.find(item=>item.id===w.groupId):undefined,groupCollapsed=!w.minimized&&w.type==='group'&&w.groupCollapsed;const count=widgetCounts.get(w.type)??0;const number=w.instanceNumber;const title=w.title||t('widget_'+w.type)+(count>1?' '+number:'');const relaunchToken=relaunchTokens[w.id]??0,nativeWidget=w.type==='apps',clockVisible=w.clockPluginEnabled&&showClockControl(clockPluginMode,clockPluginColors,w.tagColor,clockPluginColorOverrides),pinIndex=pinnedWidgets.findIndex(item=>item.id===w.id),zIndex=pinIndex>=0?widgets.length+pinIndex+2+(active===w.id?pinnedWidgets.length:0):active===w.id?widgets.length+1:index+1;return <article id={'widget-'+w.id} key={w.id} data-widget-id={w.id} data-group-drop-target={w.type==='group'&&w.groupId?'canvas':undefined} data-group-id={w.type==='group'?w.groupId??undefined:undefined} className={`card canvas-card widget-${w.type} ${w.minimized?'widget-minimized':''} ${w.lockPluginEnabled&&w.locked?'widget-locked':''} ${pinIndex>=0?'widget-pinned':''} ${groupCollapsed?'group-collapsed':''} ${active===w.id?'gesture-card':''} ${w.type==='group'&&!!w.groupId&&w.groupId===canvasGroupDropId?'group-drop-active':''}`} style={{left:p.x,top:p.y,width:p.width,height:p.height,zIndex}}
-        onPointerDownCapture={()=>{if(w.type==='files'&&!w.minimized)focusFilesView(workspaceId,w.id)}}
-        onFocusCapture={()=>{if(w.type==='files'&&!w.minimized)focusFilesView(workspaceId,w.id)}}
+        onPointerDownCapture={()=>{if(!w.minimized)recordWorkspaceWidgetFocus(workspaceId,w.id,w.type==='files')}}
+        onFocusCapture={()=>{if(!w.minimized)recordWorkspaceWidgetFocus(workspaceId,w.id,w.type==='files')}}
         onContextMenu={event=>{
           if(event.defaultPrevented||obscured||!workspaceActive)return;
           const minimizeGesture=event.button===2&&event.ctrlKey===minimizeModifiers.ctrl&&event.altKey===minimizeModifiers.alt&&event.shiftKey===minimizeModifiers.shift&&!event.metaKey;

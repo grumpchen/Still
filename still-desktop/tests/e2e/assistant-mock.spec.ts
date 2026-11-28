@@ -39,7 +39,7 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
    if(command!=='assistant_chat')return original(command,args);
    const {messages,context}=args.request;
    const prompt=messages.at(-1).text;
-   if(prompt==='Set up my study desk.')return {intent:'layout',reply:'A starting layout.',layout:[first],actions:[]};
+   if(prompt==='Set up my study desk.'&&JSON.parse(context).workbench?.focusedWidget?.id===note.id)return {intent:'layout',reply:'A starting layout.',layout:[first],actions:[]};
    if(prompt==='A little farther left.'&&JSON.parse(context).previousLayoutPreview?.[0]?.x===100){
     return {intent:'layout',reply:'Moved the preview left.',layout:[revised],actions:[]};
    }
@@ -49,6 +49,7 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
    throw new Error('Unexpected conversation context.');
   };
  },{note,workspaceId:workspace.id});
+ await page.locator(`[data-widget-id="${note.id}"]`).getByRole('textbox',{name:'Note heading'}).focus();
  await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
  const panel=page.locator('#ai-sidebar'),input=panel.getByLabel('Message Still AI');
  const send=async(prompt:string)=>{await input.fill(prompt);await input.press('Enter')};
