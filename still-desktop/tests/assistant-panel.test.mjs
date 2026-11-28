@@ -533,3 +533,21 @@ test('explicit bulk removal and clearing invoke host callbacks without a confirm
   assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
  }finally{await harness.cleanup()}
 });
+
+test('shows request and action progress, then collapses the operation receipt',async()=>{
+ let finishModel,finishOperation;const response=()=>new Promise(resolve=>finishModel=resolve),actions=[{operation:'layout.delete',layoutId:'layout-1'}];
+ const harness=await mountAssistantHarness({response,props:{workbenchContext:()=>({layouts:[{id:'layout-1',name:'Study'}],files:[],links:[]}),executeWorkbench:async()=>new Promise(resolve=>finishOperation=resolve)}});
+ try{
+  const {window}=harness;await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await harness.send('Delete the Study layout');
+  await waitFor(()=>window.document.querySelector('.assistant-progress')?.textContent.includes('Waiting for the AI response'));
+  assert.match(window.document.querySelector('.assistant-progress').textContent,/Waiting for the AI response/);
+  await act(async()=>finishModel({intent:'workspace_action',reply:'This explanation is not the operation result.',layout:[],actions:[],workbenchActions:actions}));
+  await waitFor(()=>window.document.querySelector('.assistant-progress')?.textContent.includes('Applying the requested change'));
+  assert.match(window.document.querySelector('.assistant-progress').textContent,/Applying the requested change/);
+  await act(async()=>finishOperation('Deleted Study layout. Receipt R-17.'));
+  await waitFor(()=>window.document.querySelector('.assistant-receipt-details'));
+  const receipt=window.document.querySelector('.assistant-receipt-details');assert.equal(receipt.open,false);assert.match(receipt.querySelector('summary').textContent,/Deleted Study layout/);assert.equal(receipt.querySelector('p').textContent,'Deleted Study layout. Receipt R-17.');
+  await act(async()=>receipt.querySelector('summary').click());assert.equal(receipt.open,true);
+ }finally{await harness.cleanup()}
+});

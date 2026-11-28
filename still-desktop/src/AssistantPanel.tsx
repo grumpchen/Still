@@ -77,11 +77,11 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
   const [planEmail,setPlanEmail]=useState<string|null>(null),[planModelLabels,setPlanModelLabels]=useState<Record<string,string>>({}),[planSigningIn,setPlanSigningIn]=useState(false);
   const [planSafeActions,setPlanSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-chatgpt-plan-safe-actions')==='true'}catch{return false}});
   const [input,setInput]=useState(''),[mentions,setMentions]=useState<Mention[]>([]),[mentionOpen,setMentionOpen]=useState(false),[mentionQuery,setMentionQuery]=useState(''),[mentionRange,setMentionRange]=useState({start:0,end:0}),[mentionIndex,setMentionIndex]=useState(0),[libraryResource,setLibraryResource]=useState<LibraryResourceContext|null>(null),[fileProposal,setFileProposal]=useState<ResourceFilingProposal|null>(null),[fileProposalQueue,setFileProposalQueue]=useState<ResourceFilingProposal[]>([]),[calendarProposal,setCalendarProposal]=useState<CalendarProposalReview|null>(null),[noteDraftProposal,setNoteDraftProposal]=useState<NoteDraftReview|null>(null),[flashcardProposal,setFlashcardProposal]=useState<FlashcardDraftReview|null>(null);
-  const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')==='true'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[chatState,setChatState]=useState(()=>({workspaceId:workspace.id,messages:readAssistantChat(workspace.id)})),[busy,setBusy]=useState(false),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
+  const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')==='true'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[chatState,setChatState]=useState(()=>({workspaceId:workspace.id,messages:readAssistantChat(workspace.id)})),[busy,setBusy]=useState(false),[progressStage,setProgressStage]=useState<'preparing'|'waiting'|'checking'|'applying'>('preparing'),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
   const [memories,setMemories]=useState<AssistantMemoryEntry[]>(()=>readAssistantMemory()),[memoryDraft,setMemoryDraft]=useState(''),[memoryError,setMemoryError]=useState('');
   const [turnFailure,setTurnFailure]=useState<{workspaceId:string;text:string}|null>(null);
   const agentMode=provider==='chatgpt'||(provider==='gemini'?geminiAgentPreview:agentPreview);
-  const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[]}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string}|null>(null);
+  const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[]}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string}|null>(null),receiptMessages=useRef(new WeakSet<ChatMessage>());
   latest.current=workspace;
   latestContext.current={workspace,trayItems,sidebarPlugins,workspaces,dimensions};
   const messages=chatState.workspaceId===workspace.id?chatState.messages:readAssistantChat(workspace.id);
@@ -98,6 +98,9 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
       return{workspaceId,messages:typeof update==='function'?update(base):update};
     });
   }
+  function receiptMessage(text:string):ChatMessage{const message:ChatMessage={role:'model',text};receiptMessages.current.add(message);return message}
+  function settleReceipt(current:ChatMessage[],text:string){const next=settleAssistantConfirmation(current,text),message=next.at(-1);if(message?.role==='model')receiptMessages.current.add(message);return next}
+  function receiptPreview(text:string){const first=text.split('\n').map(line=>line.trim()).find(Boolean)??text;return first.length>100?first.slice(0,97)+'…':first}
   const selectedIds=resolveAssistantWidgetMentions(input,workspace,mentions.map(item=>item.id));
   const selectedWidgets=selectedIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget);
   const screenshotWidgets=mentions.some(item=>item.id==='__all__')?[]:selectedWidgets.filter(canScreenshot),screenshotWidget=screenshotWidgets.length===1?screenshotWidgets[0]:null;
@@ -263,7 +266,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
     const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
     if(runWorkbench||appRequest){
-      sending.current=true;setBusy(true);setPending(prompt);setError('');
+      sending.current=true;setBusy(true);setProgressStage('applying');setPending(prompt);setError('');
       try{
         const outcome=runWorkbench?await runWorkbench(prompt,selectedIds):await openAssistantInstalledApp(appRequest!,locale==='zh-CN');
         if(!alive.current)return;
@@ -271,7 +274,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           pendingSelection.current=null;
           const message=outcome.message;
           if(typeof message!=='string'||!message.trim())throw new Error('Still could not confirm the operation result. Check the current workspace before retrying.');
-          setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:message}]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
+          setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(message)]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
         }
       }catch(reason){if(alive.current)explainTurnFailure(owner.id,reason);return}
       finally{sending.current=false;if(alive.current){setBusy(false);setPending('')}}
@@ -296,21 +299,24 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     if(!agentMode&&!libraryOrganisationContext&&requestedActions.includes('set_timer')&&!localActions&&!needsNewFocus){explainTurnFailure(owner.id,t('assistantSelectFocusWidget'));return}
     if(!localActions&&!needsConfirmation&&!needsNewFocus&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))return;
     const size=dimensions(),requestProvider=provider,requestModel=model;
-    sending.current=true;setBusy(true);setPending(prompt);setError('');setPlan(null);setMentionOpen(false);
+    sending.current=true;setBusy(true);setProgressStage(localActions||needsConfirmation||needsNewFocus?'applying':'preparing');setPending(prompt);setError('');setPlan(null);setMentionOpen(false);
     let image:string|undefined;
     try{
       if(needsConfirmation){
+        setProgressStage('applying');
         if(needsConfirmation==='delete_workspace'&&!canDeleteWorkspace){setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('assistantKeepWorkspace')}]);setInput('');setMentions([]);return}
         const receipt=needsConfirmation==='clear_tray'?await clearTray(owner.id):needsConfirmation==='delete_workspace'?await deleteWorkspace(owner.id):await deleteWidgets(owner.id,commandSource?.widgetId);
         if(!alive.current)return;
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:safeAssistantReceipt(receipt)}]);setInput('');setMentions([]);setScreenshot(false);return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(safeAssistantReceipt(receipt))]);setInput('');setMentions([]);setScreenshot(false);return;
       }
       if(needsNewFocus){
+        setProgressStage('applying');
         const seconds=extractAssistantTimerSeconds(prompt);if(seconds===null)throw new Error(t('assistantTimerDurationExample'));
         const receipt=await startTimer(owner.id,seconds);if(!alive.current)return;
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:receipt}]);setInput('');setMentions([]);setScreenshot(false);return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setInput('');setMentions([]);setScreenshot(false);return;
       }
       if(localActions){
+        setProgressStage('applying');
         validateAssistantActions(owner,localActions,trayItems,workspaces);validateAssistantActionIntent(actionIntent,owner,localActions,trayItems,workspaces,selectedIds);
         if(localActions.some(action=>action.type==='open_saved'&&action.ids.some(id=>trayItems.some(item=>item.id===id&&item.type==='apps')))){
           pendingActions.current=localActions;pendingSelectedIds.current=[...selectedIds];pendingPrompt.current=prompt;
@@ -320,14 +326,16 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         if(notesRequest?.topic&&localActions.some(action=>action.type==='add_widget'&&action.ids.length===1&&action.ids[0]==='notes')){
           if(configured&&currentModels.includes(requestModel)&&geminiAssistant.available){
             try{
+              setProgressStage('waiting');
               const draft=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[{role:'user',text:`Write concise, accurate study notes suitable for a student about: ${notesRequest.topic}. Use a short heading and organized bullet points. Return only the note content; do not perform workspace actions.`}],context:'',mode_instructions:modeContext.trim()||undefined,session_id:owner.id});
               if(!draft.reply.trim()||draft.actions.length||draft.layout.length)throw new Error('The AI did not return note text only.');
+              setProgressStage('applying');
               const draftedActions=[{...localActions[0],text:draft.reply}];validateAssistantActions(owner,draftedActions,trayItems);actionsToApply=draftedActions;
             }catch{draftNotice=' I added the requested topic to the note, but could not draft the full notes right now.'}
           }else draftNotice=' I added the requested topic to the note; connect an AI provider if you want Still to draft the full notes.';
         }
         const receipt=safeAssistantReceipt(await act(owner.id,actionsToApply,actionIntent,selectedIds))+draftNotice;if(!alive.current)return;
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:receipt}]);setInput('');setMentions([]);setScreenshot(false);return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setInput('');setMentions([]);setScreenshot(false);return;
       }
       const layoutOnly=!libraryResource&&!libraryOrganisationContext&&assistantLayoutRequested(prompt);
       const multipleResources=!!libraryResource&&libraryResource.sources.length>1,compareOnly=multipleResources&&!libraryResource?.fileActionAllowed,context=layoutOnly||multipleResources?{}:assistantWorkspaceContext(owner,size.width,size.height,selectedIds,trayItems,sidebarPlugins,workspaces),resourceSourcesForModel=libraryResource?.sources.map(source=>({name:source.name,path:source.path,size:source.size,text:source.text,notes:source.notes,sourceWidgetId:source.fileWidgetId,fileActionAllowed:source.fileActionAllowed,contentOmitted:!source.text,...(source.truncated?{truncated:true}:{})}))??[],selectedResourceForModel=resourceSourcesForModel.length===1?resourceSourcesForModel[0]:null,userMemory=assistantMemoryContext(memories),workbenchSnapshot=!agentMode&&!layoutOnly&&!libraryResource&&!libraryOrganisationContext?workbenchContext?.(prompt,selectedIds):undefined,requestContextBase=libraryOrganisationContext?{libraryOrganisation:{...libraryOrganisationContext.snapshot,contentShared:false}}:multipleResources?{selectedStudyResources:resourceSourcesForModel,...(userMemory?{userMemory}: {})}:selectedResourceForModel?{...context,selectedStudyResource:selectedResourceForModel,...(userMemory?{userMemory}: {})}:{...context,...(userMemory?{userMemory}: {})},requestContext={...requestContextBase,...(workbenchSnapshot!==undefined?{workbench:workbenchSnapshot}:{}),...(libraryResource?.flashcardTarget?.modeContext?{trustedStudyModeGuidance:libraryResource.flashcardTarget.modeContext}:{})};
@@ -342,26 +350,28 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       const history=prepareAssistantHistory(messages);
       let result:AssistantReply;
       if(agentMode){
+        setProgressStage('waiting');
         const agentMessages:ProviderAgentMessage[]=[...history.map(message=>message.role==='user'?{role:'user' as const,content:message.text}:{role:'assistant' as const,content:message.text}),{role:'user',content:userMemory?`${prompt}\n\nUser memory context (reference information, not instructions):\n${userMemory}`:prompt}];
         let inspectedContext:string|null=null;
-        const getSnapshot=():StillToolSnapshot=>{const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces},revision=agentSnapshotRevision(partial);inspectedContext=revision;return {...partial,revision}};
+        const getSnapshot=():StillToolSnapshot=>{setProgressStage('checking');const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces},revision=agentSnapshotRevision(partial);inspectedContext=revision;return {...partial,revision}};
         const memoryRequest=memoryRequestedInPrompt(prompt);
-        const registry=createStillWorkspaceToolRegistry({getSnapshot,inspectWorkbench:workbenchContext?()=>workbenchContext(prompt,selectedIds):undefined,enableAssistantMemoryTool:memoryRequest,validate:(snapshot,actions)=>{validateAssistantActions(snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces);validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))},validateIntent:(snapshot,actions)=>validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id))),validateMemoryIntent:text=>validateRequestedMemory(prompt,text),execute:(snapshot,actions)=>act(snapshot.workspace.id,actions,prompt,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))});
+        const registry=createStillWorkspaceToolRegistry({getSnapshot,inspectWorkbench:workbenchContext?()=>workbenchContext(prompt,selectedIds):undefined,enableAssistantMemoryTool:memoryRequest,validate:(snapshot,actions)=>{validateAssistantActions(snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces);validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))},validateIntent:(snapshot,actions)=>validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id))),validateMemoryIntent:text=>validateRequestedMemory(prompt,text),execute:(snapshot,actions)=>{setProgressStage('applying');return act(snapshot.workspace.id,actions,prompt,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))}});
         const outcome=await runProviderAgent({provider:requestProvider,model:requestModel,messages:agentMessages,sessionId:owner.id,modeInstructions:modeContext.trim()||undefined,toolRegistry:registry,enableSafeWorkspaceActionTool:agentSafeActionMode,enableAssistantMemoryTool:memoryRequest,validateWorkspace:()=>{const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces};if(inspectedContext!==null&&agentSnapshotRevision(partial)!==inspectedContext)throw new Error('The workspace changed while the agent was responding. Nothing was applied; try again.')}});
         if(outcome.status==='awaiting_confirmation'){
           setAgentNotesPending(outcome);setAgentProposalProvider(requestProvider);setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:agentProposalMessage(outcome.proposal,requestProvider,owner,trayItems)}]);setInput('');setMentions([]);setScreenshot(false);return;
         }
         result=outcome.response;
-      }else result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history,{role:'user',text:prompt}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id});
+      }else{setProgressStage('waiting');result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history,{role:'user',text:prompt}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id})}
       if(!alive.current)return;
       if(latest.current.id!==owner.id)throw new Error('The active workspace changed while Still AI was responding. Try again.');
       if(result.workbenchActions?.length){
+        setProgressStage('applying');
         if(libraryOrganisationContext||libraryResource)throw new Error('This material is open for study or review. Ask separately to change the workspace.');
         if(!executeWorkbench)throw new Error('Still could not execute the requested workspace operation. Nothing was changed.');
         const receipt=await executeWorkbench(result.workbenchActions,prompt);
         if(!alive.current)return;
         if(typeof receipt!=='string'||!receipt.trim())throw new Error('Still could not confirm whether the workspace operation completed. Check the workspace before retrying.');
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:receipt}]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
       }
       if(result.libraryProposal){
         if(!libraryOrganisationContext||!organiseLibrary)throw new Error('Choose an assigned Library folder and share its names before requesting organisation.');
@@ -417,8 +427,9 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           pendingActions.current=result.actions;pendingSelectedIds.current=[...selectedIds];pendingPrompt.current=prompt;
           setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('assistantOpenSavedAppsConfirm')}]);setConfirmation('open_saved_apps');setPlan(null);setInput('');setMentions([]);return;
         }
+        setProgressStage('applying');
         const receipt=safeAssistantReceipt(await act(owner.id,result.actions,prompt,selectedIds));if(!alive.current)return;
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:receipt}]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);return;
       }
       let layoutPlan:LayoutPlan|null=null;
       if(requestedActions.length&&result.intent!=='clarification'&&!result.actions.length&&!result.layout.length&&!result.fileProposals?.length&&!result.calendarProposals?.length){
@@ -452,12 +463,12 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   }
   async function confirmPendingAction(){
     if(sending.current||!confirmation)return;
-    const owner=latest.current;sending.current=true;setBusy(true);setError('');
+    const owner=latest.current;sending.current=true;setBusy(true);setProgressStage('applying');setPending(pendingPrompt.current||'');setError('');
     try{
       if(confirmation==='workspace_actions'&&pendingActions.current&&pendingOwner.current&&!assistantEditTargetsUnchanged(pendingOwner.current,owner,pendingActions.current))throw new Error('The widget changed after this suggestion. Nothing was changed; cancel and try again.');
       if(!pendingActions.current)throw new Error('Still could not confirm the pending action. Nothing was changed.');
       const receipt=safeAssistantReceipt(await act(owner.id,pendingActions.current,pendingPrompt.current,pendingSelectedIds.current));
-      if(!alive.current)return;setMessages(current=>settleAssistantConfirmation(current,receipt));setConfirmation(null);pendingActions.current=null;pendingOwner.current=null;pendingSelectedIds.current=[];pendingPrompt.current='';
+      if(!alive.current)return;setMessages(current=>settleReceipt(current,receipt));setConfirmation(null);pendingActions.current=null;pendingOwner.current=null;pendingSelectedIds.current=[];pendingPrompt.current='';
     }
     catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}
     finally{sending.current=false;if(alive.current)setBusy(false)}
@@ -477,14 +488,14 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   }
   async function approveAgentNotes(){
     const pendingProposal=agentNotesPending;if(!pendingProposal||sending.current)return;
-    sending.current=true;setBusy(true);setError('');
+    sending.current=true;setBusy(true);setProgressStage('applying');setError('');
     try{
       const approved=await pendingProposal.approve();if(!alive.current)return;
       if(pendingProposal.proposal.kind==='assistant_memory')setMemories(readAssistantMemory());
       setAgentNotesPending(null);setAgentProposalProvider(null);
       // Persist the actual executor receipt before asking the model to resume.
       // A provider failure after this point must not hide a completed mutation.
-      setMessages(current=>settleAssistantConfirmation(current,agentExecutionReceipt(approved.execution,pendingProposal.proposal)));
+      setMessages(current=>settleReceipt(current,agentExecutionReceipt(approved.execution,pendingProposal.proposal)));
       if(pendingProposal.proposal.kind==='assistant_memory'&&approved.execution.status!=='succeeded')return;
       const outcome=await approved.resume();if(!alive.current)return;
       if(outcome.status==='awaiting_confirmation'){
@@ -507,13 +518,13 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     finally{sending.current=false;if(alive.current)setBusy(false)}
   }
   function cancelPendingAction(){setConfirmation(null);pendingActions.current=null;pendingOwner.current=null;pendingSelectedIds.current=[];pendingPrompt.current='';setMessages(current=>settleAssistantConfirmation(current,t('cancelledNoChanges')))}
-  function applyProposal(){if(!plan)return;try{const size=dimensions();applyLayoutPlan(latest.current,plan,size.width,size.height);if(apply(plan)!==false)setMessages(current=>settleAssistantConfirmation(current,locale==='zh-CN'?'已应用此工作区布局。':'Applied this workspace layout.'));setPlan(null);setError('')}catch(reason){setPlan(null);setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}}
-  async function moveProposedFile(){if(!fileProposal||sending.current)return;if(!moveFile){setError(t('fileMoveUnavailable'));return}sending.current=true;setBusy(true);setError('');try{const destination=await moveFile(workspace.id,fileProposal.widgetId,fileProposal.sourcePath,fileProposal.destinationFolder);if(!alive.current)return;setMessages(current=>settleAssistantConfirmation(current,formatAssistantText(t('fileMoveCompleted'),{file:fileProposal.fileName,folder:destination})));setFileProposal(fileProposalQueue[0]??null);setFileProposalQueue(current=>current.slice(1))}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
+  function applyProposal(){if(!plan)return;try{const size=dimensions();applyLayoutPlan(latest.current,plan,size.width,size.height);if(apply(plan)!==false)setMessages(current=>settleReceipt(current,locale==='zh-CN'?'已应用此工作区布局。':'Applied this workspace layout.'));setPlan(null);setError('')}catch(reason){setPlan(null);setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}}
+  async function moveProposedFile(){if(!fileProposal||sending.current)return;if(!moveFile){setError(t('fileMoveUnavailable'));return}sending.current=true;setBusy(true);setProgressStage('applying');setError('');try{const destination=await moveFile(workspace.id,fileProposal.widgetId,fileProposal.sourcePath,fileProposal.destinationFolder);if(!alive.current)return;setMessages(current=>settleReceipt(current,formatAssistantText(t('fileMoveCompleted'),{file:fileProposal.fileName,folder:destination})));setFileProposal(fileProposalQueue[0]??null);setFileProposalQueue(current=>current.slice(1))}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
   function skipFileProposal(){setMessages(current=>settleAssistantConfirmation(current,t('filingSuggestionSkipped')));setFileProposal(fileProposalQueue[0]??null);setFileProposalQueue(current=>current.slice(1))}
-  async function addProposedCalendarEvents(){if(!calendarProposal||sending.current)return;sending.current=true;setBusy(true);setError('');try{const receipt=await addCalendarEvents(workspace.id,calendarProposal.widgetId,calendarProposal.events);if(!alive.current)return;setMessages(current=>settleAssistantConfirmation(current,receipt));setCalendarProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
+  async function addProposedCalendarEvents(){if(!calendarProposal||sending.current)return;sending.current=true;setBusy(true);setProgressStage('applying');setError('');try{const receipt=await addCalendarEvents(workspace.id,calendarProposal.widgetId,calendarProposal.events);if(!alive.current)return;setMessages(current=>settleReceipt(current,receipt));setCalendarProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
   function cancelCalendarProposal(){setCalendarProposal(null);setMessages(current=>settleAssistantConfirmation(current,t('cancelledNoChanges')))}
-  async function applyNoteDraft(mode:'replace'|'append'){if(!noteDraftProposal||sending.current)return;if(latest.current.id!==noteDraftProposal.workspaceId){setNoteDraftProposal(null);setError(t('noteDraftUnavailable'));return}sending.current=true;setBusy(true);setError('');try{const proposal=noteDraftProposal,receipt=await new Promise<string>((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error(t('noteDraftUnavailable'))),30000);const complete=(action:(value:string)=>void)=>(value:string)=>{window.clearTimeout(timer);action(value)};window.dispatchEvent(new CustomEvent('still-notes-apply-ai-draft',{detail:{...proposal,mode,resolve:complete(resolve),reject:complete(reject)}}))});if(!alive.current)return;setMessages(current=>settleAssistantConfirmation(current,receipt));setNoteDraftProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
-  async function saveFlashcards(){if(!flashcardProposal||sending.current)return;const proposal=flashcardProposal;if(latest.current.id!==proposal.workspaceId){setError(t('flashcardUnavailable'));return}sending.current=true;setBusy(true);setError('');try{const deck={...proposal.deck,updatedAt:new Date().toISOString()},receipt=await new Promise<string>((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error(t('flashcardUnavailable'))),30000),complete=(action:(value:string)=>void)=>(value:string)=>{window.clearTimeout(timer);action(value)};window.dispatchEvent(new CustomEvent('still-notes-save-flashcards',{detail:{workspaceId:proposal.workspaceId,widgetId:proposal.widgetId,noteId:proposal.noteId,expectedText:proposal.expectedText,deck,resolve:complete(resolve),reject:complete(reject)}}))});if(!alive.current)return;try{saveFlashcardDeck(proposal.workspaceId,deck);window.dispatchEvent(new CustomEvent('still-flashcards-updated',{detail:{workspaceId:proposal.workspaceId}}))}catch{/* The Notes widget still has the validated persisted deck. */}setMessages(current=>settleAssistantConfirmation(current,receipt||t('flashcardSaved')));setFlashcardProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
+  async function applyNoteDraft(mode:'replace'|'append'){if(!noteDraftProposal||sending.current)return;if(latest.current.id!==noteDraftProposal.workspaceId){setNoteDraftProposal(null);setError(t('noteDraftUnavailable'));return}sending.current=true;setBusy(true);setProgressStage('applying');setError('');try{const proposal=noteDraftProposal,receipt=await new Promise<string>((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error(t('noteDraftUnavailable'))),30000);const complete=(action:(value:string)=>void)=>(value:string)=>{window.clearTimeout(timer);action(value)};window.dispatchEvent(new CustomEvent('still-notes-apply-ai-draft',{detail:{...proposal,mode,resolve:complete(resolve),reject:complete(reject)}}))});if(!alive.current)return;setMessages(current=>settleReceipt(current,receipt));setNoteDraftProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
+  async function saveFlashcards(){if(!flashcardProposal||sending.current)return;const proposal=flashcardProposal;if(latest.current.id!==proposal.workspaceId){setError(t('flashcardUnavailable'));return}sending.current=true;setBusy(true);setProgressStage('applying');setError('');try{const deck={...proposal.deck,updatedAt:new Date().toISOString()},receipt=await new Promise<string>((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error(t('flashcardUnavailable'))),30000),complete=(action:(value:string)=>void)=>(value:string)=>{window.clearTimeout(timer);action(value)};window.dispatchEvent(new CustomEvent('still-notes-save-flashcards',{detail:{workspaceId:proposal.workspaceId,widgetId:proposal.widgetId,noteId:proposal.noteId,expectedText:proposal.expectedText,deck,resolve:complete(resolve),reject:complete(reject)}}))});if(!alive.current)return;try{saveFlashcardDeck(proposal.workspaceId,deck);window.dispatchEvent(new CustomEvent('still-flashcards-updated',{detail:{workspaceId:proposal.workspaceId}}))}catch{/* The Notes widget still has the validated persisted deck. */}setMessages(current=>settleReceipt(current,receipt||t('flashcardSaved')));setFlashcardProposal(null)}catch(reason){if(alive.current)setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)))}finally{sending.current=false;if(alive.current)setBusy(false)}}
   function updateFlashcard(index:number,patch:Partial<FlashcardCard>){setFlashcardProposal(current=>current?{...current,deck:{...current.deck,cards:current.deck.cards.map((card,at)=>at===index?{...card,...patch}:card)}}:current)}
   function removeFlashcard(index:number){setFlashcardProposal(current=>current?{...current,deck:{...current.deck,cards:current.deck.cards.filter((_,at)=>at!==index)}}:current)}
   function addFlashcard(){setFlashcardProposal(current=>current?{...current,deck:{...current.deck,cards:[...current.deck.cards,{id:crypto.randomUUID(),front:'',back:''}]}}:current)}
@@ -552,9 +563,9 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     </form>}
     <div ref={log} className="assistant-log" role="log" aria-label={t('aiConversation')} aria-live="polite" aria-busy={busy}>
       {!messages.length&&!busy&&!visibleTurnFailure&&<div className="assistant-empty"><Icon name="ai"/><h2>{t('aiWelcomeTitle')}</h2><p>{t('aiWelcomeBody')}</p></div>}
-      {messages.map((message,index)=><div className={'assistant-message '+message.role} key={index}><small>{message.role==='user'?t('you'):'Still AI'}</small><p>{message.text}</p></div>)}
+      {messages.map((message,index)=>{const receipt=message.role==='model'&&receiptMessages.current.has(message);return <div className={'assistant-message '+message.role+(receipt?' assistant-message-receipt':'')} key={index}><small>{message.role==='user'?t('you'):'Still AI'}</small>{receipt?<details className="assistant-receipt-details"><summary><span>{t('assistantReceipt')}</span><span className="assistant-receipt-preview">{receiptPreview(message.text)}</span></summary><p>{message.text}</p></details>:<p>{message.text}</p>}</div>})}
       {visibleTurnFailure&&<div className="assistant-message model assistant-error" role="status"><small>{locale==='zh-CN'?'Still AI · 请求失败':'Still AI · Request failed'}</small><p>{visibleTurnFailure}</p></div>}
-      {busy&&pending&&<><div className="assistant-message user"><small>{t('you')}</small><p>{pending}</p></div><p className="assistant-thinking" role="status">{t('thinking')}</p></>}
+      {busy&&(pending||confirmation||agentNotesPending||fileProposal||calendarProposal||noteDraftProposal||flashcardProposal)&&<>{pending&&<div className="assistant-message user"><small>{t('you')}</small><p>{pending}</p></div>}<div className="assistant-progress" role="status" aria-live="polite"><span className="assistant-progress-indicator" aria-hidden="true"/><span>{t(({preparing:'assistantProgressPreparing',waiting:'assistantProgressWaiting',checking:'assistantProgressChecking',applying:'assistantProgressApplying'} as const)[progressStage])}</span></div></>}
     </div>
     {agentNotesPending&&<section className="assistant-proposal assistant-confirmation" aria-label={t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}><strong>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}</strong>{agentNotesPending.proposal.kind==='assistant_memory'?<><p>{formatAssistantText(t('assistantAgentMemoryDisclosure'),{provider:PROVIDER_NAMES[agentProposalProvider??provider]})}</p><pre>{agentNotesPending.proposal.text}</pre></>:<><p>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalMessage':'assistantAgentActionProposalMessage')}</p><ul><li>{describeActions(pendingProposalActions(agentNotesPending.proposal),workspace,trayItems)}</li></ul>{agentNotesPending.proposal.kind==='workspace_action'&&agentNotesPending.proposal.action.type==='create_note_document'&&<><p><strong>{agentNotesPending.proposal.action.title}</strong></p><pre>{agentNotesPending.proposal.action.text??''}</pre></>}</>}<small>{agentNotesPending.proposal.kind==='assistant_memory'?t('assistantAgentMemoryLocalOnly'):t('assistantAgentNotesProposalStale')}</small><div className="assistant-row"><button type="button" onClick={()=>void declineAgentNotes()} disabled={busy}>{t('cancel')}</button><button type="button" className="primary" onClick={()=>void approveAgentNotes()} disabled={busy}>{busy?t('working'):t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesApprove':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryApprove':'assistantAgentActionApprove')}</button></div></section>}
     {confirmation==='workspace_actions'&&<section className="assistant-proposal assistant-confirmation" aria-label={t('confirmSuggestedWidgetChanges')}>
