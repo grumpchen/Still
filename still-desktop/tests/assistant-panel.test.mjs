@@ -20,7 +20,7 @@ async function mountAssistantHarness({response,configured=true,props={}}={}){
  for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
  window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};window.localStorage.setItem('still-assistant-share-workspace-image','false');
- mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='assistant_chat')return response??{intent:'chat',reply:'No changes.',layout:[],actions:[]};return null},{shouldMockEvents:true});
+ mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='assistant_chat')return (typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};return null},{shouldMockEvents:true});
  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),workspace=createWorkspace('Study',[]);root=createRoot(window.document.querySelector('#root'));
  const callback=async()=>'';
  await act(async()=>root.render(createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,...props})));
@@ -454,6 +454,28 @@ test('a generic layout request sends canvas geometry without large workbench con
   const request=harness.calls.find(call=>call.command==='assistant_chat').args.request;
   assert.equal(request.messages.at(-1).text,'make me a good layout');
   assert.deepEqual(Object.keys(JSON.parse(request.context)),['canvasAndWidgets']);
+ }finally{await harness.cleanup()}
+});
+
+test('the model can resolve an indirect layout follow-up and Still previews it before applying',async()=>{
+ const workspace=createWorkspace('Study',['notes']),note=workspace.widgets[0];
+ const first='Give my desk a little breathing room.';
+ const followUp='Start by putting the note closer to the left edge.';
+ let applied=null;
+ const harness=await mountAssistantHarness({props:{workspace,apply:plan=>{applied=plan}},response:request=>{
+  if(request.messages.at(-1).text===first)return{intent:'clarification',reply:'Which part of the workspace should I focus on?',layout:[],actions:[]};
+  assert.deepEqual(request.messages.map(message=>message.text),[first,'Which part of the workspace should I focus on?',followUp]);
+  return{intent:'layout',reply:'I prepared a new position for the note.',layout:[{id:note.id,...note.placement,x:26,y:30}],actions:[]};
+ }});
+ try{
+  await waitFor(()=>harness.window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await harness.send(first);
+  await harness.send(followUp);
+  const preview=harness.window.document.querySelector('[aria-label="Proposed layout"]');
+  assert.ok(preview,harness.window.document.querySelector('.assistant-log').textContent);
+  assert.equal(applied,null);
+  await act(async()=>preview.querySelector('button.primary').click());
+  assert.equal(applied.items[0].x,26);
  }finally{await harness.cleanup()}
 });
 

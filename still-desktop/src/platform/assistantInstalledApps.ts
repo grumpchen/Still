@@ -3,7 +3,16 @@ import {appPanel} from './appPanel.ts';
 
 export async function openAssistantInstalledApp(request:NonNullable<ReturnType<typeof installedAppRequest>>,zh:boolean){
  if(!appPanel.available)return {handled:true,message:zh?'请在 Still 的 Windows 桌面版中打开已安装的应用。':'Open installed apps from the Still desktop app on Windows.'};
- const {exact,candidates}=matchInstalledApp(await appPanel.installedForAssistant(),request);
+ const matches=await appPanel.installedForAssistant().then(apps=>{
+  if(!Array.isArray(apps))throw new Error(zh?'无法读取 Windows 应用列表。':'Still could not read the Windows app list.');
+  return matchInstalledApp(apps,request);
+ }).catch(reason=>{
+  if(request.explicit||request.alias)throw reason;
+  // A speculative app lookup should not swallow an ordinary conversation turn.
+  return null;
+ });
+ if(!matches)return {handled:false};
+ const {exact,candidates}=matches;
  if(candidates.length===0){
   if(!request.explicit&&!request.alias)return {handled:false};
   return {handled:true,message:zh?`在 Windows 的应用快捷方式和下载文件夹里找不到「${request.name}」。`:`I couldn’t find “${request.name}” in Windows app shortcuts or Downloads.`};

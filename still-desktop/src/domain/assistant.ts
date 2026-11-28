@@ -703,7 +703,7 @@ export function assistantEditClarification(text:string):string|null{
   if(target==='timetable')return 'Sure—what should I change in the timetable? Tell me which class or event and the new details.';
   if(target==='notes')return 'Sure—what should I change in the note: its title, formatting, or text?';
   if(target==='tagStatus')return 'Sure—which Tag Color Status setting should I change, and what should its new value be?';
-  return 'Sure—what exact change should I make, and in which widget?';
+  return null;
 }
 export function assistantReplyNeedsClarification(reply:string):boolean{
   return reply.includes('?')&&/\b(?:what|which|where|when|who|how|do you mean|could you clarify|please specify|would you like me to|should I)\b/i.test(reply);

@@ -259,10 +259,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const timerFollowUp=waitingForSelection&&pendingTimerWidgetIds?resolveAssistantTimerDurationReply(waitingForSelection.prompt,displayPrompt):null;
     const selectedIds=timerFollowUp&&pendingTimerWidgetIds?pendingTimerWidgetIds:mentionIds.length?mentionIds:nameMatches.length===1?[nameMatches[0].id]:focusMatches.map(widget=>widget.id);
     const selectionOnly=focusMatches.length>0||selectedIds.length===1&&(nameMatches.length===1||/^(?:|this one|this widget|this timetable)[.!?]*$/i.test(removeAssistantWidgetMention(displayPrompt,owner,selectedIds[0]).trim()));
-    const previousUserMessage=[...messages].reverse().find(message=>message.role==='user');
-    const layoutFollowUp=/^(?:no[,，]?\s+)?(?:a|the) layout[.!]?$/i.test(displayPrompt)
-      &&!!previousUserMessage&&assistantLayoutRequested(previousUserMessage.text);
-    const prompt=timerFollowUp??(selectionOnly&&waitingForSelection?waitingForSelection.prompt:layoutFollowUp?'Arrange the widgets in this workspace into a clean layout.':displayPrompt);
+    const prompt=timerFollowUp??(selectionOnly&&waitingForSelection?waitingForSelection.prompt:displayPrompt);
     const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
     const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
     if(runWorkbench||appRequest){
@@ -333,8 +330,15 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:receipt}]);setInput('');setMentions([]);setScreenshot(false);return;
       }
       const layoutOnly=!libraryResource&&!libraryOrganisationContext&&assistantLayoutRequested(prompt);
-      const multipleResources=!!libraryResource&&libraryResource.sources.length>1,compareOnly=multipleResources&&!libraryResource?.fileActionAllowed,context=layoutOnly||multipleResources?{}:assistantWorkspaceContext(owner,size.width,size.height,selectedIds,trayItems,sidebarPlugins,workspaces),resourceSourcesForModel=libraryResource?.sources.map(source=>({name:source.name,path:source.path,size:source.size,text:source.text,notes:source.notes,sourceWidgetId:source.fileWidgetId,fileActionAllowed:source.fileActionAllowed,contentOmitted:!source.text,...(source.truncated?{truncated:true}:{})}))??[],selectedResourceForModel=resourceSourcesForModel.length===1?resourceSourcesForModel[0]:null,userMemory=assistantMemoryContext(memories),workbenchSnapshot=!agentMode&&!layoutOnly?workbenchContext?.(prompt,selectedIds):undefined,requestContextBase=libraryOrganisationContext?{libraryOrganisation:{...libraryOrganisationContext.snapshot,contentShared:false}}:multipleResources?{selectedStudyResources:resourceSourcesForModel,...(userMemory?{userMemory}: {})}:selectedResourceForModel?{...context,selectedStudyResource:selectedResourceForModel,...(userMemory?{userMemory}: {})}:{...context,...(userMemory?{userMemory}: {})},requestContext={...requestContextBase,...(workbenchSnapshot!==undefined?{workbench:workbenchSnapshot}:{}),...(libraryResource?.flashcardTarget?.modeContext?{trustedStudyModeGuidance:libraryResource.flashcardTarget.modeContext}:{})},serialized=JSON.stringify(layoutOnly?{canvasAndWidgets:layoutContext(owner,size.width,size.height),...(userMemory?{userMemory}:{})}:requestContext);
-      if(new TextEncoder().encode(serialized).length>64000)throw new Error('This request includes more workspace data than the AI can read at once. Try selecting one widget or fewer sources.');
+      const multipleResources=!!libraryResource&&libraryResource.sources.length>1,compareOnly=multipleResources&&!libraryResource?.fileActionAllowed,context=layoutOnly||multipleResources?{}:assistantWorkspaceContext(owner,size.width,size.height,selectedIds,trayItems,sidebarPlugins,workspaces),resourceSourcesForModel=libraryResource?.sources.map(source=>({name:source.name,path:source.path,size:source.size,text:source.text,notes:source.notes,sourceWidgetId:source.fileWidgetId,fileActionAllowed:source.fileActionAllowed,contentOmitted:!source.text,...(source.truncated?{truncated:true}:{})}))??[],selectedResourceForModel=resourceSourcesForModel.length===1?resourceSourcesForModel[0]:null,userMemory=assistantMemoryContext(memories),workbenchSnapshot=!agentMode&&!layoutOnly?workbenchContext?.(prompt,selectedIds):undefined,requestContextBase=libraryOrganisationContext?{libraryOrganisation:{...libraryOrganisationContext.snapshot,contentShared:false}}:multipleResources?{selectedStudyResources:resourceSourcesForModel,...(userMemory?{userMemory}: {})}:selectedResourceForModel?{...context,selectedStudyResource:selectedResourceForModel,...(userMemory?{userMemory}: {})}:{...context,...(userMemory?{userMemory}: {})},requestContext={...requestContextBase,...(workbenchSnapshot!==undefined?{workbench:workbenchSnapshot}:{}),...(libraryResource?.flashcardTarget?.modeContext?{trustedStudyModeGuidance:libraryResource.flashcardTarget.modeContext}:{})};
+      let serialized=JSON.stringify(layoutOnly?{canvasAndWidgets:layoutContext(owner,size.width,size.height),...(userMemory?{userMemory}:{})}:requestContext);
+      const encoder=new TextEncoder();
+      if(encoder.encode(serialized).length>64000&&!libraryResource&&!libraryOrganisationContext){
+        const metadata:Record<string,unknown>={...requestContext};
+        delete metadata.widgetData;
+        serialized=JSON.stringify({...metadata,widgetContentOmitted:true});
+      }
+      if(encoder.encode(serialized).length>64000)throw new Error('This request includes more workspace data than the AI can read at once. Try selecting one widget or fewer sources.');
       if(agentMode&&(libraryResource||libraryOrganisationContext))throw new Error(t('assistantAgentResourceLimit'));
       if(agentMode&&screenshot&&screenshotWidget)throw new Error(t('assistantAgentImageLimit'));
       image=agentMode||libraryOrganisationContext||multipleResources?undefined:shareWorkspaceImage?(screenshotWidget?await widgetImage(screenshotWidget.id):await workspaceImage()):screenshot&&screenshotWidget?await widgetImage(screenshotWidget.id):undefined;
@@ -425,14 +429,16 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           :'I may have misunderstood: would you like me to change the workspace, or were you asking about it? I have not changed anything.';
         setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:followUp}]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);return;
       }
-      if(result.layout.length&&assistantLayoutRequested(prompt)){
+      const canPreviewLayout=(reply:AssistantReply)=>reply.layout.length>0&&!libraryResource&&!libraryOrganisationContext
+        &&!requestedActions.length&&(reply.intent==='layout'||(!reply.intent&&assistantLayoutRequested(prompt)));
+      if(canPreviewLayout(result)){
         try{validateLayout(owner,result.layout,size.width,size.height);validateAssistantLayoutIntent(prompt,owner,result.layout,selectedIds);layoutPlan={workspaceId:owner.id,fingerprint:layoutFingerprint(owner),width:size.width,height:size.height,items:result.layout}}
         catch(firstFailure){
           const reason=firstFailure instanceof Error?firstFailure.message:'The proposed layout was invalid.';
           const correction=`Still rejected your previous layout because: ${reason} No changes were applied. Recreate the layout for the original request using the current widget positions and sizes in the workspace context. Keep widgets the user asked to leave in place at their original positions. Include every expanded widget exactly once, ${assistantResizeRequested(prompt)?"resize only the requested widget and keep all other placements unchanged":"preserve widget sizes"}, respect canvas bounds and minimum sizes, keep at least 16 pixels between widgets, and avoid all overlap with expanded or minimized widgets. Return no actions.`;
           result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history.slice(-10),{role:'user',text:prompt},{role:'model',text:result.reply},{role:'user',text:correction}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id});
           if(!alive.current)return;
-          if(result.layout.length&&assistantLayoutRequested(prompt)){
+          if(canPreviewLayout(result)){
             try{validateLayout(owner,result.layout,size.width,size.height);validateAssistantLayoutIntent(prompt,owner,result.layout,selectedIds);layoutPlan={workspaceId:owner.id,fingerprint:layoutFingerprint(owner),width:size.width,height:size.height,items:result.layout}}
             catch{throw new Error('Still could not create a valid layout after retrying once. Nothing was changed. Try a simpler arrangement.')}
           }else if(result.intent==='clarification'||assistantReplyNeedsClarification(result.reply)){

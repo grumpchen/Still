@@ -156,7 +156,7 @@ test('widget content edits work from workspace data without an @ selection',()=>
 });
 test('underspecified edits get a clarifying question before any widget action',()=>{
   assert.match(assistantEditClarification('edit the timetable'),/what.*change.*timetable/i);
-  assert.match(assistantEditClarification('can you edit it?'),/what exact.*change/i);
+  assert.equal(assistantEditClarification('can you edit it?'),null,'unscoped follow-ups go to the provider with conversation history');
   assert.match(assistantEditClarification('make the notes better'),/what.*change/i);
   assert.equal(assistantEditClarification('edit the timetable to add Chemistry on Monday at 9'),null);
   assert.equal(assistantEditClarification('change the Notes title to Revision'),null);
