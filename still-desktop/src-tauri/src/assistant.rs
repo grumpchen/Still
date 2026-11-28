@@ -190,7 +190,7 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
     let client=reqwest::Client::builder().timeout(std::time::Duration::from_secs(45))
         .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Could not start the AI connection.")?;
     let endpoint=match provider {Provider::Gemini=>format!("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",request.model),Provider::Openai=>"https://api.openai.com/v1/chat/completions".into(),Provider::Opencode=>"https://opencode.ai/zen/go/v1/chat/completions".into(),Provider::Deepseek=>"https://api.deepseek.com/chat/completions".into()};
-    let builder=client.post(endpoint).json(&body);
+    let builder=client.post(endpoint);
     let builder=match provider {
         Provider::Gemini=>builder.header("x-goog-api-key",&key),
         Provider::Openai=>builder.bearer_auth(&key),
@@ -201,11 +201,27 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
             builder.bearer_auth(&key).header("user-agent","Still-Desktop").header("x-opencode-session",session_id)
         }
     };
+    let value = read_chat_response(builder.try_clone().ok_or("Could not prepare the AI request.")?.json(&body), provider, &key).await?;
+    if provider == Provider::Deepseek && assistant_protocol::deepseek_returned_blank_chat(&value) {
+        let fallback = assistant_protocol::deepseek_text_body(body, request.mode_instructions.as_deref());
+        let retry = builder.timeout(std::time::Duration::from_secs(15)).json(&fallback);
+        let value = read_chat_response(retry, provider, &key).await?;
+        return assistant_protocol::parse_deepseek_text_reply(value);
+    }
+    match provider {
+        Provider::Gemini => assistant_protocol::parse_response(value),
+        Provider::Openai => assistant_protocol::parse_openai_response(value),
+        Provider::Opencode => assistant_protocol::parse_opencode_response(value),
+        Provider::Deepseek => assistant_protocol::parse_deepseek_response(value),
+    }
+}
+
+async fn read_chat_response(builder: reqwest::RequestBuilder, provider: Provider, key: &str) -> Result<serde_json::Value, String> {
     let mut response=builder.send().await.map_err(|_|match provider {Provider::Gemini=>"Gemini could not be reached or the request timed out. Check your connection and try again.",Provider::Openai=>"OpenAI could not be reached or the request timed out. Check your connection and try again.",Provider::Opencode=>"OpenCode Go could not be reached or the request timed out. Check your connection and try again.",Provider::Deepseek=>"DeepSeek could not be reached or the request timed out. Check your connection and try again."})?;
     if !response.status().is_success(){
         let status=response.status().as_u16();
         return Err(match provider {
-            Provider::Gemini=>{let detail=read_error_body(response).await;assistant_protocol::http_error_with_details(status,&detail,&key)}
+            Provider::Gemini=>{let detail=read_error_body(response).await;assistant_protocol::http_error_with_details(status,&detail,key)}
             Provider::Openai=>openai_http_error(status),Provider::Opencode=>opencode_http_error(status),Provider::Deepseek=>deepseek_http_error(status),
         });
     }
@@ -214,11 +230,7 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
         if bytes.len()+chunk.len()>256000 { return Err("The AI answer is too large. Try a shorter message.".into()); }
         bytes.extend_from_slice(&chunk);
     }
-    let value=serde_json::from_slice(&bytes).map_err(|_|"The AI returned an unreadable response.")?;
-    match provider {
-        Provider::Gemini=>assistant_protocol::parse_response(value),
-        Provider::Openai=>assistant_protocol::parse_openai_response(value),Provider::Opencode=>assistant_protocol::parse_opencode_response(value),Provider::Deepseek=>assistant_protocol::parse_deepseek_response(value),
-    }
+    serde_json::from_slice(&bytes).map_err(|_| "The AI returned an unreadable response.".into())
 }
 
 /// One native tool-calling provider turn. The webview's bounded agent loop

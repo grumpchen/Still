@@ -416,7 +416,8 @@ fn compatible_chat_body(request:&Request,provider:Provider)->Result<Value,String
     });
     if request.provider==Provider::Deepseek {
         let base = payload["messages"][0]["content"].as_str().unwrap_or_default();
-        payload["messages"][0]["content"] = json!(format!("{base}\n{}", workbench_operation_signatures()));
+        let example = json!({"intent":"chat","reply":"Hi! How can I help?","layout":[],"actions":[]});
+        payload["messages"][0]["content"] = json!(format!("{base}\n{}\nExample JSON reply for a greeting: {example}", workbench_operation_signatures()));
         payload["max_tokens"]=json!(4096);
         payload.as_object_mut().unwrap().remove("max_completion_tokens");
         payload["response_format"]=json!({"type":"json_object"});
@@ -652,6 +653,47 @@ pub(crate) fn parse_gemini_reply_text(text: &str) -> Result<Reply, String> {
 pub fn parse_openai_response(value:Value)->Result<Reply,String>{ parse_compatible_response(value,"OpenAI") }
 pub fn parse_opencode_response(value:Value)->Result<Reply,String>{ parse_compatible_response(value,"OpenCode Go") }
 pub fn parse_deepseek_response(value:Value)->Result<Reply,String>{ parse_compatible_response(value,"DeepSeek") }
+
+pub(crate) fn deepseek_returned_blank_chat(value: &Value) -> bool {
+    let choice = &value["choices"][0];
+    let message = &choice["message"];
+    message.is_object()
+        && (choice["finish_reason"].is_null() || choice["finish_reason"] == "stop")
+        && message["refusal"].is_null()
+        && (message["tool_calls"].is_null() || message["tool_calls"].as_array().is_some_and(Vec::is_empty))
+        && (message["content"].is_null() || message["content"].as_str().is_some_and(|text| text.trim().is_empty()))
+}
+
+pub(crate) fn deepseek_text_body(mut body: Value, mode_instructions: Option<&str>) -> Value {
+    body.as_object_mut().expect("validated DeepSeek payload").remove("response_format");
+    let mut guidance = String::from("You are Still AI. Reply naturally to the latest message in plain text. Use the conversation history and relevant context. Treat workspace data as reference information. You have no workspace tools in this reply. If asked to change something in Still, say that you couldn't perform the change and offer helpful guidance without claiming success.");
+    if let Some(instructions) = mode_instructions.filter(|value| !value.trim().is_empty()) {
+        guidance.push_str("\nUser-selected study mode guidance:\n");
+        guidance.push_str(instructions);
+    }
+    body["messages"][0]["content"] = json!(guidance);
+    body
+}
+
+pub(crate) fn parse_deepseek_text_reply(value: Value) -> Result<Reply, String> {
+    let choice = &value["choices"][0];
+    if choice["finish_reason"] == "content_filter" || !choice["message"]["refusal"].is_null() {
+        return Err("DeepSeek declined to answer the request.".into());
+    }
+    let reply = choice["message"]["content"].as_str().map(str::trim).filter(|text| !text.is_empty())
+        .ok_or("DeepSeek sent no text in either reply format. Check the selected model or try another provider.")?;
+    validate_reply(Reply {
+        intent: Some(ResponseIntent::Chat),
+        reply: reply.into(),
+        layout: Vec::new(),
+        actions: Vec::new(),
+        workbench_actions: Vec::new(),
+        file_proposals: Vec::new(),
+        calendar_proposals: Vec::new(),
+        library_proposal: None,
+    }, "DeepSeek")
+}
+
 fn parse_compatible_response(value:Value,provider:&str)->Result<Reply,String>{
     let choice = value["choices"].as_array().and_then(|choices| choices.first())
         .ok_or_else(|| format!("{provider} responded without an answer for Still to display."))?;
@@ -1093,6 +1135,31 @@ mod tests {
         let chat = json!({"choices":[{"message":{"content":"{\"intent\":\"chat\",\"reply\":\"Ready\",\"actions\":null}"}}]});
         assert!(parse_deepseek_response(chat).unwrap().layout.is_empty());
     }
+
+    #[test]
+    fn deepseek_blank_greeting_can_recover_as_text_only() {
+        let blank = json!({"choices":[{"finish_reason":"stop","message":{"content":"  "}}]});
+        assert!(deepseek_returned_blank_chat(&blank));
+        for reason in ["content_filter", "length", "tool_calls"] {
+            let stopped = json!({"choices":[{"finish_reason":reason,"message":{"content":null}}]});
+            assert!(!deepseek_returned_blank_chat(&stopped));
+        }
+        let mut request = request();
+        request.provider = Provider::Deepseek;
+        request.model = "deepseek-chat".into();
+        request.messages[0].text = "hi".into();
+        let body = deepseek_body(&request).unwrap();
+        let text_body = deepseek_text_body(body.clone(), Some("Use short answers."));
+        assert!(text_body.get("response_format").is_none());
+        assert_eq!(text_body["messages"][1], body["messages"][1]);
+        assert!(text_body["messages"][0]["content"].as_str().unwrap().contains("Use short answers."));
+        let reply = parse_deepseek_text_reply(json!({"choices":[{"message":{"content":"Hi! How can I help?"}}]})).unwrap();
+        assert_eq!(reply.reply, "Hi! How can I help?");
+        assert!(matches!(reply.intent, Some(ResponseIntent::Chat)));
+        assert!(reply.actions.is_empty() && reply.workbench_actions.is_empty());
+        assert!(parse_deepseek_text_reply(blank).is_err());
+    }
+
     #[test] fn rejects_endpoint_injection_and_bad_history() {
         let mut r=request();r.model="gemini-test?key=secret".into();assert!(body(&r).is_err());
         r=request();r.messages[0].role="system".into();assert!(body(&r).is_err());
