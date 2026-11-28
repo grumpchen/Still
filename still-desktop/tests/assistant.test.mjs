@@ -4,7 +4,7 @@ import {assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assista
 import {assistantResizeClarification,validateAssistantLayoutIntent} from '../src/domain/assistant.ts';
 import {createWidget,createWorkspace} from '../src/domain/workspaces.ts';
 import {widgetTypes} from '../src/domain/widgetCatalog.ts';
-import {assistantActionRequest,assistantCreationClarification,assistantEditClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantReplyNeedsClarification,assistantLayoutRequested,assistantRequestLimitError,assistantTrayItems,unsupportedAssistantRequest,extractAssistantTimerSeconds,resolveAssistantSetting,assistantWorkspaceClarification,resolveDirectAssistantActions,resolveAcceptedNotesOffer,addFocusForAssistantTimer,settleAssistantConfirmation,assistantKeyError,assistantWorkspaceContext,preferredModel,widgetContext,layoutContext,layoutFingerprint,parseAssistantReply,validateAssistantActionIntent,validateAssistantActions,applyAssistantWidgetActions,updateAssistantShortcut,validateLayout,applyLayoutPlan,prepareAssistantHistory,assistantAddedWidgetReceipt,safeAssistantReceipt,MAX_ASSISTANT_BATCH,MAX_ASSISTANT_WIDGETS} from '../src/domain/assistant.ts';
+import {assistantActionRequest,assistantCreationClarification,assistantEditClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantReplyNeedsClarification,assistantLayoutRequested,assistantRequestLimitError,assistantTrayItems,unsupportedAssistantRequest,extractAssistantTimerSeconds,resolveAssistantSetting,assistantWorkspaceClarification,resolveDirectAssistantActions,resolveAcceptedNotesOffer,addFocusForAssistantTimer,settleAssistantConfirmation,assistantKeyError,assistantWorkspaceContext,preferredModel,widgetContext,layoutContext,layoutFingerprint,parseAssistantReply,validateAssistantActionIntent,validateAssistantActions,applyAssistantWidgetActions,updateAssistantShortcut,validateLayout,applyLayoutPlan,prepareAssistantHistory,serializeAssistantContext,assistantAddedWidgetReceipt,safeAssistantReceipt,MAX_ASSISTANT_BATCH,MAX_ASSISTANT_WIDGETS} from '../src/domain/assistant.ts';
 
 function fixture(){
   const workspace=createWorkspace('Study',[]),note=createWidget('notes'),timer=createWidget('focus');
@@ -726,9 +726,29 @@ test('provider history starts with a user turn after trimming a long chat',()=>{
   const history=prepareAssistantHistory(turns);
   assert.equal(history[0]?.role,'user','Agent history must begin with a user message.');
   assert.equal(history[0].text,'Question 2');
-  assert.equal(history.at(-1)?.text,'Follow-up after an action');
+  assert.equal(history.at(-1)?.text,'Answer 6\n\nFollow-up after an action');
   assert.equal(turns.length,13,'the visible transcript is preserved');
   assert.deepEqual(prepareAssistantHistory([{role:'model',text:'Older orphaned reply'}]),[]);
+});
+test('provider history coalesces action receipts and stays within the UTF-8 budget',()=>{
+  const messages=Array.from({length:5},()=>[
+    {role:'user',text:'课程'.repeat(4000)},
+    {role:'model',text:'布局'.repeat(4000)},
+  ]).flat();
+  messages.push({role:'model',text:'Applied this workspace layout.'});
+  const history=prepareAssistantHistory(messages);
+  assert.ok(history.length<messages.length);
+  assert.ok(history.every((message,index)=>message.role===(index%2?'model':'user')));
+  assert.match(history.at(-1).text,/Applied this workspace layout\.$/);
+  assert.ok(history.reduce((bytes,message)=>bytes+Buffer.byteLength(message.text),0)<=56_000);
+  assert.equal(messages.at(-1).text,'Applied this workspace layout.');
+});
+test('large widget content gives way to selected source material and live tool references',()=>{
+  const canvasAndWidgets={widgets:[{id:'pdf'}]},workbench={currentFilesView:{widgetId:'pdf',pdfPage:3}};
+  const selectedStudyResource={name:'Course notes',text:'Selected text'};
+  const serialized=serializeAssistantContext({canvasAndWidgets,workbench,selectedStudyResource,widgetData:[{text:'学'.repeat(21_500)}]});
+  assert.deepEqual(JSON.parse(serialized),{canvasAndWidgets,selectedStudyResource,workbench,widgetContentOmitted:true,widgetData:[]});
+  assert.throws(()=>serializeAssistantContext({selectedStudyResource:{text:'学'.repeat(22_000)}}),/more workspace data/);
 });
 test('explicit timer commands set a timer on a selected or unambiguous timer widget',()=>{
   const {workspace}=fixture(),focus=workspace.widgets.find(widget=>widget.type==='focus');

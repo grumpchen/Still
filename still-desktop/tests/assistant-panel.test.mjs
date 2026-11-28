@@ -479,6 +479,39 @@ test('the model can resolve an indirect layout follow-up and Still previews it b
  }finally{await harness.cleanup()}
 });
 
+test('chat refines an unapplied layout and saves the applied version through Still',async()=>{
+ const workspace=createWorkspace('Physics',['notes']),note=workspace.widgets[0];
+ const first={id:note.id,...note.placement,x:60,y:40};
+ const revised={...first,x:24};
+ const save={operation:'layout.save',name:'Physics',sourceWorkspaceId:workspace.id};
+ const applied=[],saved=[];
+ const harness=await mountAssistantHarness({props:{
+  workspace,apply:plan=>applied.push(plan),
+  executeWorkbench:async actions=>{saved.push(...actions);return 'Saved layout “Physics”.'},
+ },response:request=>{
+  const latest=request.messages.at(-1).text;
+  if(latest==='Set up my study desk.')return{intent:'layout',reply:'A starting layout.',layout:[first],actions:[]};
+  if(latest==='A little farther left.'){
+   assert.deepEqual(JSON.parse(request.context).previousLayoutPreview,[first]);
+   return{intent:'layout',reply:'Moved the preview left.',layout:[revised],actions:[]};
+  }
+  assert.equal(latest,'Save this for Physics.');
+  assert.equal(request.messages.at(-2).text,'Applied this workspace layout.');
+  return{intent:'workspace_action',reply:'Saving this layout.',layout:[],actions:[],workbenchActions:[save]};
+ }});
+ try{
+  await waitFor(()=>harness.window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await harness.send('Set up my study desk.');
+  await harness.send('A little farther left.');
+  assert.deepEqual(applied,[]);
+  await act(async()=>harness.window.document.querySelector('[aria-label="Proposed layout"] button.primary').click());
+  assert.deepEqual(applied[0].items,[revised]);
+  await harness.send('Save this for Physics.');
+  assert.deepEqual(saved,[save]);
+  assert.match(harness.window.document.querySelector('.assistant-log').textContent,/Saved layout “Physics”/);
+ }finally{await harness.cleanup()}
+});
+
 test('unsupported rule-like questions still go to the configured provider',async()=>{
  let directCalls=0;const harness=await mountAssistantHarness({configured:true,props:{canHandleDirectWorkbenchRequest:text=>/^when i capture /i.test(text),directWorkbenchRequest:async()=>{directCalls++;return{handled:false}}}});
  try{

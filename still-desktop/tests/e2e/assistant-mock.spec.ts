@@ -1,6 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {mockAssistant} from './helpers/mock-assistant';
 
+import {createInitialState} from '../../src/domain/workspaces.ts';
 test('assistant UI submits a prompt to the mocked provider and renders its response',async({page})=>{
  await mockAssistant(page,'Mock response: mitochondria produce cellular energy.');
  await page.addInitScript(()=>{localStorage.setItem('still-first-run-tutorial-v1','done');localStorage.setItem('still-assistant-share-workspace-image','false')});
@@ -15,4 +16,53 @@ test('assistant UI submits a prompt to the mocked provider and renders its respo
  await expect(panel.locator('.assistant-message:not(.user)').last()).toContainText('Mock response: mitochondria produce cellular energy.');
  await expect(input).toBeEmpty();
  await expect(panel.locator('.assistant-error')).toHaveCount(0);
+});
+
+test('assistant refines a layout across turns, applies it, and saves the real workspace',async({page})=>{
+ const state=createInitialState(),workspace=state.workspaces.find(item=>item.name==='Design')!;
+ const note=workspace.widgets.find(widget=>widget.type==='notes')!;
+ workspace.widgets=[note];
+ await mockAssistant(page);
+ await page.addInitScript(state=>{
+  localStorage.setItem('still-workspace-v2',JSON.stringify(state));
+  localStorage.setItem('still-first-run-tutorial-v1','done');
+  localStorage.setItem('still-assistant-share-workspace-image','false');
+ },state);
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto('/design-preview.html');
+ await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.locator('.nav button').filter({hasText:'Design'}).click();
+ await page.evaluate(({note,workspaceId})=>{
+  const ipc=(window as any).__TAURI_INTERNALS__,original=ipc.invoke;
+  const first={id:note.id,...note.placement,x:100,y:62},revised={...first,x:40};
+  ipc.invoke=async (command:string,args:any)=>{
+   if(command!=='assistant_chat')return original(command,args);
+   const {messages,context}=args.request;
+   const prompt=messages.at(-1).text;
+   if(prompt==='Set up my study desk.')return {intent:'layout',reply:'A starting layout.',layout:[first],actions:[]};
+   if(prompt==='A little farther left.'&&JSON.parse(context).previousLayoutPreview?.[0]?.x===100){
+    return {intent:'layout',reply:'Moved the preview left.',layout:[revised],actions:[]};
+   }
+   if(prompt==='Save this for Design.'&&messages.at(-2).text==='Applied this workspace layout.'){
+    return {intent:'workspace_action',reply:'Saving the layout.',layout:[],actions:[],workbenchActions:[{operation:'layout.save',name:'Design review',sourceWorkspaceId:workspaceId}]};
+   }
+   throw new Error('Unexpected conversation context.');
+  };
+ },{note,workspaceId:workspace.id});
+ await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
+ const panel=page.locator('#ai-sidebar'),input=panel.getByLabel('Message Still AI');
+ const send=async(prompt:string)=>{await input.fill(prompt);await input.press('Enter')};
+ await send('Set up my study desk.');
+ const preview=panel.getByLabel('Proposed layout');
+ await expect(preview).toBeVisible();
+ await send('A little farther left.');
+ await expect(input).toBeEmpty();
+ await preview.locator('button.primary').click();
+ await expect(panel).toContainText('Applied this workspace layout.');
+ await send('Save this for Design.');
+ await expect(panel).toContainText(/Saved .*Design review/);
+ await expect.poll(()=>page.evaluate(()=>{
+  const state=JSON.parse(localStorage.getItem('still-workspace-v2')!);
+  return state.globalLayouts.find((layout:any)=>layout.name==='Design review')?.widgets[0]?.placement?.x;
+ })).toBe(40);
 });

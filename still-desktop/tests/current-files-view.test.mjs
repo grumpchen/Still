@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
-import {currentFileRequest,currentFilesView,focusFilesView} from '../src/platform/currentFilesView.ts';
+import {currentFileRequest,currentFilesView,focusFilesView,visiblePdfPage} from '../src/platform/currentFilesView.ts';
 
 test('the file commands reported by a tester resolve without needing a provider',()=>{
  assert.deepEqual(currentFileRequest('can u add one md file in current page of files widget'),{kind:'create',name:'Untitled.md'});
@@ -36,4 +36,20 @@ test('file context uses only the active workspace and requires focus or a unique
   else globalThis.document=previous;
   dom.window.close();
  }
+});
+
+
+test('PDF view reports the mostly visible rendered page and omits the page when hidden',()=>{
+ const dom=new JSDOM('<div class="files-widget"><div class="pdf-keyword-view"><div data-pdf-page="2"></div><div data-pdf-page="3"></div></div></div>');
+ try{
+  const view=dom.window.document.querySelector('.files-widget');
+  const [scroller,second,third]=view.querySelectorAll('div');
+  const rect=(top,bottom)=>({top,bottom,left:0,right:600});
+  scroller.getBoundingClientRect=()=>rect(100,500);
+  second.getBoundingClientRect=()=>rect(-300,180);
+  third.getBoundingClientRect=()=>rect(190,670);
+  assert.equal(visiblePdfPage(view),3);
+  scroller.getBoundingClientRect=()=>rect(0,0);
+  assert.equal(visiblePdfPage(view),undefined);
+ }finally{dom.window.close()}
 });

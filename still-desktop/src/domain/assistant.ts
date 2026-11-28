@@ -78,15 +78,51 @@ export function settleAssistantConfirmation(messages:ChatMessage[],text:string):
   if(last<0||messages[last].role!=='model')return [...messages,{role:'model',text}];
   const next=[...messages];next[last]={...next[last],text};return next;
 }
-/** Cap provider history at a user turn and repair empty legacy messages. */
+/** Keep complete user/assistant turns within the transport's UTF-8 budget. */
 export function prepareAssistantHistory(messages:ChatMessage[]):ChatMessage[]{
-  const recent=messages.slice(-HISTORY_LIMIT);
-  const firstUser=recent.findIndex(message=>message.role==='user');
-  if(firstUser===-1)return [];
-  return recent.slice(firstUser).map(message=>({
-    ...message,
-    text:message.text.trim()?message.text.slice(0,message.role==='model'?6000:8000):message.role==='model'?'No response was recorded for the previous message.':'No message text was recorded.',
-  }));
+  const encoder=new TextEncoder(),recent:ChatMessage[]=[];
+  for(const message of messages.slice(-HISTORY_LIMIT)){
+    const text=message.text.trim()?message.text:message.role==='model'?'No response was recorded for the previous message.':'No message text was recorded.';
+    const previous=recent.at(-1);
+    if(previous?.role===message.role)previous.text+='\n\n'+text;
+    else if(recent.length||message.role==='user')recent.push({role:message.role,text});
+  }
+  if(recent.at(-1)?.role==='user')recent.pop();
+  const bounded:ChatMessage[]=[];
+  let remaining=56_000; // Reserve space for the current message and any layout correction.
+  for(let index=recent.length-2;index>=0;index-=2){
+    const turn=recent.slice(index,index+2).map(message=>({
+      ...message,text:message.role==='user'?message.text.slice(0,6000):message.text.slice(-6000),
+    })).map(message=>({...message,text:message.text.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g,'')}));
+    const size=turn.reduce((sum,message)=>sum+encoder.encode(message.text).length,0);
+    if(size>remaining)break;
+    remaining-=size;
+    bounded.unshift(...turn);
+  }
+  return bounded;
+}
+
+/** Retain geometry and tool references when implicit widget content exceeds the request budget. */
+export function serializeAssistantContext(context:Record<string,unknown>):string{
+  const encoder=new TextEncoder();
+  const fits=(json:string)=>encoder.encode(json).length<=64_000;
+  let serialized=JSON.stringify(context);
+  if(fits(serialized))return serialized;
+  if("widgetData" in context||"workbench" in context){
+    const {widgetData,workbench,...metadata}=context;
+    const focusedData=Array.isArray(widgetData)?widgetData.filter(item=>item.quickSelected===true):[];
+    const compact={...metadata,workbench,widgetContentOmitted:true};
+    for(const data of [focusedData,[]]){
+      serialized=JSON.stringify({...compact,widgetData:data});
+      if(fits(serialized))return serialized;
+    }
+    if(workbench&&typeof workbench==='object'){
+      const {workspaces,layouts,automationRules,...summary}=workbench as Record<string,unknown>;
+      serialized=JSON.stringify({...compact,workbench:{...summary,directoryTruncated:true}});
+      if(fits(serialized))return serialized;
+    }
+  }
+  throw new Error('This request includes more workspace data than the AI can read at once. Try selecting one widget or fewer sources.');
 }
 /** Give locally applied add-widget actions a user-visible receipt. */
 export function assistantAddedWidgetReceipt(actions:AssistantAction[]):string{

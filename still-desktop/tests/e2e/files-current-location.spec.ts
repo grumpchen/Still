@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename,join} from 'node:path';
 import {createInitialState} from '../../src/domain/workspaces.ts';
@@ -10,6 +10,7 @@ test('Still AI reports the focused Files subdirectory and its actual preview wit
  const folder=mkdtempSync(join(tmpdir(),'still-current-files-'));
  mkdirSync(join(folder,'Week 1'));
  writeFileSync(join(folder,'Week 1','lecture.txt'),'Course notes');
+ copyFileSync('tests/fixtures/save-selection-citation.pdf',join(folder,'Week 1','lecture.pdf'));
  try{
   await page.addInitScript(state=>{
    localStorage.setItem('still-workspace-v2',JSON.stringify(state));
@@ -35,6 +36,11 @@ test('Still AI reports the focused Files subdirectory and its actual preview wit
   await expect(files.locator('.file-preview-text')).toHaveText('Course notes');
   await ask();
   await expect(assistant.getByText(`${folderReply} You’re previewing “lecture.txt”.`,{exact:true})).toBeVisible();
+  await files.getByRole('button',{name:'Back to files'}).click();
+  await files.getByRole('button',{name:'Preview file lecture.pdf',exact:true}).click();
+  await expect(files.locator('[data-pdf-page="1"] canvas')).toBeVisible();
+  await ask();
+  await expect(assistant.getByText(`${folderReply} You’re previewing “lecture.pdf” on page 1.`,{exact:true})).toBeVisible();
  }finally{
   rmSync(folder,{recursive:true,force:true});
  }

@@ -98,7 +98,7 @@ function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller,number
     })();
     return()=>{cancelled=true;renderTask?.cancel();textLayer?.cancel();canvas.width=0;canvas.height=0;root.replaceChildren()};
   },[page,visible,pageNumber,width,terms,onMatches,numberMode,numberSelection]);
-  return <div className="pdf-render-page" ref={host} aria-label={`PDF page ${pageNumber}`}/>;
+  return <div className="pdf-render-page" ref={host} aria-label={`PDF page ${pageNumber}`} data-pdf-page={page?pageNumber:undefined}/>;
 }
 
 export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{url:string;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){

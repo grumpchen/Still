@@ -6,6 +6,24 @@ export function focusFilesView(workspaceId: string, widgetId: string) {
   focusedFiles.set(workspaceId, widgetId);
 }
 
+/** The page with the most visible area in the active PDF viewer. */
+export function visiblePdfPage(view:HTMLElement):number|undefined{
+  const scroller=view.querySelector('.pdf-keyword-view');
+  if(!scroller)return;
+  const viewport=scroller.getBoundingClientRect();
+  let mostVisible=0,current:number|undefined;
+  for(const page of scroller.querySelectorAll<HTMLElement>('[data-pdf-page]')){
+    const bounds=page.getBoundingClientRect(),number=Number(page.dataset.pdfPage);
+    const height=Math.min(viewport.bottom,bounds.bottom)-Math.max(viewport.top,bounds.top);
+    const width=Math.min(viewport.right,bounds.right)-Math.max(viewport.left,bounds.left);
+    if(height>0&&width>0&&height*width>mostVisible&&Number.isInteger(number)&&number>0){
+      mostVisible=height*width;
+      current=number;
+    }
+  }
+  return current;
+}
+
 export function currentFilesView(workspace: Workspace, selectedIds: string[] = []) {
   const visibleViews = Array.from(document.querySelectorAll<HTMLElement>(
     '.workspace-surface:not([hidden]) .files-widget[data-files-location]',
@@ -17,10 +35,12 @@ export function currentFilesView(workspace: Workspace, selectedIds: string[] = [
     if (widgetId === undefined || folder === undefined) return [];
     const widget = workspace.widgets.find(item => item.id === widgetId && item.type === 'files');
     if (!widget || widget.fileKey) return [];
+    const pdfPage=view.dataset.filesSelected?visiblePdfPage(view):undefined;
     return [{
       widgetId, folder, folderName: view.dataset.filesRoot ?? '',
       selectedFile: view.dataset.filesSelected,
       onlyFile: view.dataset.filesOnly,
+      ...(pdfPage===undefined?{}:{pdfPage}),
     }];
   });
   const selected = candidates.filter(view => selectedIds.includes(view.widgetId));

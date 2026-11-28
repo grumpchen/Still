@@ -75,8 +75,8 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    const folder=[view.folderName,view.folder].filter(Boolean).join(' / ');
    const fileName=view.selectedFile?.split('/').at(-1);
    return{handled:true,message:zh
-    ?`Files 当前打开的是「${folder}」。${fileName?` 正在预览「${fileName}」。`:''}`
-    :`Files is open to “${folder}”.${fileName?` You’re previewing “${fileName}”.`:''}`};
+    ?`Files 当前打开的是「${folder}」。${fileName?` 正在预览「${fileName}」${view.pdfPage?`第 ${view.pdfPage} 页`: ''}。`:''}`
+    :`Files is open to “${folder}”.${fileName?` You’re previewing “${fileName}”${view.pdfPage?` on page ${view.pdfPage}`: ''}.`:''}`};
   }
   const direct=currentFileRequest(prompt);
   const pending=pendingRename.current;
@@ -113,9 +113,16 @@ export function useStillWorkbench(host:StillWorkbenchHost){
  };
  return{runner,catalog:getCatalog(),service,executeWorkbench,directWorkbenchRequest,resetDirectWorkbench:()=>{pendingRename.current=null},canHandleDirectWorkbenchRequest,workbenchContext:(prompt:string,selectedIds:string[])=>{
   const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES};
-  if(!/\b(?:file|files|folder|directory|rename)\b|文件|目录/.test(prompt.toLocaleLowerCase()))return snapshot;
   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);
   const view=workspace&&currentFilesView(workspace,selectedIds);
-  return view?{...snapshot,currentFilesView:view}:snapshot;
+  if(!view)return snapshot;
+  // Exact relative paths are available for file operations. Other turns get display names only.
+  const referencesFiles=/\b(?:file|files|folder|directory|rename)\b|文件|目录/i.test(prompt);
+  const {folder,onlyFile,selectedFile,...visible}=view;
+  return {...snapshot,currentFilesView:referencesFiles?view:{
+   ...visible,
+   folderName:folder.split('/').at(-1)||visible.folderName,
+   selectedFileName:selectedFile?.split('/').at(-1),
+  }};
  }};
 }
