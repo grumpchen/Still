@@ -5,7 +5,7 @@
 
 ## Done
 - Added accurate chat status stages for request preparation, provider wait, workspace checks, and action execution. The UI does not show fabricated percentages.
-- Successful operation receipts can expand inline to show their full text; their short summary remains visible in the transcript.
+- Long or multiline operation receipts can expand inline to show their full text. Short receipts remain inline so selectors and screen readers see each outcome once.
 - Added English and Simplified Chinese labels, reduced-motion handling, and focused UI coverage.
 
 ## Files
