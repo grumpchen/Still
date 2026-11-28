@@ -413,7 +413,7 @@ test('standard workbench replies execute through the host and display only its r
    const serialized=JSON.parse(harness.calls.find(call=>call.command==='assistant_chat').args.request.context);
    assert.deepEqual(serialized.workbench,{layouts:[{id:'layout-1',name:'Study'}],files:[],links:[]});
    assert.equal(executions,1);
-   if(mode==='success'){assert.match(transcript,/Deleted Study layout\. Receipt R-17\./);assert.doesNotMatch(transcript,/I deleted that layout successfully/)}
+   if(mode==='success'){assert.match(transcript,/Deleted Study layout\. Receipt R-17\./);assert.doesNotMatch(transcript,/I deleted that layout successfully/);assert.equal(harness.window.document.querySelector('.assistant-receipt-details'),null,'short receipts stay inline to avoid duplicate summary text')}
    else{assert.match(harness.window.document.querySelector('.assistant-error').textContent,mode==='ambiguous'?/Which exact Study layout/:/could not be deleted/);assert.doesNotMatch(transcript,/I deleted that layout successfully/)}
   }finally{await harness.cleanup()}
  });
@@ -512,9 +512,9 @@ test('shows request and action progress, then collapses the operation receipt',a
   await act(async()=>finishModel({intent:'workspace_action',reply:'This explanation is not the operation result.',layout:[],actions:[],workbenchActions:actions}));
   await waitFor(()=>window.document.querySelector('.assistant-progress')?.textContent.includes('Applying the requested change'));
   assert.match(window.document.querySelector('.assistant-progress').textContent,/Applying the requested change/);
-  await act(async()=>finishOperation('Deleted Study layout. Receipt R-17.'));
+  const fullReceipt='Deleted Study layout. Receipt R-17.\nRemoved 18 related entries and refreshed the workspace index. The target layout was no longer present afterward.';await act(async()=>finishOperation(fullReceipt));
   await waitFor(()=>window.document.querySelector('.assistant-receipt-details'));
-  const receipt=window.document.querySelector('.assistant-receipt-details');assert.equal(receipt.open,false);assert.match(receipt.querySelector('summary').textContent,/Deleted Study layout/);assert.equal(receipt.querySelector('p').textContent,'Deleted Study layout. Receipt R-17.');
+  const receipt=window.document.querySelector('.assistant-receipt-details');assert.equal(receipt.open,false);assert.match(receipt.querySelector('summary').textContent,/Deleted Study layout/);assert.equal(receipt.querySelector('p').textContent,fullReceipt);
   await act(async()=>receipt.querySelector('summary').click());assert.equal(receipt.open,true);
  }finally{await harness.cleanup()}
 });
