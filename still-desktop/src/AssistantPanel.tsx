@@ -9,7 +9,7 @@ import {chatgptPlan,geminiAssistant,runProviderAgent,widgetImage,workspaceImage,
 import {createStillWorkspaceToolRegistry,type StillToolSnapshot} from './domain/assistantTools.ts';
 import type {AgentToolExecution} from './domain/agentLoop.ts';
 import {readAssistantChat,saveAssistantChat} from './domain/assistantChat.ts';
-import {addAssistantMemory,assistantMemoryContext,clearAssistantMemory,deleteAssistantMemory,readAssistantMemory,memoryRequestedInPrompt,validateRequestedMemory,AssistantMemoryError,type AssistantMemoryEntry} from './domain/assistantMemory.ts';
+import {addAssistantMemory,assistantMemoryContext,clearAssistantMemory,deleteAssistantMemory,explicitAssistantMemoryText,readAssistantMemory,memoryRequestedInPrompt,validateRequestedMemory,AssistantMemoryError,type AssistantMemoryEntry} from './domain/assistantMemory.ts';
 import {Icon} from './widgets.tsx';
 import {installedAppRequest} from './domain/assistantInstalledApps.ts';
 import {openAssistantInstalledApp} from './platform/assistantInstalledApps.ts';
@@ -113,6 +113,7 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
     return request;
   }
   const directWorkbenchAvailable=canRunWorkbenchRequest(input)||!!directInstalledApp(input);
+  const directMemoryText=!agentMode&&!libraryResource&&!libraryOrganisationContext?explicitAssistantMemoryText(input):null;
   const directTimerRequest=!libraryOrganisationContext&&!libraryResource&&(assistantTimerStartRequested(input)||assistantActionRequest(input,trayItems).includes('set_timer')||pendingSelection.current?.workspaceId===workspace.id&&pendingSelection.current.timerWidgetIds!==undefined);
   const visibleMentions=mentionOpen?[
     {id:'__all__',label:t('allWidgets')},
@@ -226,6 +227,24 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     if(requestLimit)return;
     setTurnFailure(null);
     const owner=latest.current,displayPrompt=input.trim(),mentionIds=resolveAssistantWidgetMentions(displayPrompt,owner,mentions.map(item=>item.id)),commandCandidate=aiCommandSource.current;
+    if(directMemoryText){
+      aiCommandSource.current=null;
+      pendingSelection.current=null;
+      resetDirectWorkbench?.();
+      try{
+        const normalized=directMemoryText.replace(/\s+/g,' ');
+        const entry=readAssistantMemory().find(item=>item.text===normalized)??addAssistantMemory(normalized);
+        setMemories(readAssistantMemory());
+        const label=locale==='zh-CN'?'已保存到长期记忆。':'Saved to long-term memory.';
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:`${label}\n${entry.text}`}]);
+        setInput('');setMentions([]);setMentionOpen(false);setScreenshot(false);setPlan(null);setError('');
+      }catch(reason){
+        const key=reason instanceof AssistantMemoryError&&reason.code==='too_long'?'assistantMemoryTooLong'
+          :reason instanceof AssistantMemoryError&&reason.code==='limit'?'assistantMemoryLimit':'assistantMemoryStorageError';
+        explainTurnFailure(owner.id,t(key));
+      }
+      return;
+    }
     if(!libraryResource&&/(?:\b(?:list|show|open|review|view)\b.*\bflash\s?cards?\b|闪卡.*(?:列表|打开|查看|复习))/i.test(displayPrompt)){
       const byId=new Map(readFlashcardDecks(owner.id).map(deck=>[deck.id,deck]));for(const widget of owner.widgets)for(const deck of widget.flashcardDecks??[])if(!byId.has(deck.id))byId.set(deck.id,deck);const decks=[...byId.values()],isOpen=/\b(?:open|review|view)\b|(?:打开|查看|复习)/i.test(displayPrompt),summary=decks.length?decks.map(deck=>`• ${deck.title} — ${deck.cards.length} card${deck.cards.length===1?'':'s'}`).join('\n'):'No saved flashcards in this workspace yet.';
       setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:isOpen?`${decks.length?'Opening your flashcards.':'There are no saved flashcards to open.'}${decks.length?`\n${summary}`:''}`:summary}]);setInput('');setMentions([]);setError('');if(isOpen&&decks.length)window.dispatchEvent(new CustomEvent('still-flashcards-open-request',{detail:{workspaceId:owner.id}}));return;
@@ -551,7 +570,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         <label className="sr-only" htmlFor="ai-message">{t('messageStillAi')}</label><textarea ref={textarea} id="ai-message" value={input} onChange={onInputChange} onKeyDown={onInputKeyDown} maxLength={8000} disabled={busy} placeholder={t('messageStillAi')+'…'} rows={3}/>
       </div>
       {requestLimit&&<p className="assistant-error" role="alert">{requestLimit}</p>}
-      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label><select id="ai-model" aria-label={t('aiModel')} value={modelsByProvider[provider].includes(model)?`${provider}::${model}`:''} onChange={event=>chooseModel(event.target.value)} disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!PROVIDERS.some(value=>modelsByProvider[value].length)}><option value="" disabled>{configured?t('loadingModels'):t('chooseModel')}</option>{PROVIDERS.map(value=><optgroup key={value} label={PROVIDER_NAMES[value]}>{modelsByProvider[value].length?modelsByProvider[value].map(name=><option key={name} value={`${value}::${name}`}>{value==='chatgpt'?planModelLabels[name]??name:name}</option>):<option disabled value={`${value}::__connect`}>{t('connectInSettings')}</option>}</optgroup>)}</select><button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
+      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label><select id="ai-model" aria-label={t('aiModel')} value={modelsByProvider[provider].includes(model)?`${provider}::${model}`:''} onChange={event=>chooseModel(event.target.value)} disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!PROVIDERS.some(value=>modelsByProvider[value].length)}><option value="" disabled>{configured?t('loadingModels'):t('chooseModel')}</option>{PROVIDERS.map(value=><optgroup key={value} label={PROVIDER_NAMES[value]}>{modelsByProvider[value].length?modelsByProvider[value].map(name=><option key={name} value={`${value}::${name}`}>{value==='chatgpt'?planModelLabels[name]??name:name}</option>):<option disabled value={`${value}::__connect`}>{t('connectInSettings')}</option>}</optgroup>)}</select><button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!directMemoryText&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
       <small>{t('assistantUsageNote')}</small>
     </form>
   </aside>;

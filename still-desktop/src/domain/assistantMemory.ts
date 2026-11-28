@@ -20,6 +20,16 @@ export function validateRequestedMemory(prompt:string,proposedText:string):void{
  if(!text||!source.includes(text))throw new Error('The proposed memory must be text the user wrote in this message.');
 }
 
+/** Recognize direct requests with their own text, leaving references and questions to chat. */
+export function explicitAssistantMemoryText(prompt:string):string|null{
+ const text=prompt.trim();
+ if(text.endsWith('?')||text.endsWith('？'))return null;
+ const marked=text.match(/^(?:(?:please\s+)?(?:remember(?: this)?|save to memory|add to (?:my )?memory)|(?:请\s*)?(?:记住|记下|存入记忆))\s*[:：]\s*(.+)$/is)?.[1];
+ const personal=text.match(/^(?:please\s+)?remember\s+(?:that\s+)?((?:I\s+(?:am|prefer|like|use|study|live|have)|I['’]m|my)\b.+)$/is)?.[1]
+   ??text.match(/^(?:请\s*)?(?:记住|记下)\s*(我.+)$/s)?.[1];
+ return (marked??personal)?.trim()||null;
+}
+
 function defaultStorage():Pick<Storage,'getItem'|'setItem'|'removeItem'>|undefined{
  try{return globalThis.localStorage}catch{return undefined}
 }

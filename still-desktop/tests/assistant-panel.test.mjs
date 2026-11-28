@@ -419,6 +419,24 @@ test('standard workbench replies execute through the host and display only its r
  });
 });
 
+test('standard chat saves explicit memory locally and recalls it after clearing the conversation',async()=>{
+ const harness=await mountAssistantHarness();
+ try{
+  const {window,calls}=harness;
+  await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await harness.send('Remember that I prefer short answers.');
+  assert.match(window.document.querySelector('.assistant-log').textContent,/Saved to long-term memory/);
+  assert.equal(calls.some(call=>call.command==='assistant_chat'),false);
+  const clear=[...window.document.querySelectorAll('.assistant-compose-footer button')].find(button=>button.textContent==='Clear');
+  assert.ok(clear);
+  await act(async()=>clear.click());
+  await harness.send('What kind of answers do I prefer?');
+  const request=calls.find(call=>call.command==='assistant_chat').args.request;
+  assert.equal(request.messages.length,1);
+  assert.match(JSON.parse(request.context).userMemory,/I prefer short answers/);
+ }finally{await harness.cleanup()}
+});
+
 test('a direct automation rule request saves without a configured provider',async()=>{
  let directCalls=0;const harness=await mountAssistantHarness({configured:false,props:{canHandleDirectWorkbenchRequest:text=>text.startsWith('When I capture'),directWorkbenchRequest:async prompt=>{directCalls++;assert.equal(prompt,'When I capture links matching "lecture", file them to Chemistry course');return{handled:true,message:'Saved automation rule rule-7.'}}}});
  try{
