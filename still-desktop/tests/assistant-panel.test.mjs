@@ -446,6 +446,17 @@ test('a direct automation rule request saves without a configured provider',asyn
  }finally{await harness.cleanup()}
 });
 
+test('a generic layout request sends canvas geometry without large workbench context',async()=>{
+ const harness=await mountAssistantHarness({props:{workbenchContext:()=>({oversized:'测'.repeat(70000)})}});
+ try{
+  await waitFor(()=>harness.window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await harness.send('make me a good layout');
+  const request=harness.calls.find(call=>call.command==='assistant_chat').args.request;
+  assert.equal(request.messages.at(-1).text,'make me a good layout');
+  assert.deepEqual(Object.keys(JSON.parse(request.context)),['canvasAndWidgets']);
+ }finally{await harness.cleanup()}
+});
+
 test('unsupported rule-like questions still go to the configured provider',async()=>{
  let directCalls=0;const harness=await mountAssistantHarness({configured:true,props:{canHandleDirectWorkbenchRequest:text=>/^when i capture /i.test(text),directWorkbenchRequest:async()=>{directCalls++;return{handled:false}}}});
  try{

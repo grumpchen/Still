@@ -690,7 +690,7 @@ export function assistantCreationClarification(text:string):string|null{
 }
 export function assistantEditClarification(text:string):string|null{
   const prompt=text.trim();
-  if(assistantResizeRequested(prompt))return null;
+  if(assistantLayoutRequested(prompt))return null;
   if(assistantActionRequest(prompt).includes('undo'))return null;
   const change=prompt.match(/\b(edit|modify|rewrite|change|update|adjust|revise|fix|make)\b/i);
   if(!change||/^\s*(?:how|why|what does|explain)\b/i.test(prompt))return null;
@@ -745,6 +745,8 @@ export function validateAssistantLayoutIntent(text:string,workspace:Workspace,it
 }
 export function assistantLayoutRequested(text:string):boolean{
   if(isQuestionOrExplanation(text)||unsupportedAssistantRequest(text)||assistantActionRequest(text).length)return false;
+  // Managing a saved layout needs template IDs, not a proposal of canvas coordinates.
+  if(/\b(?:save|apply|append|replace|delete|remove|rename|duplicate|find|list|load|show|restore|use)\b[^.!?]*\blayouts?\b/i.test(text))return false;
   return assistantResizeRequested(text)||/\b(?:arrange|layout|rearrange|organize|organise|snap|tile|reposition)\b/i.test(text)||/\b(?:move|place|position)\b[\s\S]{0,100}\b(?:widget|widgets|card|cards|next to|above|below|left of|right of)\b/i.test(text);
 }
 export function unsupportedAssistantRequest(text:string):'clear_tray'|'delete_widgets'|'delete_workspace'|null{

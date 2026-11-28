@@ -651,6 +651,16 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .pdf-highlight-count{flex:none;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a63232;font-size:10px}
 .document-preview:has(.pdf-keyword-view){display:block;min-height:0;padding:0;background:#eef0f3}
 .pdf-keyword-view{height:100%;width:100%;overflow:auto;padding:14px 16px 22px;overscroll-behavior:contain;scrollbar-gutter:stable}
+.pdf-preview-frame{height:100%;display:flex;flex-direction:column}
+.pdf-preview-frame .pdf-keyword-view{min-height:0;flex:1}
+.pdf-number-tools{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--surface);color:var(--text);font-size:11px}
+.pdf-number-tools span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-number-tools button{flex:none}
+.files-preview-actions .pdf-number-toggle{font-size:11px;padding:5px 8px;flex:none}
+.files-preview-actions .pdf-number-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+.pdf-number-overlay{position:absolute;inset:0;pointer-events:none;z-index:3}
+.pdf-number-overlay .pdf-number-target{position:absolute;pointer-events:auto;padding:0;min-width:0;min-height:0;border:1px solid #315fcc;border-radius:2px;background:#315fcc24;cursor:pointer}
+.pdf-number-overlay .pdf-number-target[aria-pressed="true"]{background:#315fcc64;outline:1px solid #315fcc}
 .pdf-render-page{position:relative;margin:0 auto 14px;background:#fff;box-shadow:0 2px 9px #17212d20;overflow:hidden}
 .pdf-render-page>canvas{display:block}
 .pdf-render-page .pdf-text-layer{position:absolute;inset:0;overflow:hidden;opacity:1;line-height:1;z-index:1}
@@ -672,6 +682,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .file-note-disclosure .file-note>span{display:none}
 @container (max-width:560px){
  .files-content-with-preview{flex-direction:column}
+ .files-content-with-preview:has(.detecting-numbers) .files-selection-list{display:none}
  .files-selection-list{flex:0 0 30%;min-width:0;max-height:130px;border-right:0;border-bottom:1px solid var(--border)}
  .files-selection-list .file-filter{margin:7px 9px}
  .files-selection-list .file-list{padding-bottom:3px}

@@ -17,6 +17,11 @@ export function isDirectRuleRequest(text:string):boolean{
  if(/^(?:how\s+(?:do|can|to)|what\s+|为什么|如何|怎么|怎样)/i.test(text.trim()))return false;
  return /^(?:(?:please\s+)?(?:save|create|add)\s+(?:an?\s+)?(?:automation\s+)?rule\b|(?:请)?(?:保存|创建|添加)(?:一条|一个)?(?:自动)?规则|when\s+i\s+capture\b|every\s+(?:day|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|每天\s*\d|每(?:周|星期)[一二三四五六日]|(?:新增|添加)(?:链接|资料)(?:名称)?(?:匹配|包含))/i.test(text.trim());
 }
+function isIntervalAutomationRequest(text:string):boolean{
+ return /\b(?:add|create|show|open|run|repeat|start)\b[^.!?]*\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b/i.test(text)
+   ||/\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b[^.!?]*\b(?:add|create|show|open|run|repeat|start)\b/i.test(text);
+}
+const RULES_CAPABILITIES='Still Rules can apply a saved layout once, daily, or weekly, and can file matching captured items.';
 function describeReceipt(receipt:WorkbenchReceipt):string{
  const heading=receipt.status==='failed'?`Could not complete the action: ${receipt.summary}`:receipt.status==='outcome_unknown'?`The result could not be confirmed: ${receipt.summary}`:receipt.summary;
  if(receipt.status!=='succeeded')return heading;
@@ -55,9 +60,11 @@ export function useStillWorkbench(host:StillWorkbenchHost){
  const executeWorkbench=async(actions:WorkbenchAction[],prompt:string)=>{const receipts=await service.executeWorkbenchActions(actions,prompt);lastResults.current=receipts;return receipts.map(describeReceipt).join('\n\n')};
  const pendingRename=useRef<{workspaceId:string;widgetId:string;path:string}|null>(null);
  const renameReplyName=(prompt:string)=>prompt.trim().match(/^(?:to\s+|改成|改为)?[“"']?([^\\/:*?"<>|\r\n]+\.[a-z0-9]{1,12})[”"']?$/i)?.[1];
- const canHandleDirectWorkbenchRequest=(prompt:string)=>isDirectRuleRequest(prompt)||isFilesLocationQuestion(prompt)||!!currentFileRequest(prompt)||!!(pendingRename.current&&renameReplyName(prompt));
+ const canHandleDirectWorkbenchRequest=(prompt:string)=>isDirectRuleRequest(prompt)||isIntervalAutomationRequest(prompt)||isFilesLocationQuestion(prompt)||!!currentFileRequest(prompt)||!!(pendingRename.current&&renameReplyName(prompt));
 
  const directWorkbenchRequest=async(prompt:string,selectedIds:string[]=[])=>{
+  if(isIntervalAutomationRequest(prompt))
+   return{handled:true,message:`${RULES_CAPABILITIES} Rules do not create widgets at short intervals. For a timed workspace setup, save a layout that contains the Clock widget and schedule that layout in Rules.`};
   if(isFilesLocationQuestion(prompt)){
    pendingRename.current=null;
    const state=latest.current.getState();
@@ -99,13 +106,13 @@ export function useStillWorkbench(host:StillWorkbenchHost){
   }
   if(!isDirectRuleRequest(prompt))return{handled:false};
   const result=await runner.createFromText(ruleRequestText(prompt));
-  if(result.kind==='unsupported')return{handled:false,message:result.message};
+  if(result.kind==='unsupported')return{handled:true,message:result.message};
   if(result.kind==='rule')return{handled:true,message:'Saved the automation rule. You can see its execution results in Rules.'};
   if(result.kind==='clarification'&&result.code==='layout-mode-required')latest.current.onRuleModeRequired?.(ruleRequestText(prompt));
   return{handled:true,message:result.message};
  };
  return{runner,catalog:getCatalog(),service,executeWorkbench,directWorkbenchRequest,resetDirectWorkbench:()=>{pendingRename.current=null},canHandleDirectWorkbenchRequest,workbenchContext:(prompt:string,selectedIds:string[])=>{
-  const snapshot=boundedWorkbenchContext(service.snapshot(),lastResults.current);
+  const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES};
   if(!/\b(?:file|files|folder|directory|rename)\b|文件|目录/.test(prompt.toLocaleLowerCase()))return snapshot;
   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);
   const view=workspace&&currentFilesView(workspace,selectedIds);

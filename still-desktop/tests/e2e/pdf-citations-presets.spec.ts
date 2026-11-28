@@ -15,7 +15,9 @@ test('PDF excerpts keep a clickable page citation and highlight presets are reus
   note.text = 'Existing agreement notes';
   notes.title = note.title;
   notes.text = note.text;
-  const fileId = workspace.widgets.find(item => item.type === 'files')!.id;
+  const filesWidget = workspace.widgets.find(item => item.type === 'files')!;
+  filesWidget.placement = { x: 430, y: 20, width: 680, height: 560 };
+  const fileId = filesWidget.id;
   const notesId = notes.id;
   const folder = mkdtempSync(join(tmpdir(), 'still-pdf-citation-e2e-'));
   const fileName = 'citation-test.pdf';
@@ -33,6 +35,18 @@ test('PDF excerpts keep a clickable page citation and highlight presets are reus
     await files.getByRole('button', { name: /choose folder/i }).click();
     await files.locator('input[type="file"]').setInputFiles(folder);
     await files.getByRole('button', { name: `Preview file ${fileName}` }).click();
+
+    const detectNumbers=files.getByRole('button',{name:'Detect numbers'});
+    await detectNumbers.click();
+    const day=files.getByRole('button',{name:'30',exact:true});
+    const year=files.getByRole('button',{name:'2025',exact:true});
+    await day.click();
+    await year.click({modifiers:['Control']});
+    await expect(day).toHaveAttribute('aria-pressed','true');
+    await expect(year).toHaveAttribute('aria-pressed','true');
+    await expect(files.locator('.pdf-number-tools')).toContainText('30 · 2025');
+    await detectNumbers.click();
+    await expect(day).toHaveCount(0);
 
     await files.getByText('AI', { exact: true }).click();
     const preset = files.getByRole('combobox', { name: 'Highlight preset' });

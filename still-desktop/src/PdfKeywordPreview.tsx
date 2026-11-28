@@ -1,11 +1,45 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type MouseEvent,type RefObject} from 'react';
 import type {PDFDocumentProxy,PDFPageProxy} from 'pdfjs-dist';
+import {useLocale} from './localization.tsx';
+import {scanPdfNumbers} from './domain/pdfNumbers.ts';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 
 let pdfJsPromise:Promise<typeof import('pdfjs-dist')>|undefined;
 function loadPdfJs(){return pdfJsPromise??=import('pdfjs-dist').then(pdfjs=>{pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;return pdfjs})}
 const ignoreMatches=()=>{};
+
+function markNumberLayer(layer:HTMLElement,root:HTMLElement,pageNumber:number,selected:ReadonlyMap<string,string>){
+  const overlay=document.createElement('div');
+  overlay.className='pdf-number-overlay';
+  const pageRect=root.getBoundingClientRect();
+  if(!pageRect.width||!pageRect.height)return;
+  const sx=root.offsetWidth/pageRect.width,sy=root.offsetHeight/pageRect.height;
+  const walker=document.createTreeWalker(layer,NodeFilter.SHOW_TEXT);
+  let node:Node|null,index=0;
+  while((node=walker.nextNode())){
+    const text=node as Text;
+    for(const number of scanPdfNumbers(text.data)){
+      const range=document.createRange();
+      range.setStart(text,number.start);
+      range.setEnd(text,number.end);
+      const rect=range.getBoundingClientRect();
+      if(rect.width<1||rect.height<1)continue;
+      const button=document.createElement('button');
+      const id=`${pageNumber}:${index}:${number.start}`;
+      button.type='button';
+      button.className='pdf-number-target';
+      button.dataset.pdfNumberId=id;
+      button.dataset.pdfNumberText=number.raw;
+      button.setAttribute('aria-label',number.raw);
+      button.setAttribute('aria-pressed',String(selected.has(id)));
+      Object.assign(button.style,{left:`${(rect.left-pageRect.left)*sx}px`,top:`${(rect.top-pageRect.top)*sy}px`,width:`${rect.width*sx}px`,height:`${rect.height*sy}px`});
+      overlay.append(button);
+    }
+    index++;
+  }
+  root.append(overlay);
+}
 
 function markTextLayer(layer:HTMLElement,page:HTMLElement,terms:readonly string[]):number{
   const walker=document.createTreeWalker(layer,NodeFilter.SHOW_TEXT),nodes:Text[]=[],parts:string[]=[];
@@ -36,7 +70,7 @@ function markTextLayer(layer:HTMLElement,page:HTMLElement,terms:readonly string[
   return matched;
 }
 
-function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller}:{documentProxy:PDFDocumentProxy;pageNumber:number;width:number;terms:readonly string[];onMatches:(page:number,count:number)=>void;scroller:HTMLDivElement|null}){
+function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller,numberMode,numberSelection}:{documentProxy:PDFDocumentProxy;pageNumber:number;width:number;terms:readonly string[];onMatches:(page:number,count:number)=>void;scroller:HTMLDivElement|null;numberMode:boolean;numberSelection:RefObject<ReadonlyMap<string,string>>}){
   const host=useRef<HTMLDivElement>(null),[page,setPage]=useState<PDFPageProxy|null>(null),[visible,setVisible]=useState(false);
   useEffect(()=>{let active=true;setPage(null);setVisible(false);void documentProxy.getPage(pageNumber).then(value=>{if(active)setPage(value)}).catch(()=>{if(active)onMatches(pageNumber,0)});return()=>{active=false}},[documentProxy,pageNumber,onMatches]);
   useEffect(()=>{
@@ -59,14 +93,19 @@ function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller}:{docu
        const layer=document.createElement('div');layer.className='pdf-text-layer textLayer';root.append(layer);const overlay=document.createElement('div');overlay.className='pdf-keyword-overlay';root.append(overlay);
        const pdfjs=await loadPdfJs();textLayer=new pdfjs.TextLayer({textContentSource:await page.getTextContent(),container:layer,viewport});await textLayer.render();if(cancelled)return;
        onMatches(pageNumber,markTextLayer(layer,root,terms));
+       if(numberMode)markNumberLayer(layer,root,pageNumber,numberSelection.current);
       }catch{if(!cancelled)onMatches(pageNumber,0)}
     })();
     return()=>{cancelled=true;renderTask?.cancel();textLayer?.cancel();canvas.width=0;canvas.height=0;root.replaceChildren()};
-  },[page,visible,pageNumber,width,terms,onMatches]);
+  },[page,visible,pageNumber,width,terms,onMatches,numberMode,numberSelection]);
   return <div className="pdf-render-page" ref={host} aria-label={`PDF page ${pageNumber}`}/>;
 }
 
-export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel}:{url:string;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
+export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{url:string;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
+  const zh=useLocale()==='zh-CN';
+  const [numbers,setNumbers]=useState(new Map<string,string>()),[numberStatus,setNumberStatus]=useState('');
+  const numberSelection=useRef<ReadonlyMap<string,string>>(numbers);
+  numberSelection.current=numbers;
   const scroller=useRef<HTMLDivElement>(null),documentRef=useRef<PDFDocumentProxy|null>(null),[width,setWidth]=useState(560),[documentProxy,setDocumentProxy]=useState<PDFDocumentProxy|null>(null),[error,setError]=useState('');
   const onErrorRef=useRef(onError),onPageCountRef=useRef(onPageCount);onErrorRef.current=onError;onPageCountRef.current=onPageCount;
   useEffect(()=>{
@@ -76,9 +115,44 @@ export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCo
   },[]);
   useEffect(()=>{
     let active=true;setDocumentProxy(null);setError('');
+    setNumbers(new Map());setNumberStatus('');
     void fetch(url).then(response=>{if(!response.ok)throw new Error('Could not load the selected PDF.');return response.arrayBuffer()}).then(data=>loadPdfJs().then(pdfjs=>pdfjs.getDocument({data:new Uint8Array(data)}).promise)).then(pdf=>{if(!active){void pdf.destroy();return}documentRef.current=pdf;setDocumentProxy(pdf);onPageCountRef.current(pdf.numPages)}).catch(reason=>{if(active){const message=reason instanceof Error?reason.message:'Could not render this PDF.';setError(message);onErrorRef.current(message)}});
     return()=>{active=false;const current=documentRef.current;documentRef.current=null;if(current)void current.destroy()};
   },[url]);
   useEffect(()=>{if(!documentProxy||!targetPage||targetPage>documentProxy.numPages)return;const frame=requestAnimationFrame(()=>scroller.current?.querySelector(`[aria-label="PDF page ${targetPage}"]`)?.scrollIntoView({block:'start'}));return()=>cancelAnimationFrame(frame)},[documentProxy,targetPage]);
-  return <div className="pdf-keyword-view" ref={scroller}>{error?<p className="files-message">{error}</p>:documentProxy?Array.from({length:Math.min(documentProxy.numPages,30)},(_,index)=><PdfPage key={index+1} documentProxy={documentProxy} pageNumber={index+1} width={width} terms={terms} onMatches={ignoreMatches} scroller={scroller.current}/>):<p className="files-message">{loadingLabel}</p>}{documentProxy&&documentProxy.numPages>30&&<p className="pdf-page-limit">{pageLimitLabel(30,documentProxy.numPages)}</p>}</div>;
+  useEffect(()=>{
+    for(const button of scroller.current?.querySelectorAll<HTMLButtonElement>('[data-pdf-number-id]')??[]){
+      button.setAttribute('aria-pressed',String(numbers.has(button.dataset.pdfNumberId!)));
+    }
+  },[numbers]);
+  useEffect(()=>{if(!numberMode){setNumbers(new Map());setNumberStatus('')}},[numberMode]);
+  function selectNumber(event:MouseEvent<HTMLDivElement>){
+    if(!numberMode||!(event.target instanceof HTMLElement))return;
+    const {pdfNumberId:id,pdfNumberText:text}=event.target.dataset;
+    if(!id||!text)return;
+    setNumberStatus('');
+    setNumbers(current=>{
+      const next=event.ctrlKey||event.metaKey?new Map(current):new Map<string,string>();
+      if(next.has(id))next.delete(id);
+      else next.set(id,text);
+      return next;
+    });
+  }
+  async function copyNumbers(){
+    try{
+      await navigator.clipboard.writeText([...numbers.values()].join('\n'));
+      setNumberStatus(zh?'已复制':'Copied');
+    }catch{setNumberStatus(zh?'无法访问剪贴板':'Could not access the clipboard')}
+  }
+  return <div className={'pdf-preview-frame'+(numberMode?' detecting-numbers':'')}>
+    {documentProxy&&numberMode&&<div className="pdf-number-tools">
+      <span>{numbers.size?[...numbers.values()].join(' · '):zh?'点击数字，按住 Ctrl 多选。':'Click a number. Ctrl-click to select several.'}</span>
+        {numbers.size>0&&<button type="button" onClick={()=>void copyNumbers()}>{zh?'复制数字':'Copy numbers'}</button>}
+        {numberStatus&&<small role="status">{numberStatus}</small>}
+    </div>}
+    <div className="pdf-keyword-view" ref={scroller} onClick={selectNumber}>
+      {error?<p className="files-message">{error}</p>:documentProxy?Array.from({length:Math.min(documentProxy.numPages,30)},(_,index)=><PdfPage key={index+1} documentProxy={documentProxy} pageNumber={index+1} width={width} terms={terms} onMatches={ignoreMatches} scroller={scroller.current} numberMode={numberMode} numberSelection={numberSelection}/>):<p className="files-message">{loadingLabel}</p>}
+      {documentProxy&&documentProxy.numPages>30&&<p className="pdf-page-limit">{pageLimitLabel(30,documentProxy.numPages)}</p>}
+    </div>
+  </div>;
 }
