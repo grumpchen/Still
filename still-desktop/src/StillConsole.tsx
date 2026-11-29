@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {useLocale,useT} from './localization.tsx';
 import {Icon} from './Icon.tsx';
 import {availableWidgetAddons} from './domain/widgetAddons.ts';
@@ -31,10 +31,34 @@ function pluginName(id:string,locale:string){const cn:Record<string,string>={'co
 export default function StillConsole(props:Props){
  const locale=useLocale(),t=useT();
  const [tab,setTab]=useState<Tab>('widgets'),[targetId,setTargetId]=useState(props.workspace.id),[layoutMode,setLayoutMode]=useState<'append'|'replace'>('append'),[renameId,setRenameId]=useState(''),[renameValue,setRenameValue]=useState(''),[selectedWidgetId,setSelectedWidgetId]=useState(''),[taggedOnly,setTaggedOnly]=useState(false);
+ const panel=useRef<HTMLElement>(null);
+ const drag=useRef<{x:number;y:number;left:number;top:number}|null>(null);
+ const [position,setPosition]=useState<{left:number;top:number}|null>(null);
  if(!props.open)return null;
  const enabled=props.state.globalPluginEnabled??{};
  const tabs:[Tab,string,string][]=[['widgets','Widgets','组件'],['ai','AI','AI'],['workspaces','Workspaces','工作区'],['plugins','Plugins','插件']];
- return <section className="still-console">
+ return <section ref={panel} className="still-console" role="dialog" aria-label="Console"
+   style={position?{left:position.left,top:position.top,right:'auto'}:undefined}
+   onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.stopPropagation();props.close()}}}>
+  <header className="still-console-head"
+    onPointerDown={event=>{
+      if(event.button!==0||(event.target as Element).closest('button')||!panel.current)return;
+      const {left,top}=panel.current.getBoundingClientRect();
+      drag.current={left,top,x:event.clientX,y:event.clientY};
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={event=>{
+      if(!drag.current||!panel.current)return;
+      const {left,top,x,y}=drag.current;
+      const {width,height}=panel.current.getBoundingClientRect();
+      setPosition({
+        left:Math.max(0,Math.min(window.innerWidth-width,left+event.clientX-x)),
+        top:Math.max(0,Math.min(window.innerHeight-height,top+event.clientY-y)),
+      });
+    }} onLostPointerCapture={()=>{drag.current=null}}>
+    <h2>{words(locale,'Console','控制台')}</h2>
+    <button type="button" className="still-console-close" aria-label={t('closeDialog')} onClick={props.close}>×</button>
+  </header>
    <div className="still-console-layout"><nav className="still-console-tabs" role="tablist" aria-label="Console sections">{tabs.map(([id,en,zh])=><button key={id} type="button" role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}><Icon name={id==='widgets'?'arrange':id==='ai'?'ai':id==='workspaces'?'sidebar':'settings'}/><span>{words(locale,en,zh)}</span></button>)}</nav>
    <div className="still-console-content">
     {tab==='widgets'&&<section role="tabpanel" aria-label="Widgets">
