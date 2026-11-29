@@ -533,6 +533,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-icon.is-folder{color:#d7e3ff}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-explorer,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-files,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-preview-head,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-heading-input{border-color:rgba(255,255,255,.18)}
 /* Keep Notes metadata and formatting controls legible and visually consistent on dark glass. */
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-home-toggle,
 .liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-tab,
 .liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-title,
 .liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-heading-input,
@@ -672,10 +673,10 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 
 /* Page-like navigation: keep the canvas stationary and reveal navigation on approach. */
 .canvas-app{grid-template-columns:minmax(0,1fr)!important}
-.canvas-app .sidebar{position:fixed;z-index:2147483000;inset:0 auto 0 0;width:min(260px,calc(100vw - 24px));box-sizing:border-box;margin:0;border-radius:0 18px 18px 0;transform:translateX(-105%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .24s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s linear .24s;box-shadow:12px 0 38px rgba(0,0,0,.22)}
+.canvas-app .sidebar{position:fixed;z-index:2147483000;inset:0 auto 0 0;width:min(260px,calc(100vw - 42px));box-sizing:border-box;margin:0;border-radius:0 18px 18px 0;transform:translateX(-105%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .24s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s linear .24s;box-shadow:12px 0 38px rgba(0,0,0,.22)}
 .canvas-app.sidebar-peek-open .sidebar,.canvas-app.sidebar-hidden.sidebar-peek-open .sidebar{display:flex;transform:translateX(0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .24s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s}
 /* Keep the title-bar toggle outside the overlay sidebar hit area while it is open. */
-.canvas-app.sidebar-peek-open .workspace-heading .workspace-sidebar-toggle{transform:translateX(min(272px,calc(100vw - 12px)))}
+.canvas-app.sidebar-peek-open .workspace-heading .workspace-sidebar-toggle{position:fixed;z-index:2147483001;top:18px;left:calc(min(260px,100vw - 42px) + 8px);transform:none}
 .sidebar-reveal-zone{position:fixed;z-index:2147482999;inset:0 auto 0 0;width:10px;pointer-events:auto;background:linear-gradient(90deg,rgba(255,255,255,.045),transparent);cursor:default}
 .canvas-app.sidebar-peek-open .sidebar-reveal-zone{pointer-events:none}
 @media(forced-colors:active){.app .canvas-card>.card-head::after{display:none}}
