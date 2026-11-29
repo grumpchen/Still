@@ -82,7 +82,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   useEffect(()=>{
    if(!workspaceActive||obscured)return;
    function toggleOverview(){setOverviewVisible(value=>!value)}
-   document.addEventListener('still:workspace-overview-toggle',toggleOverview);return()=>{document.removeEventListener('still:workspace-overview-toggle',toggleOverview)};
+   window.addEventListener('still:workspace-overview-toggle',toggleOverview);return()=>{window.removeEventListener('still:workspace-overview-toggle',toggleOverview)};
   },[workspaceActive,obscured]);
   useEffect(()=>{
    if(!workspaceActive||!runningClockSignature)return;
