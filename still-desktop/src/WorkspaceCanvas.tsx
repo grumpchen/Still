@@ -368,6 +368,12 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
                   <button type="button" role="menuitemradio" aria-label={t('removeColorTag')} aria-checked={!w.tagColor} className="widget-tag-choice widget-tag-none" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,{tagColor:null});setTagPicker(null)}}>×</button>
                 </div>,document.body)}
               </div>
+              {w.type==='notes'&&<button type="button" data-capture-ignore
+                aria-label={t('notesStickyMode')} title={t('notesStickyMode')} aria-pressed={!!w.notesStickyMode}
+                onPointerDown={event=>event.stopPropagation()}
+                onClick={event=>{event.stopPropagation();update(w.id,{notesStickyMode:!w.notesStickyMode})}}>
+                <Icon name="notes"/>
+              </button>}
               {w.type==='apps'&&showAppAttachAction&&<button data-capture-ignore aria-label={t('attachOpenAppTo').replace('{title}',title)} title={t('attachOpenApp')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();pickApp(w.id,visibleOrigin(),extent)}}>↗</button>}
               {w.type==='apps'&&showAppSaveAction&&w.appKey&&<button data-capture-ignore aria-label={t('saveWidgetToTray').replace('{title}',title)} title={t('saveAppToTray')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();saveApp(w.id)}}>↓</button>}
               {w.type==='apps'&&showAppDetachAction&&w.appPanelOpen&&<button data-capture-ignore aria-label={t('detachAppFrom').replace('{title}',title)} title={t('detachAppToDesktop')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,{appPanelOpen:false});notify(t('appReleased'))}}>⏏</button>}

@@ -812,3 +812,13 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .files-selection-list .file-search-field .file-filter{flex:1;min-width:0;width:auto;margin:0}
 .file-search-field button{flex:none;padding:5px 8px;font-size:11px}
 .liquid-glass .file-search-field button{background:rgb(30 30 30 / .78);border-color:rgb(255 255 255 / .3);color:#fff}
+
+.note-tabs[hidden],.note-storage[hidden]{display:none}
+.app .canvas-card.widget-notes .note-editor.note-sticky-editor{padding:0;gap:0;background:transparent}
+.note-sticky-editor>:not(.note){display:none}
+.app.canvas-app .canvas-card.widget-notes .note-editor.note-sticky-editor .note{
+  background:#fff;
+  color:#202832;
+  border-radius:0;
+  text-shadow:none;
+}
