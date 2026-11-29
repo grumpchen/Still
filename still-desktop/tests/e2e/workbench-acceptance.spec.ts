@@ -12,13 +12,13 @@ async function fixture(page:Page,withTemplate=false){
  return{state,physics,chemistry};
 }
 async function saved(page:Page){return page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')!))}
-async function openCapture(page:Page){await page.keyboard.press('Control+k');const palette=page.getByRole('dialog',{name:'Find action',exact:true});await palette.getByRole('button',{name:'Quick note',exact:true}).click();return page.locator('.quick-capture-dialog')}
+async function openCapture(page:Page){await page.keyboard.press('Control+k');const palette=page.getByRole('dialog',{name:'Find your next action',exact:true});await palette.getByRole('button',{name:'Quick note',exact:true}).click();return page.locator('.quick-capture-dialog')}
 async function saveLink(page:Page,workspaceId:string,name:string,url:string){const dialog=await openCapture(page);await dialog.getByRole('button',{name:'Web link',exact:true}).click();await dialog.getByLabel('Choose course').selectOption(workspaceId);await dialog.getByLabel('Link name').fill(name);await dialog.getByLabel('URL',{exact:true}).fill(url);await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).not.toBeVisible()}
 async function navigate(page:Page,name:string){const toggle=page.locator('.topbar .sidebar-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();await page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:new RegExp(`^${name}$`)})}).click()}
 
 async function openRules(page:Page){
  await page.keyboard.press('Control+k');
- await page.getByRole('dialog',{name:'Find action',exact:true}).getByRole('button',{name:'Settings',exact:true}).click();
+ await page.getByRole('dialog',{name:'Find your next action',exact:true}).getByRole('button',{name:'Settings',exact:true}).click();
  const settings=page.getByRole('dialog',{name:'Settings',exact:true});
  await settings.getByRole('tab',{name:'Rules',exact:true}).click();
  return settings;
@@ -77,5 +77,5 @@ test('Rules panel saves a supported once rule and Run due now reports and perfor
 });
 
 test('AI layout rule with missing mode asks for append or replace before saving',async({page})=>{
- const {chemistry}=await fixture(page,true);await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click();const assistant=page.locator('#ai-sidebar');await assistant.getByLabel('Message Still AI').fill('Save a rule: Every day at 09:00 prepare Chemistry using Ready set layout');await assistant.getByRole('button',{name:'Send',exact:true}).click();const rules=page.getByRole('dialog',{name:'Rules',exact:true});await expect(rules.getByLabel('Layout application mode')).toBeVisible();expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'{"rules":[]}').rules.length,AUTOMATION_STORAGE_KEY)).toBe(0);await rules.getByLabel('Layout application mode').selectOption('replace');await rules.getByRole('button',{name:'Save with selected mode',exact:true}).click();const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),AUTOMATION_STORAGE_KEY);expect(stored.rules).toHaveLength(1);expect(stored.rules[0].action).toMatchObject({kind:'prepareWorkspaceLayout',workspaceId:chemistry.id,mode:'replace'});
+ const {chemistry}=await fixture(page,true);await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click();const assistant=page.locator('#ai-sidebar');await assistant.getByLabel('Message Still AI').fill('Save a rule: Every day at 09:00 prepare Chemistry using Ready set layout');await assistant.getByRole('button',{name:'Send',exact:true}).click();const rules=page.getByRole('dialog',{name:'Settings',exact:true});await expect(rules.getByLabel('Layout application mode')).toBeVisible();expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'{"rules":[]}').rules.length,AUTOMATION_STORAGE_KEY)).toBe(0);await rules.getByLabel('Layout application mode').selectOption('replace');await rules.getByRole('button',{name:'Save with selected mode',exact:true}).click();const stored=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),AUTOMATION_STORAGE_KEY);expect(stored.rules).toHaveLength(1);expect(stored.rules[0].action).toMatchObject({kind:'prepareWorkspaceLayout',workspaceId:chemistry.id,mode:'replace'});
 });
