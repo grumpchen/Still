@@ -5,7 +5,8 @@ pub struct VolumeState {
 }
 
 #[tauri::command]
-pub async fn system_volume(percent: Option<u8>, muted: Option<bool>) -> Result<VolumeState, String> {
+pub async fn system_volume(caller: tauri::Webview, percent: Option<u8>, muted: Option<bool>) -> Result<VolumeState, String> {
+    crate::security::authorize(&caller)?;
     if percent.is_some_and(|value| value > 100) {
         return Err("Volume must be between 0 and 100.".into());
     }
