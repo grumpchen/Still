@@ -1,0 +1,41 @@
+name: Verify embedded Chrome on Windows
+on:
+  push:
+    branches: [agent/codex/verify-embedded-chrome]
+    paths: [.github/workflows/verify-chrome-artifact.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install smoke dependencies
+        working-directory: still-desktop
+        run: pnpm install --frozen-lockfile
+      - name: Download and verify the built executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/grumpchen/Still/actions/artifacts/15292783919/zip > candidate.zip
+          if ((Get-FileHash candidate.zip).Hash.ToLowerInvariant() -ne 'df635bc7361585c95f24aa01c7bdf3ac647cf426d829f48947881fb219dbe3db') { throw 'Unexpected artifact checksum.' }
+          Expand-Archive candidate.zip -DestinationPath candidate
+          $expected = (Get-Content candidate/still-desktop.exe.sha256).Split(' ')[0]
+          if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne $expected) { throw 'Unexpected executable checksum.' }
+      - name: Native Windows workbench smoke
+        timeout-minutes: 5
+        working-directory: still-desktop
+        run: node scripts/windows-workbench-smoke.mjs --exe ../candidate/still-desktop.exe --artifact-dir ../artifacts/windows-smoke
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: native-chrome-verification
+          path: artifacts/windows-smoke
