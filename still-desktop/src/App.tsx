@@ -397,7 +397,8 @@ export default function App(){
     if(!owner)throw new Error(translate(current.locale,'workspaceUnavailable'));
     if(assistantWorkspaceId&&current.activeId!==assistantWorkspaceId)throw new Error(translate(current.locale,'activeWorkspaceChanged'));
     const viewport=current.activeId===owner.id?document.querySelector<HTMLElement>('.workspace-surface:not([hidden]) .canvas-viewport'):null;
-    const at=assistantWorkspaceId?{x:(viewport?.scrollLeft??0)+20,y:(viewport?.scrollTop??0)+20}:undefined;
+    // Keep room for Chrome's native minimum width while the AI sidebar is open.
+    const at=assistantWorkspaceId?{x:viewport?.scrollLeft??0,y:(viewport?.scrollTop??0)+20}:undefined;
     const widget=boundNewWidget(managedAppWidget(source,app.name,owner.widgets,at,undefined,true,app.iconData??app.icon),owner.widgets);
     const successMessage=current.locale==='zh-CN'?`${app.name} 已嵌入「${owner.name}」。`:`Embedded ${app.name} in “${owner.name}”.`;
     pendingAppWidgets.current.set(widget.id,{workspaceId,previous:null,name:app.name,...(assistantWorkspaceId?{successMessage}:{})});

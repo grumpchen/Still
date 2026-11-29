@@ -39,6 +39,7 @@ test('Still AI opens a named Windows app without a provider and asks when the na
    __TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener:()=>{}},
   });
  });
+ await page.setViewportSize({width:1024,height:768});
  await page.goto('/design-preview.html');
  await page.getByRole('button',{name:'Ask AI',exact:true}).click();
  const assistant=page.locator('#ai-sidebar');
@@ -49,6 +50,10 @@ test('Still AI opens a named Windows app without a provider and asks when the na
  await ask('帮我打开 Chrome');
  await expect(page.locator('.workspace-surface:not([hidden]) .widget-apps').getByText('Google Chrome',{exact:true}).first()).toBeVisible();
  await expect.poll(()=>attached).toHaveLength(1);
+ const activeCanvas=page.locator('.workspace-surface:not([hidden]) .canvas-viewport');
+ const panel=activeCanvas.locator('.app-panel-host[data-native-app-id]');
+ const [canvasBox,panelBox]=await Promise.all([activeCanvas.boundingBox(),panel.boundingBox()]);
+ expect(panelBox!.x-canvasBox!.x).toBeLessThanOrEqual(2);
  expect(launched).toEqual([]);
  await ask('Open Chrome externally');
  await expect(assistant).toContainText('Asked Windows to open “Google Chrome”.');
