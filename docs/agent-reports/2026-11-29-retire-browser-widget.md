@@ -18,8 +18,9 @@
 
 ## Checks
 
-- Browser migration regression passed with saved layouts, Groups and presets.
-- Windows build and native smoke are queued after publishing the branch.
+- TypeScript check, production build, 632 frontend tests and 7 targeted Chromium scenarios passed. The migration regression covers saved layouts, Groups and presets.
+- Windows treats dead helpers as compilation errors. CI exposed a child WebView configuration helper that was removed in `27b2472`.
+- [Windows CI](https://github.com/grumpchen/Still/actions/runs/46220558902) passed on `9a383c7`. It built the executable, ran 632 frontend and 153 Rust tests including the two isolated window geometry fixtures, and completed the native smoke.
 
 ## Handoff
 
