@@ -245,11 +245,22 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       setInput('');
       return;
     }
-    if(!repeatRequest){void send();return}
+    if(!repeatRequest){
+      if(/\bevery\s+(?:\d+|[a-z]+)\s+(?:sec|min|hour|hr)/i.test(input)&&/^(?:please\s+)?(?:create|add|open|close|move|delete|make|set|start)\b/i.test(input.trim())){
+        explainTurnFailure(workspace.id,locale==='zh-CN'?'无法识别重复时间，未执行操作。':'I couldn’t read the repeat schedule. No action was taken.');
+        return;
+      }
+      void send();return;
+    }
     if(requestLimit||libraryWorking||libraryProposal)return;
     const zh=locale==='zh-CN';
     if(repeatRequest.kind==='interval'&&(repeatRequest.intervalMs<1000||repeatRequest.intervalMs>86_400_000)){
       explainTurnFailure(workspace.id,zh?'请选择 1 秒到 24 小时之间的间隔。':'Choose an interval from one second to 24 hours.');
+      return;
+    }
+    if(repeatRequest.kind==='interval'&&repeatRequest.durationMs!==undefined&&
+      (repeatRequest.durationMs<repeatRequest.intervalMs||repeatRequest.durationMs>86_400_000)){
+      explainTurnFailure(workspace.id,zh?'持续时间必须至少为一个间隔，且不超过 24 小时。':'Choose a duration of at least one interval and at most 24 hours.');
       return;
     }
     if(libraryResource||libraryOrganisationContext){
@@ -284,6 +295,18 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   };
   useEffect(()=>{
     if(repeat?.kind!=='interval')return;
+    if(repeat.durationMs!==undefined){
+      const slots=Math.floor(repeat.durationMs/repeat.intervalMs);
+      let slot=0;
+      const timer=window.setInterval(()=>{
+        slot++;
+        if(slot===slots){
+          window.clearInterval(timer);
+          void repeatTick.current(repeat).finally(()=>setRepeat(current=>current===repeat?null:current));
+        }else void repeatTick.current(repeat);
+      },repeat.intervalMs);
+      return()=>window.clearInterval(timer);
+    }
     const first=window.setTimeout(()=>void repeatTick.current(repeat),0);
     const timer=window.setInterval(()=>void repeatTick.current(repeat),repeat.intervalMs);
     return()=>{window.clearTimeout(first);window.clearInterval(timer)};
@@ -732,6 +755,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
               ?`当${repeat.kind==='click'?'点击':'打开'} ${repeat.target} 时`
               :`When you ${repeat.kind} ${repeat.target}`)}</span>
         </div>
+        {repeat.kind==='interval'&&repeat.durationMs!==undefined&&<small>{locale==='zh-CN'?'计划执行次数：':'Scheduled runs: '}{Math.floor(repeat.durationMs/repeat.intervalMs)}</small>}
         <button type="button" onClick={()=>setRepeat(null)}>{repeat.kind==='interval'
           ?(locale==='zh-CN'?'停止重复':'Stop repeating')
           :(locale==='zh-CN'?'停止监视':'Stop watching')}</button>

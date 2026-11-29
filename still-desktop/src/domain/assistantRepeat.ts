@@ -1,22 +1,25 @@
-export type RepeatRequest = {kind:'interval';prompt:string;intervalMs:number;count:number;unit:'seconds'|'minutes'|'hours'};
+export type RepeatRequest = {kind:'interval';prompt:string;intervalMs:number;durationMs?:number;count:number;unit:'seconds'|'minutes'|'hours'};
 export type EventRequest = {kind:'click'|'open';prompt:string;target:string};
 export type AutomaticRequest = RepeatRequest|EventRequest;
 
 const counts=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const units={second:1,minute:60,hour:3600} as const;
-const cadence=/^(.+?)\s+every\s+(\d{1,6}|[a-z]+)\s+(second|minute|hour)s?[.!]?$/is;
+const cadence=/^(.+?)\s+every\s+(\d{1,6}|[a-z]+)\s+(seconds?|secs?|minutes?|mins?|hours?|hrs?)(?:\s+for\s+(\d{1,6}|[a-z]+)\s+(seconds?|secs?|minutes?|mins?|hours?|hrs?))?[.!]?$/is;
 
 export function parseRepeatRequest(draft:string):RepeatRequest|undefined{
   const text=draft.trim();
   if(/^(?:(?:explain|tell me) (?:how|what|when|why) |how|what|when|why|who|which|is|does|do|don't|never|stop)\b/i.test(text)||text.endsWith('?')&&!/^can you\b/i.test(text))return;
   const match=text.replace(/\?$/,'').match(cadence);
   if(!match)return;
-  const [,instruction,quantity,rawUnit]=match;
-  const unit=rawUnit.toLowerCase() as keyof typeof units;
+  const [,instruction,quantity,rawUnit,length,lengthUnit]=match;
+  const normalizeUnit=(value:string):keyof typeof units=>value.toLowerCase().startsWith('s')?'second':value.toLowerCase().startsWith('m')?'minute':'hour';
+  const unit=normalizeUnit(rawUnit);
   const count=/^\d/.test(quantity)?Number(quantity):counts.indexOf(quantity.toLowerCase());
   if(count<0)return;
   const intervalMs=count*units[unit]*1000;
-  return {kind:'interval',prompt:instruction.trim(),intervalMs,count,unit:`${unit}s`};
+  const durationCount=length?( /^\d/.test(length)?Number(length):counts.indexOf(length.toLowerCase())):undefined;
+  const durationMs=durationCount===undefined?undefined:durationCount*units[normalizeUnit(lengthUnit)]*1000;
+  return {kind:'interval',prompt:instruction.trim(),intervalMs,...(durationMs===undefined?{}:{durationMs}),count,unit:`${unit}s`};
 }
 
 export function parseAutomaticRequest(draft:string):AutomaticRequest|undefined{
