@@ -30,8 +30,12 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
   return [item.document.title,item.document.text,file,...(item.document.tags??[])].join(' ').toLocaleLowerCase().includes(keyword);
  });
  const show=(item:NoteHistoryEntry|undefined)=>{setSelectedId(item?noteHistoryKey(item):'');setDraft(null);setError('')};
+ function openOrPreview(item:NoteHistoryEntry){
+  if(openNote)openNote(item);
+  else show(item);
+ }
  function createBlank(){
-  try{const item={document:createNoteDocument()};create(item);setMarkdownOnly(false);setQuery('');show(item)}
+  try{const item={document:createNoteDocument()};create(item);setMarkdownOnly(false);setQuery('');openOrPreview(item)}
   catch(reason){setError(String(reason))}
  }
  async function openMarkdown(file:File){
@@ -42,9 +46,9 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
    const text=await file.text();
    if(text.length>NOTE_DOCUMENT_TEXT_LIMIT)throw new Error(t('markdownTooLarge'));
    const previous=entries.find(item=>item.markdownName===file.name&&item.document.text===text);
-   if(previous){setMarkdownOnly(true);setQuery('');show(previous);return}
+   if(previous){setMarkdownOnly(true);setQuery('');openOrPreview(previous);return}
    const document={...createNoteDocument(file.name.replace(/\.(?:md|markdown)$/i,'').slice(0,60)),text};
-   const item={document,markdownName:file.name};create(item);setMarkdownOnly(true);setQuery('');show(item);
+   const item={document,markdownName:file.name};create(item);setMarkdownOnly(true);setQuery('');openOrPreview(item);
   }catch(reason){setError(String(reason))}
   finally{setBusy(false)}
  }
@@ -81,7 +85,7 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
      <button type="button" aria-pressed={markdownOnly} onClick={()=>setMarkdownOnly(true)}>{t('markdownHistory')}</button>
     </div>
     <div className="shared-notes-list">
-     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>{try{if(openNote)openNote(item);else show(item)}catch(reason){setError(String(reason))}}}>
+     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>{try{openOrPreview(item)}catch(reason){setError(String(reason))}}}>
       <strong>{item.document.title||t('untitledNote')}</strong>
       <small>{[markdownFile(item),item.workspaceName,...(item.document.tags??[]).map(tag=>'#'+tag)].filter(Boolean).join(' · ')||item.document.text.slice(0,90)}</small>
      </button>)}
