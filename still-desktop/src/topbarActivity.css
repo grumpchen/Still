@@ -5,3 +5,5 @@
 .topbar-timer-options{position:fixed;inset:50px 10px auto auto;margin:0;gap:4px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);backdrop-filter:blur(20px)}
 .topbar-timer-options:popover-open{display:grid}
 @media(max-width:650px){.topbar-next-class{max-width:85px}}
+.topbar-ai-button{display:inline-flex;align-items:center;gap:5px}
+.topbar-ai-dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
