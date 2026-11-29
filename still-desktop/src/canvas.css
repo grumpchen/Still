@@ -532,9 +532,9 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-icon{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.22);color:#eef1f0}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-icon.is-folder{color:#d7e3ff}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-explorer,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-files,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-preview-head,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-heading-input{border-color:rgba(255,255,255,.18)}
-/* Give Notes controls a readable surface over the glass wallpaper. */
+/* Match the translucent Files controls around the Notes writing surface. */
 .liquid-glass .app.canvas-app .canvas-card.widget-notes :is(.note-tabs,.note-storage,.note-editor){
-  background:#21262d;
+  background:rgb(255 255 255 / .07);
   color:#fff;
 }
 .liquid-glass .app.canvas-app .canvas-card.widget-notes :is(
@@ -544,21 +544,22 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 ){color:#fff;text-shadow:none}
 .liquid-glass .app.canvas-app .canvas-card.widget-notes .note-tags>input::placeholder{color:#dce1e7;opacity:1}
 .liquid-glass .app.canvas-app .canvas-card.widget-notes :is(
-  .note-ai-menu>button,.note-markdown-actions button,.note-format-toolbar select
+  .note-ai-menu>button,.note-markdown-actions button,.note-format-toolbar select,
+  .note-home-toggle,.note-tags>input
 ){
   min-height:30px;
   padding:5px 10px;
-  border:1px solid #d4dae2;
+  border:1px solid rgb(255 255 255 / .3);
   border-radius:10px;
-  background:#edf0f4;
-  color:#202832;
+  background:rgb(30 30 30 / .78);
+  color:#f5f5f5;
   box-shadow:none;
   text-shadow:none;
-  color-scheme:light;
+  color-scheme:dark;
 }
 .liquid-glass .app.canvas-app .canvas-card.widget-notes :is(
   .note-ai-menu>button,.note-markdown-actions button,.note-format-toolbar select
-):hover{background:#fff}
+):hover{background:rgb(54 54 54 / .84)}
 
 
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-editor .note{min-height:0;color:#f2f3f3}
