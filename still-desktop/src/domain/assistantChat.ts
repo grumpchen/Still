@@ -36,3 +36,13 @@ export function deleteAssistantChat(workspaceId:string,storage:Pick<Storage,'rem
  if(!workspaceId||!storage)return;
  try{storage.removeItem(storageKey(workspaceId))}catch{/* a deleted workspace must not block the rest of the app */}
 }
+
+export const SHARED_ASSISTANT_SESSION = 'still-shared';
+
+export function readSharedAssistantChat(workspaceIds:string[],storage=defaultStorage()):ChatMessage[]{
+ if(!storage)return [];
+ try{
+  if(storage.getItem(storageKey(SHARED_ASSISTANT_SESSION))!==null)return readAssistantChat(SHARED_ASSISTANT_SESSION,storage);
+  return checkedMessages([...new Set(workspaceIds)].flatMap(id=>readAssistantChat(id,storage)));
+ }catch{return []}
+}
