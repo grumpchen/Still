@@ -1,14 +1,14 @@
 name: Publish verified workbench preview
 on:
   push:
-    branches: [agent/codex/workbench-feedback]
+    branches: [agent/codex/publish-preview-6]
     paths: [.github/workflows/publish-workbench-preview.yml]
   workflow_dispatch:
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: publish-still-workbench-preview-2
+  group: publish-still-workbench-preview-6
   cancel-in-progress: false
 jobs:
   publish:
@@ -19,27 +19,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/grumpchen/Still/actions/runs/45959822577 > /tmp/candidate-run.json
-          jq -e '.conclusion == "success" and .head_sha == "07289270349854b7edd305d02174070b9dc9438d"' /tmp/candidate-run.json
-      - uses: actions/download-artifact@v4
-        with:
-          name: still-workbench-07289270349854b7edd305d02174070b9dc9438d-windows-x64
-          run-id: 45959822577
-          github-token: ${{ github.token }}
-          path: candidate
-      - name: Check exact executable identity
-        working-directory: candidate
+          gh api repos/grumpchen/Still/actions/runs/46203907022 > /tmp/candidate-run.json
+          jq -e '.conclusion == "success" and .head_sha == "249f7ae24ba93fec97fdeac382abcb3ef84b8e44"' /tmp/candidate-run.json
+      - name: Verify candidate archive and executable
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo '18cb86799b04a0fc2f211dcdeb95da5419765e5060d07503e2879a36dae76fcb  still-desktop.exe' | sha256sum -c -
-          sha256sum still-desktop.exe > still-desktop.exe.sha256
+          gh api repos/grumpchen/Still/actions/artifacts/15286444607/zip > candidate.zip
+          echo '520541eece49b08f93c54f4d938845116f3a04b791f523479a084f6ea74ec0ab  candidate.zip' | sha256sum -c -
+          unzip -q candidate.zip -d candidate
+          cd candidate
+          sha256sum -c still-desktop.exe.sha256
       - name: Publish testing release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2372-workbench.2 \
+          gh release create v0.2372-workbench.6 \
             --repo grumpchen/Still \
-            --target 07289270349854b7edd305d02174070b9dc9438d \
-            --title 'Still Workbench 测试版 2' \
+            --target 249f7ae24ba93fec97fdeac382abcb3ef84b8e44 \
+            --title 'Still Workbench Preview 6' \
             --prerelease --latest=false \
-            --notes-file docs/release-notes/workbench-preview-2.md \
+            --notes-file docs/release-notes/workbench-preview-6.md \
             candidate/still-desktop.exe candidate/still-desktop.exe.sha256
