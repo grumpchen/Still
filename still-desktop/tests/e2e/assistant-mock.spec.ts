@@ -67,3 +67,57 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
   return state.globalLayouts.find((layout:any)=>layout.name==='Design review')?.widgets[0]?.placement?.x;
  })).toBe(40);
 });
+
+test('Still AI repeats a general request with fresh workspace context and can stop',async({page})=>{
+ const state=createInitialState(),workspace=state.workspaces.find(item=>item.name==='Design')!;
+ const note=workspace.widgets.find(widget=>widget.type==='notes')!;
+ workspace.widgets=[note];
+ await mockAssistant(page);
+ await page.addInitScript(state=>{
+  localStorage.setItem('still-workspace-v2',JSON.stringify(state));
+  localStorage.setItem('still-first-run-tutorial-v1','done');
+  localStorage.setItem('still-assistant-share-workspace-image','false');
+ },state);
+ await page.goto('/design-preview.html');
+ await page.evaluate(()=>{
+  const browser=window as any;
+  const ipc=browser.__TAURI_INTERNALS__,original=ipc.invoke;
+  browser.repeatRequests=[];
+  ipc.invoke=async(command:string,args:any)=>{
+   if(command!=='assistant_chat')return original(command,args);
+   const {messages,context}=args.request;
+   browser.repeatRequests.push({prompt:messages.at(-1).text,context});
+   const number=browser.repeatRequests.length;
+   if(number===1)await new Promise<void>(resolve=>{browser.finishFirstCheck=resolve});
+   return {intent:'chat',reply:`Work check ${number}`,layout:[],actions:[]};
+  };
+ });
+ const requests=()=>page.evaluate(()=>(window as any).repeatRequests as Array<{prompt:string;context:string}>);
+ await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.locator('.nav button').filter({hasText:'Design'}).click();
+ await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
+ const panel=page.locator('#ai-sidebar');
+ const input=panel.getByLabel('Message Still AI');
+ await input.fill('Check my work every five seconds');
+ await input.press('Enter');
+ await expect(panel.locator('.assistant-repeat')).toContainText('Every 5 seconds');
+ await expect.poll(requests).toHaveLength(1);
+
+ // The next scheduled tick must leave the in-flight request alone.
+ await page.waitForTimeout(5200);
+ expect(await requests()).toHaveLength(1);
+ await page.evaluate(()=>(window as any).finishFirstCheck());
+ await expect(panel).toContainText('Work check 1');
+ const title=page.locator(`[data-widget-id="${note.id}"]`).getByRole('textbox',{name:'Note heading'});
+ await title.fill('Revised coursework');
+ await title.blur();
+ await expect(panel).toContainText('Work check 2',{timeout:7500});
+ const [first,second]=await requests();
+ expect([first.prompt,second.prompt]).toEqual(['Check my work','Check my work']);
+ expect(first.context).not.toContain('Revised coursework');
+ expect(second.context).toContain('Revised coursework');
+ await panel.getByRole('button',{name:'Stop repeating',exact:true}).click();
+ await expect(panel.locator('.assistant-repeat')).toHaveCount(0);
+ await page.waitForTimeout(5200);
+ expect(await requests()).toHaveLength(2);
+});

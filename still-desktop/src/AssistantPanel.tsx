@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
+import {isStopRepeatRequest,parseRepeatRequest,type RepeatRequest} from './domain/assistantRepeat.ts';
 import type {Workspace,WidgetInstance,SidebarPlugin} from './domain/workspaces.ts';
 import {serializeAssistantContext,assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assistantCourseAutoOpenClarification,assistantCourseEnvironmentClarification,assistantResizeClarification,assistantResizeRequested,assistantRemovedControlReply,validateAssistantLayoutIntent,type AssistantReply} from './domain/assistant.ts';
 import {isAssistantBulkExclusionRequest,addFocusForAssistantTimer,applyLayoutPlan,assistantActionRequest,assistantActionsDescription,assistantCreationClarification,assistantEditClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantTimerStartRequested,assistantWorkspaceClarification,assistantLayoutRequested,assistantKeyError,assistantReplyNeedsClarification,assistantRequestLimitError,assistantWorkspaceContext,DEFAULT_MODELS,extractAssistantTimerSeconds,isFilesWidgetOpenCommand,layoutContext,layoutFingerprint,prepareAssistantHistory,preferredModel,resolveAcceptedNotesOffer,resolveAssistantTimerDurationReply,resolveDirectAssistantActions,resolveNamedNotesCreation,safeAssistantReceipt,settleAssistantConfirmation,unsupportedAssistantRequest,validateAssistantActionIntent,validateAssistantActions,validateLayout,widgetLabel,type AssistantAction,type AssistantFileProposal,type AssistantProvider,type AssistantTrayItem,type AssistantWorkspaceChoice,type ChatMessage,type LayoutPlan} from './domain/assistant.ts';
@@ -8,7 +9,7 @@ import {readFlashcardDecks,saveFlashcardDeck} from './domain/flashcardStorage.ts
 import {chatgptPlan,geminiAssistant,runProviderAgent,widgetImage,workspaceImage,type ProviderAgentMessage,type ProviderAgentOutcome,type ProviderAgentProposal} from './platform/assistant.ts';
 import {createStillWorkspaceToolRegistry,type StillToolSnapshot} from './domain/assistantTools.ts';
 import type {AgentToolExecution} from './domain/agentLoop.ts';
-import {readAssistantChat,saveAssistantChat} from './domain/assistantChat.ts';
+import {readAssistantChat,saveAssistantChat,SAVED_CHAT_MESSAGE_LIMIT} from './domain/assistantChat.ts';
 import {addAssistantMemory,assistantMemoryContext,clearAssistantMemory,deleteAssistantMemory,explicitAssistantMemoryText,readAssistantMemory,memoryRequestedInPrompt,validateRequestedMemory,AssistantMemoryError,type AssistantMemoryEntry} from './domain/assistantMemory.ts';
 import {Icon} from './widgets.tsx';
 import {installedAppRequest} from './domain/assistantInstalledApps.ts';
@@ -79,6 +80,10 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
   const [input,setInput]=useState(''),[mentions,setMentions]=useState<Mention[]>([]),[mentionOpen,setMentionOpen]=useState(false),[mentionQuery,setMentionQuery]=useState(''),[mentionRange,setMentionRange]=useState({start:0,end:0}),[mentionIndex,setMentionIndex]=useState(0),[libraryResource,setLibraryResource]=useState<LibraryResourceContext|null>(null),[fileProposal,setFileProposal]=useState<ResourceFilingProposal|null>(null),[fileProposalQueue,setFileProposalQueue]=useState<ResourceFilingProposal[]>([]),[calendarProposal,setCalendarProposal]=useState<CalendarProposalReview|null>(null),[noteDraftProposal,setNoteDraftProposal]=useState<NoteDraftReview|null>(null),[flashcardProposal,setFlashcardProposal]=useState<FlashcardDraftReview|null>(null);
   const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')==='true'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[chatState,setChatState]=useState(()=>({workspaceId:workspace.id,messages:readAssistantChat(workspace.id)})),[busy,setBusy]=useState(false),[progressStage,setProgressStage]=useState<'preparing'|'waiting'|'checking'|'applying'>('preparing'),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
   const [memories,setMemories]=useState<AssistantMemoryEntry[]>(()=>readAssistantMemory()),[memoryDraft,setMemoryDraft]=useState(''),[memoryError,setMemoryError]=useState('');
+  type RepeatingTurn=RepeatRequest&{widgetIds:string[];screenshot:boolean};
+  const [repeat,setRepeat]=useState<RepeatingTurn|null>(null);
+  const repeatTick=useRef<(task:RepeatingTurn)=>Promise<void>>(async()=>{});
+  const repeating=useRef(false);
   const [turnFailure,setTurnFailure]=useState<{workspaceId:string;text:string}|null>(null);
   const agentMode=provider==='chatgpt'||(provider==='gemini'?geminiAgentPreview:agentPreview);
   const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[]}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string}|null>(null),receiptMessages=useRef(new WeakSet<ChatMessage>());
@@ -95,7 +100,8 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
     const workspaceId=latest.current.id;
     setChatState(current=>{
       const base=current.workspaceId===workspaceId?current.messages:readAssistantChat(workspaceId);
-      return{workspaceId,messages:typeof update==='function'?update(base):update};
+      const next=typeof update==='function'?update(base):update;
+      return{workspaceId,messages:repeat?next.slice(-SAVED_CHAT_MESSAGE_LIMIT):next};
     });
   }
   function receiptMessage(text:string):ChatMessage{const message:ChatMessage={role:'model',text};receiptMessages.current.add(message);return message}
@@ -105,8 +111,10 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
   const selectedWidgets=selectedIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget);
   const screenshotWidgets=mentions.some(item=>item.id==='__all__')?[]:selectedWidgets.filter(canScreenshot),screenshotWidget=screenshotWidgets.length===1?screenshotWidgets[0]:null;
   const selectedMentions=mentions.some(item=>item.id==='__all__')?[{id:'__all__',label:t('allWidgets')}]:selectedIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget).map(widget=>({id:widget.id,label:widgetLabel(widget)}));
-  const requestLimit=assistantRequestLimitError(input,trayItems),directActions=libraryOrganisationContext?null:resolveDirectAssistantActions(input,workspace,selectedIds,trayItems,workspaces);
-  const confirmationRequest=libraryOrganisationContext?null:unsupportedAssistantRequest(input);
+  const repeatRequest=parseRepeatRequest(input);
+  const requestText=repeatRequest?.prompt??input;
+  const requestLimit=assistantRequestLimitError(requestText,trayItems),directActions=libraryOrganisationContext?null:resolveDirectAssistantActions(requestText,workspace,selectedIds,trayItems,workspaces);
+  const confirmationRequest=libraryOrganisationContext?null:unsupportedAssistantRequest(requestText);
   const canRunWorkbenchRequest=(prompt:string)=>!libraryResource&&!libraryOrganisationContext&&!!directWorkbenchRequest&&!!canHandleDirectWorkbenchRequest?.(prompt.trim());
   function directInstalledApp(prompt:string){
     if(libraryResource||libraryOrganisationContext)return null;
@@ -115,9 +123,9 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
     if(!request.explicit&&(unsupportedAssistantRequest(prompt)||assistantActionRequest(prompt,request.alias?[]:trayItems,workspaces).length))return null;
     return request;
   }
-  const directWorkbenchAvailable=canRunWorkbenchRequest(input)||!!directInstalledApp(input);
-  const directMemoryText=!agentMode&&!libraryResource&&!libraryOrganisationContext?explicitAssistantMemoryText(input):null;
-  const directTimerRequest=!libraryOrganisationContext&&!libraryResource&&(assistantTimerStartRequested(input)||assistantActionRequest(input,trayItems).includes('set_timer')||pendingSelection.current?.workspaceId===workspace.id&&pendingSelection.current.timerWidgetIds!==undefined);
+  const directWorkbenchAvailable=canRunWorkbenchRequest(requestText)||!!directInstalledApp(requestText);
+  const directMemoryText=!agentMode&&!libraryResource&&!libraryOrganisationContext?explicitAssistantMemoryText(requestText):null;
+  const directTimerRequest=!libraryOrganisationContext&&!libraryResource&&(assistantTimerStartRequested(requestText)||assistantActionRequest(requestText,trayItems).includes('set_timer')||pendingSelection.current?.workspaceId===workspace.id&&pendingSelection.current.timerWidgetIds!==undefined);
   const visibleMentions=mentionOpen?[
     {id:'__all__',label:t('allWidgets')},
     ...workspace.widgets.map(widget=>({id:widget.id,label:widgetLabel(widget)+(widget.minimized?' ('+t('minimized')+')':'')})),
@@ -223,19 +231,70 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     if(event.key!=='Enter'||event.shiftKey)return;
     event.preventDefault();
     if(mentionOpen){if(visibleMentions.length)selectMention(visibleMentions[mentionIndex]??visibleMentions[0]);return}
-    void send();
+    submit();
   }
-  async function send(){
-    if(sending.current||libraryWorking||libraryProposal||!input.trim())return;
-    if(requestLimit)return;
+  function submit(){
+    if(sending.current||!input.trim())return;
+    if(repeat&&isStopRepeatRequest(input)){
+      setRepeat(null);
+      setInput('');
+      return;
+    }
+    if(!repeatRequest){void send();return}
+    if(requestLimit||libraryWorking||libraryProposal)return;
+    const zh=locale==='zh-CN';
+    if(repeatRequest.intervalMs<1000||repeatRequest.intervalMs>86_400_000){
+      explainTurnFailure(workspace.id,zh?'请选择 1 秒到 24 小时之间的间隔。':'Choose an interval from one second to 24 hours.');
+      return;
+    }
+    if(libraryResource||libraryOrganisationContext){
+      explainTurnFailure(workspace.id,zh?'请在普通对话中启动重复任务。':'Start a recurring instruction from an ordinary chat message.');
+      return;
+    }
+    pendingSelection.current=null;
+    setRepeat({...repeatRequest,widgetIds:selectedIds,screenshot});
+    setInput('');
+    setMentions([]);
+    setMentionOpen(false);
+    setScreenshot(false);
     setTurnFailure(null);
-    const owner=latest.current,displayPrompt=input.trim(),mentionIds=resolveAssistantWidgetMentions(displayPrompt,owner,mentions.map(item=>item.id)),commandCandidate=aiCommandSource.current;
-    if(directMemoryText){
+    setError('');
+  }
+
+  repeatTick.current=async task=>{
+    if(repeat!==task||!alive.current||repeating.current||sending.current||input.trim()||libraryResource||libraryOrganisationContext||
+      libraryProposal||confirmation||agentNotesPending||fileProposal||calendarProposal||
+      noteDraftProposal||flashcardProposal||plan||pendingSelection.current)return;
+    repeating.current=true;
+    try{await send(task)}
+    finally{repeating.current=false}
+  };
+  useEffect(()=>{
+    if(!repeat)return;
+    const first=window.setTimeout(()=>void repeatTick.current(repeat),0);
+    const timer=window.setInterval(()=>void repeatTick.current(repeat),repeat.intervalMs);
+    return()=>{window.clearTimeout(first);window.clearInterval(timer)};
+  },[repeat]);
+
+  async function send(repeated?:RepeatingTurn){
+    const displayPrompt=(repeated?.prompt??input).trim();
+    if(sending.current||libraryWorking||libraryProposal||!displayPrompt)return;
+    if(assistantRequestLimitError(displayPrompt,trayItems))return;
+    setTurnFailure(null);
+    const owner=latest.current;
+    const mentionIds=resolveAssistantWidgetMentions(displayPrompt,owner,repeated?.widgetIds??mentions.map(item=>item.id));
+    const commandCandidate=repeated?null:aiCommandSource.current;
+    const turnMemoryText=!agentMode&&!libraryResource&&!libraryOrganisationContext?explicitAssistantMemoryText(displayPrompt):null;
+    const turnScreenshot=repeated?.screenshot??screenshot;
+    const turnScreenshotWidget=repeated
+      ?(mentionIds.length===1?owner.widgets.find(widget=>widget.id===mentionIds[0]&&canScreenshot(widget)):undefined)
+      :screenshotWidget;
+    if(turnMemoryText){
       aiCommandSource.current=null;
       pendingSelection.current=null;
       resetDirectWorkbench?.();
       try{
-        const normalized=directMemoryText.replace(/\s+/g,' ');
+        const normalized=turnMemoryText.replace(/\s+/g,' ');
         const entry=readAssistantMemory().find(item=>item.text===normalized)??addAssistantMemory(normalized);
         setMemories(readAssistantMemory());
         const label=locale==='zh-CN'?'已保存到长期记忆。':'Saved to long-term memory.';
@@ -346,8 +405,8 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           :{...requestContext,...(!libraryResource&&!libraryOrganisationContext?{previousLayoutPreview}:{})},
       );
       if(agentMode&&(libraryResource||libraryOrganisationContext))throw new Error(t('assistantAgentResourceLimit'));
-      if(agentMode&&screenshot&&screenshotWidget)throw new Error(t('assistantAgentImageLimit'));
-      image=agentMode||libraryOrganisationContext||multipleResources?undefined:shareWorkspaceImage?(screenshotWidget?await widgetImage(screenshotWidget.id):await workspaceImage()):screenshot&&screenshotWidget?await widgetImage(screenshotWidget.id):undefined;
+      if(agentMode&&turnScreenshot&&turnScreenshotWidget)throw new Error(t('assistantAgentImageLimit'));
+      image=agentMode||libraryOrganisationContext||multipleResources?undefined:shareWorkspaceImage?(turnScreenshotWidget?await widgetImage(turnScreenshotWidget.id):await workspaceImage()):turnScreenshot&&turnScreenshotWidget?await widgetImage(turnScreenshotWidget.id):undefined;
       const history=prepareAssistantHistory(messages);
       let result:AssistantReply;
       if(agentMode){
@@ -581,7 +640,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     {plan&&<section className="assistant-proposal" aria-label={t('proposedLayout')}><strong>{t('proposedLayout')}</strong><svg role="img" aria-label={t('previewWidgetPositions')} viewBox={`0 0 ${plan.width} ${plan.height}`}><rect className="assistant-preview-bg" width={plan.width} height={plan.height}/>{plan.items.map(item=><g key={item.id}><rect x={item.x} y={item.y} width={item.width} height={item.height}/><title>{workspace.widgets.find(widget=>widget.id===item.id)?widgetLabel(workspace.widgets.find(widget=>widget.id===item.id)!):t('removedWidget')}</title></g>)}</svg><details><summary>{t('widgetPositionsCount').replace('{count}',String(plan.items.length))}</summary>{plan.items.map(item=><p key={item.id}>{workspace.widgets.find(widget=>widget.id===item.id)?widgetLabel(workspace.widgets.find(widget=>widget.id===item.id)!):t('removedWidget')}: {item.x}, {item.y} · {item.width} × {item.height}</p>)}</details><div className="assistant-row"><button className="primary" onClick={applyProposal}>{t('applyLayout')}</button><button onClick={()=>setPlan(null)}>{t('dismiss')}</button></div></section>}
     {organiseLibrary&&undoLibrary&&<AssistantLibraryTools roots={libraryRoots} proposal={libraryProposal} busy={busy} contextChanged={value=>{setLibraryOrganisationContext(value);setLibraryResource(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setPlan(null);setConfirmation(null)}} clearProposal={()=>setLibraryProposal(null)} workingChanged={setLibraryWorking} receipt={text=>setMessages(current=>settleAssistantConfirmation(current,text))} apply={organiseLibrary} undo={undoLibrary}/>}
     {error&&<p className="assistant-error" role="alert">{error}</p>}
-    <form className="assistant-compose" onSubmit={event=>{event.preventDefault();void send()}}>
+    <form className="assistant-compose" onSubmit={event=>{event.preventDefault();submit()}}>
       {selectedMentions.length>0&&<div className="assistant-mentions" aria-label={t('shareWidgets')}>{selectedMentions.map(item=><button type="button" key={item.id} onClick={()=>{setInput(current=>removeAssistantWidgetMention(current,workspace,item.id));setMentions(current=>current.filter(value=>value.id!==item.id))}} aria-label={formatAssistantText(t('removeFromMessage'),{label:item.label})}>@ {item.label} ×</button>)}</div>}
       {screenshotWidget&&provider!=='deepseek'&&<label className="assistant-check"><input type="checkbox" checked={screenshot} disabled={busy} onChange={event=>setScreenshot(event.target.checked)}/>{formatAssistantText(t('shareScreenshot'),{widget:widgetLabel(screenshotWidget)})}</label>}
       {screenshotWidget&&provider!=='deepseek'&&<small className="assistant-inline-note">{t('imageModelRequired')}</small>}{provider==='deepseek'&&shareWorkspaceImage&&<small className="assistant-inline-note">DeepSeek does not support workspace screenshots; widget and layout text can still be read.</small>}
@@ -591,7 +650,15 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         <label className="sr-only" htmlFor="ai-message">{t('messageStillAi')}</label><textarea ref={textarea} id="ai-message" value={input} onChange={onInputChange} onKeyDown={onInputKeyDown} maxLength={8000} disabled={busy} placeholder={t('messageStillAi')+'…'} rows={3}/>
       </div>
       {requestLimit&&<p className="assistant-error" role="alert">{requestLimit}</p>}
-      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label><select id="ai-model" aria-label={t('aiModel')} value={modelsByProvider[provider].includes(model)?`${provider}::${model}`:''} onChange={event=>chooseModel(event.target.value)} disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!PROVIDERS.some(value=>modelsByProvider[value].length)}><option value="" disabled>{configured?t('loadingModels'):t('chooseModel')}</option>{PROVIDERS.map(value=><optgroup key={value} label={PROVIDER_NAMES[value]}>{modelsByProvider[value].length?modelsByProvider[value].map(name=><option key={name} value={`${value}::${name}`}>{value==='chatgpt'?planModelLabels[name]??name:name}</option>):<option disabled value={`${value}::__connect`}>{t('connectInSettings')}</option>}</optgroup>)}</select><button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!directMemoryText&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
+      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label><select id="ai-model" aria-label={t('aiModel')} value={modelsByProvider[provider].includes(model)?`${provider}::${model}`:''} onChange={event=>chooseModel(event.target.value)} disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!PROVIDERS.some(value=>modelsByProvider[value].length)}><option value="" disabled>{configured?t('loadingModels'):t('chooseModel')}</option>{PROVIDERS.map(value=><optgroup key={value} label={PROVIDER_NAMES[value]}>{modelsByProvider[value].length?modelsByProvider[value].map(name=><option key={name} value={`${value}::${name}`}>{value==='chatgpt'?planModelLabels[name]??name:name}</option>):<option disabled value={`${value}::__connect`}>{t('connectInSettings')}</option>}</optgroup>)}</select><button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);setRepeat(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!(repeat&&isStopRepeatRequest(input))&&!directMemoryText&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
+      {repeat&&<div className="assistant-repeat">
+        <div role="status"><strong>{locale==='zh-CN'?'重复执行中':'Repeating'}</strong>
+          <span>{repeat.prompt} · {locale==='zh-CN'
+            ?`每 ${repeat.count} ${{seconds:'秒',minutes:'分钟',hours:'小时'}[repeat.unit]}`
+            :`Every ${repeat.count} ${repeat.count===1?repeat.unit.slice(0,-1):repeat.unit}`}</span>
+        </div>
+        <button type="button" onClick={()=>setRepeat(null)}>{locale==='zh-CN'?'停止重复':'Stop repeating'}</button>
+      </div>}
       <small>{t('assistantUsageNote')}</small>
     </form>
   </aside>;
