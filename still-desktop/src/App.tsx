@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode, type SetStateA
 import { createWidgetFromPreset,createWidgetFromGroupEntry,openSavedGroup,updateSavedGroup,saveGroupName,collectWidgetIntoGroup,restoreCollectedWidget,transferWidgetInstance,deleteSavedGroup,savedGroupHasContents,stackWorkspaceWidgets, createInitialState, nextInstanceNumber, createWidget, createWorkspace, duplicateWorkspace, migratePreview, parseState, workspaceName, widgetTypes, checkedAppIconData,workspaceHasFinishedTimer,createGlobalWorkspaceLayout,cloneGlobalWorkspaceLayout,MAX_GLOBAL_LAYOUTS,type GlobalWorkspaceLayout,type WorkspaceState, type WidgetType, type WidgetInstance,type SavedGroup,type GroupWidgetEntry,type SidebarPlugin,type WidgetTagColor } from './domain/workspaces.ts';
 import {startupDeferredWidgetIds,applyRelaunchModeToAll,type WidgetRelaunchMode,type WidgetRelaunchPluginStatus} from './domain/widgetRelaunch.ts';
 import {type ClockPluginMode} from './domain/clockPlugin.ts';
-import {createNoteDocument,NOTE_DOCUMENT_LIMIT,type NoteDocument} from './domain/noteDocuments.ts';
+import {createNoteDocument,NOTE_DOCUMENT_LIMIT,NOTE_DOCUMENT_TOTAL_LIMIT,type NoteDocument} from './domain/noteDocuments.ts';
 import {allSavedNotes,editSavedNote,noteHistoryIdentity,noteHistoryKey,noteRevision,retainNoteHistory,type NoteHistoryEntry,type NoteHistoryIdentity} from './domain/noteHistory.ts';
 import NotesHome,{NotesHomeContent} from './NotesHome.tsx';
 import {assistantBulkRemovalSelection} from './domain/assistantBulkRemoval.ts';
