@@ -35,6 +35,9 @@ test('Console edits the selected widget and retains status across a global plugi
   await panel.getByRole('checkbox',{name:'Task Status enabled'}).check();
   await panel.getByRole('tab',{name:'Widgets'}).click();
   await expect(panel.getByRole('combobox',{name:'Task status',exact:true})).toHaveValue('in-progress');
+  await page.setViewportSize({width:600,height:760});
+  await panel.getByRole('tab',{name:'Plugins',exact:true}).click();
+  await panel.getByRole('tab',{name:'Widgets',exact:true}).click();
   await panel.getByRole('button',{name:'Locate',exact:true}).click();
   await expect(panel).toHaveCount(0);
 });

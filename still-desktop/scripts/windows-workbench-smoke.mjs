@@ -188,7 +188,7 @@ async function main(){
   async function switchUsingConsole(name){
    await openConsole();
    await consolePanel.getByRole('tab',{name:'Workspaces',exact:true}).click();
-   const row=consolePanel.locator('.still-console-workspace-row').filter({has:consolePanel.getByText(name,{exact:true})});
+   const row=consolePanel.locator('.still-console-workspace-row').filter({has:page.getByText(name,{exact:true})});
    await row.getByRole('button',{name:'Switch',exact:true}).click();
    await consolePanel.getByRole('button',{name:'Close dialog',exact:true}).click();
    await page.getByRole('heading',{name,exact:true,level:1}).first().waitFor();

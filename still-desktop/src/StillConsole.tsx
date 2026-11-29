@@ -61,7 +61,7 @@ export default function StillConsole(props:Props){
     <h2>{words(locale,'Console','控制台')}</h2>
     <button type="button" className="still-console-close" aria-label={t('closeDialog')} onClick={props.close}>×</button>
   </header>
-   <div className="still-console-layout"><nav className="still-console-tabs" role="tablist" aria-label="Console sections">{tabs.map(([id,en,zh])=><button key={id} type="button" role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}><Icon name={id==='widgets'?'arrange':id==='ai'?'ai':id==='workspaces'?'sidebar':'settings'}/><span>{words(locale,en,zh)}</span></button>)}</nav>
+   <div className="still-console-layout"><nav className="still-console-tabs" role="tablist" aria-label="Console sections">{tabs.map(([id,en,zh])=><button key={id} type="button" role="tab" aria-label={words(locale,en,zh)} title={words(locale,en,zh)} aria-selected={tab===id} onClick={()=>setTab(id)}><Icon name={id==='widgets'?'arrange':id==='ai'?'ai':id==='workspaces'?'sidebar':'settings'}/><span>{words(locale,en,zh)}</span></button>)}</nav>
    <div className="still-console-content">
     {tab==='widgets'&&<section role="tabpanel" aria-label="Widgets">
      <div className="still-console-section-title"><div><h3>{words(locale,'Widget controls','组件控制')}</h3><p>{words(locale,'Manage add-ons and startup behavior for this workspace.','管理此工作区的组件插件和启动行为。')}</p></div><span className="still-console-context">{props.workspace.name}</span></div>
