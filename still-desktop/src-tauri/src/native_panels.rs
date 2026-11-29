@@ -1,6 +1,6 @@
 //! Keeps managed top-level app windows in the same z-order as their workspace cards.
 use tauri::AppHandle;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex, OnceLock};
 use windows::Win32::{Foundation::{HWND, RECT}, Graphics::Gdi::{CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion, SetWindowRgn, HGDIOBJ, RGN_ERROR}, UI::WindowsAndMessaging::{GetWindowRect, IsWindow, SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOOWNERZORDER}};
 
 fn handle(value: usize) -> HWND { HWND(value as *mut std::ffi::c_void) }
@@ -58,6 +58,7 @@ pub(crate) fn refresh_clipped_child_region(parent: HWND, child: HWND) -> bool { 
 } }
 static LAST_ORDER: OnceLock<Mutex<Option<Vec<(i64, usize)>>>> = OnceLock::new();
 static APPLY_LOCK: Mutex<()> = Mutex::new(());
+static REFRESH_QUEUED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn invalidate_order() {
     if let Ok(mut last) = LAST_ORDER.get_or_init(|| Mutex::new(None)).lock() { *last = None; }
@@ -65,8 +66,15 @@ pub(crate) fn invalidate_order() {
 
 /// Process shared window, focus, DPI and foreground notifications for Apps panels.
 pub(crate) fn refresh_all(app: &AppHandle) {
-    crate::app_panel::refresh_state(app);
-    apply_order(app);
+    if REFRESH_QUEUED.swap(true, Ordering::AcqRel) { return; }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Win32 can synchronously message Chrome while moving its owned HWND.
+        // Leave Still's UI thread free to process activation and window messages.
+        REFRESH_QUEUED.store(false, Ordering::Release);
+        crate::app_panel::refresh_state(&app);
+        apply_order(&app);
+    });
 }
 
 /// Native panels are independent top-level windows, so the DOM's card order

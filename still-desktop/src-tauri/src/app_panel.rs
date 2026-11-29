@@ -520,7 +520,12 @@ unsafe extern "system" fn event(_:HWINEVENTHOOK,event:u32,hwnd:HWND,object:i32,c
  }
  if event==EVENT_SYSTEM_FOREGROUND{crate::shortcuts::refresh_editing(app.clone());crate::native_panels::invalidate_order();crate::native_panels::refresh_all(app);}
  if event==EVENT_OBJECT_LOCATIONCHANGE&&object==0&&child==0{
-  if owner().ok()==Some(hwnd){crate::native_panels::refresh_all(app)}else if !refresh_clipped_child(app,hwnd)&&is_managed_foreground(app,hwnd){crate::native_panels::refresh_all(app)}
+  let root=GetAncestor(hwnd,GA_ROOT);
+  if owner().ok()==Some(hwnd)||is_managed_foreground(app,hwnd){crate::native_panels::refresh_all(app)}
+  else if !root.0.is_null()&&root!=hwnd&&is_managed_foreground(app,root){
+   let raw=hwnd.0 as usize;let app=app.clone();
+   tauri::async_runtime::spawn_blocking(move||{refresh_clipped_child(&app,handle(raw));});
+  }
  }
 }
 pub fn install(app:&AppHandle)->Result<(),String>{
