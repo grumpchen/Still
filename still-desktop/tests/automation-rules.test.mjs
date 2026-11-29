@@ -141,3 +141,24 @@ test('state edits made while an operation is awaiting are merged and disabled la
   assert.equal(result.state.rules.find(x=>x.id==='second').enabled,false);
   assert.deepEqual(result.state.receipts.map(x=>x.ruleId),['first']);
 });
+
+test('a 15-second layout rule emits one execution per due interval', async()=>{
+  const storage=new MemoryStorage();
+  const start=Date.parse('2026-11-29T14:00:00Z');
+  const parsed=parseAutomationRule('Every 15 seconds replace Biology workspace with Lab setup layout',{catalog,id:'interval-rule',now:new Date(start)});
+  assert.equal(parsed.kind,'rule');
+  saveAutomationState(storage,{version:2,rules:[parsed.rule],receipts:[]});
+  const executions=[];
+  const service={execute:async(action,context)=>{
+    executions.push([action.kind,context.occurrenceKey]);
+    return {status:'succeeded',message:'Applied layout'};
+  }};
+  for(const offset of [14999,15000,15001,29999,30000,30001]){
+    const result=await evaluateAutomationRules({storage,service,now:new Date(start+offset)});
+    assert.ok(result.ok);
+  }
+  assert.deepEqual(executions,[
+    ['prepareWorkspaceLayout','interval:2026-11-29T14:00:15.000Z'],
+    ['prepareWorkspaceLayout','interval:2026-11-29T14:00:30.000Z'],
+  ]);
+});
