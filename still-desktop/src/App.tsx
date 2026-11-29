@@ -263,10 +263,8 @@ export default function App(){
   }
   function openNoteFromHistory(entry:NoteHistoryEntry, requestingWidgetId:string){
     const current=captureState.current;
-    const owner=current.workspaces.find(workspace=>workspace.widgets.some(widget=>
-      widget.type==='notes'&&widget.id===entry.widgetId&&widget.noteDocuments.some(note=>note.id===entry.document.id)));
-    const targetWorkspace=owner??current.workspaces.find(workspace=>workspace.widgets.some(widget=>widget.id===requestingWidgetId));
-    const target=targetWorkspace?.widgets.find(widget=>widget.id===(owner?entry.widgetId:requestingWidgetId));
+    const targetWorkspace=current.workspaces.find(workspace=>workspace.widgets.some(widget=>widget.id===requestingWidgetId));
+    const target=targetWorkspace?.widgets.find(widget=>widget.id===requestingWidgetId);
     if(!targetWorkspace||!target||target.type!=='notes')throw new Error('The Notes widget is no longer available.');
     const existing=target.noteDocuments.find(note=>note.id===entry.document.id);
     if(!existing&&target.noteDocuments.length>=NOTE_DOCUMENT_LIMIT)throw new Error('Close an open note before opening another.');
@@ -277,13 +275,14 @@ export default function App(){
       activeNoteDocumentId:document.id,title:document.title,text:document.text,
       minimized:false,placement:target.restorePlacement??target.placement,restorePlacement:null};
     const noteHistory=existing?current.noteHistory:[
-      ...(current.noteHistory??[]).filter(item=>noteHistoryKey(item)!==noteHistoryKey(entry)),
+      ...(current.noteHistory??[]).filter(item=>
+        item.widgetId ? noteHistoryKey(item)!==noteHistoryKey({...entry,widgetId:target.id}) : noteHistoryKey(item)!==noteHistoryKey(entry)),
+
       {...entry,document,widgetId:target.id,workspaceId:targetWorkspace.id,workspaceName:targetWorkspace.name}
     ];
     commitSnapshot({...current,noteHistory,workspaces:current.workspaces.map(workspace=>
       workspace.id===targetWorkspace.id?{...workspace,widgets:[...workspace.widgets.filter(widget=>widget.id!==target.id),opened]}:workspace)},false);
     startWidget(target.id);
-    if(current.activeId!==targetWorkspace.id)switchWorkspace(targetWorkspace.id);
     window.dispatchEvent(new CustomEvent('still-notes-show-document',{detail:target.id}));
   }
   function createSharedNote(entry:NoteHistoryEntry){

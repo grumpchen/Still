@@ -1,8 +1,11 @@
+export const NOTE_INLINE_SIZES = [12,14,16,18,20,24,28] as const;
+
 function escapeHtml(value:string):string{return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
 function escapeMarkdownInline(value:string):string{return value.replaceAll('\\','\\\\').replaceAll('*','\\*').replaceAll('`','\\`')}
 function inlineHtml(value:string):string{
  const literals:string[]=[];let escaped=escapeHtml(value).replace(/\\([\\*`])/g,(_match,literal:string)=>{const token=`\uE000${literals.length}\uE001`;literals.push(literal);return token});
  escaped=escaped.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<em>$2</em>').replace(/`([^`\n]+)`/g,'<code>$1</code>');
+ escaped=escaped.replace(/&lt;span style=&quot;font-size:(12|14|16|18|20|24|28)px&quot;&gt;|&lt;\/span&gt;/g,(tag,size)=>size?`<span style="font-size:${size}px">`:tag==='&lt;/span&gt;'?'</span>':tag);
  return escaped.replace(/\uE000(\d+)\uE001/g,(_match,index:string)=>escapeHtml(literals[Number(index)]??''));
 }
 function isListLine(line:string):boolean{return /^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line)}
@@ -28,7 +31,11 @@ function inlineMarkdown(node:Node):string{
  const element=node as Element,tag=element.tagName.toLowerCase();
  if(tag==='br')return'\n';
  const content=Array.from(element.childNodes).map(inlineMarkdown).join('');
- if(tag==='strong'||tag==='b')return`**${content}**`;
+ if(tag==='span'){
+  const size=Number.parseInt((element as HTMLElement).style.fontSize,10);
+  if(NOTE_INLINE_SIZES.some(value=>value===size)&&content)return `<span style="font-size:${size}px">${content}</span>`;
+ }
+ if(tag==='strong' ||tag==='b')return`**${content}**`;
  if(tag==='em'||tag==='i')return`*${content}*`;
  if(tag==='code')return'`'+content.replaceAll('`','\\`')+'`';
  return content;
@@ -41,6 +48,7 @@ function blockMarkdown(node:Node):string{
   const item=child as HTMLElement,checkbox=item.querySelector<HTMLInputElement>('[data-task-checkbox]'),task=item.dataset.task==='checked'||item.dataset.task==='unchecked'||!!checkbox,prefix=task?`- [${checkbox?(checkbox.checked?'x':' '):item.dataset.task==='checked'?'x':' '}] `:tag==='ol'?`${index+1}. `:'- ',nested=Array.from(item.children).filter(nestedChild=>['ul','ol'].includes(nestedChild.tagName.toLowerCase())),text=Array.from(item.childNodes).filter(child=>!nested.includes(child as Element)).map(inlineMarkdown).join('').trim();return prefix+text+(nested.length?'\n'+nested.map(blockMarkdown).join('\n'):'');
  }).join('\n');
  if(/^h[1-6]$/.test(tag))return`${'#'.repeat(Number(tag[1]))} ${Array.from(element.childNodes).map(inlineMarkdown).join('').trim()}`;
+ if(tag==='span')return inlineMarkdown(node);
  if(tag==='p'||tag==='div')return Array.from(element.childNodes).map(inlineMarkdown).join('').replace(/\n+$/,'');
  return Array.from(element.childNodes).map(blockMarkdown).filter(Boolean).join('\n\n');
 }
@@ -65,4 +73,35 @@ export function applyNoteEditorFormat(root:HTMLElement,kind:NoteFormat):string{
  else if(kind==='bullet')root.ownerDocument.execCommand('insertUnorderedList');
  else root.ownerDocument.execCommand('bold');
  return noteEditorHtmlToMarkdown(root);
+}
+
+
+export function applyNoteTextSize(root:HTMLElement, range:Range, size:number):boolean{
+ if(range.collapsed||!root.contains(range.commonAncestorContainer)||!NOTE_INLINE_SIZES.some(value=>value===size))return false;
+ const document=root.ownerDocument;
+ const walker=document.createTreeWalker(root,4);
+ const segments:{node:Text;start:number;end:number}[]=[];
+ for(let node=walker.nextNode() as Text|null;node;node=walker.nextNode() as Text|null){
+  if(!range.intersectsNode(node))continue;
+  const start=node===range.startContainer?range.startOffset:0;
+  const end=node===range.endContainer?range.endOffset:node.length;
+  if(start<end)segments.push({node,start,end});
+ }
+ const spans=segments.map(({node,start,end})=>{
+  const fragment=document.createRange();
+  fragment.setStart(node,start);
+  fragment.setEnd(node,end);
+  const span=document.createElement('span');
+  span.style.fontSize=`${size}px`;
+  fragment.surroundContents(span);
+  return span;
+ });
+ if(!spans.length)return false;
+ root.focus();
+ const selection=document.getSelection();
+ range.setStartBefore(spans[0]);
+ range.setEndAfter(spans[spans.length-1]);
+ selection?.removeAllRanges();
+ selection?.addRange(range);
+ return true;
 }
