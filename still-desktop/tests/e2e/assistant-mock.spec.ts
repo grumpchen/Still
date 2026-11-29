@@ -31,7 +31,7 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
  },state);
  await page.setViewportSize({width:1440,height:1000});
  await page.goto('/design-preview.html');
- await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.mouse.move(2,100);
  await page.locator('.nav button').filter({hasText:'Design'}).click();
  await page.evaluate(({note,workspaceId})=>{
   const ipc=(window as any).__TAURI_INTERNALS__,original=ipc.invoke;
@@ -94,7 +94,7 @@ test('Still AI repeats a general request with fresh workspace context and can st
   };
  });
  const requests=()=>page.evaluate(()=>(window as any).repeatRequests as Array<{prompt:string;context:string}>);
- await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.mouse.move(2,100);
  await page.locator('.nav button').filter({hasText:'Design'}).click();
  await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
  const panel=page.locator('#ai-sidebar');
@@ -156,7 +156,7 @@ test('a selected click or open event can start a Still AI instruction with the s
   };
  },base64);
  const requests=()=>page.evaluate(()=>(window as any).eventPrompts as string[]);
- await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.mouse.move(2,100);
  await page.locator('.nav button').filter({hasText:'Design'}).click();
  const openAi=()=>page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
  await openAi();

@@ -16,6 +16,14 @@ async function openCapture(page:Page){await page.keyboard.press('Control+k');con
 async function saveLink(page:Page,workspaceId:string,name:string,url:string){const dialog=await openCapture(page);await dialog.getByRole('button',{name:'Web link',exact:true}).click();await dialog.getByLabel('Choose course').selectOption(workspaceId);await dialog.getByLabel('Link name').fill(name);await dialog.getByLabel('URL',{exact:true}).fill(url);await dialog.getByRole('button',{name:'Save',exact:true}).click();await expect(dialog).not.toBeVisible()}
 async function navigate(page:Page,name:string){const toggle=page.locator('.topbar .sidebar-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();await page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:new RegExp(`^${name}$`)})}).click()}
 
+async function openRules(page:Page){
+ await page.keyboard.press('Control+k');
+ await page.getByRole('dialog',{name:'Find action',exact:true}).getByRole('button',{name:'Settings',exact:true}).click();
+ const settings=page.getByRole('dialog',{name:'Settings',exact:true});
+ await settings.getByRole('tab',{name:'Rules',exact:true}).click();
+ return settings;
+}
+
 test('capture explicitly chooses courses; Library edits originals; full template appends, replaces and undoes',async({page})=>{
  test.setTimeout(60000);const {physics,chemistry}=await fixture(page);
  let capture=await openCapture(page);await capture.getByLabel('Title',{exact:true}).fill('Captured thought');await capture.getByLabel('Idea',{exact:true}).fill('Keep this idea in Physics.');await capture.getByRole('button',{name:'Save',exact:true}).click();await expect(capture.getByRole('alert')).toContainText('Choose a course');await capture.getByLabel('Choose course').selectOption(physics.id);await capture.getByRole('button',{name:'Save',exact:true}).click();await expect(capture).not.toBeVisible();
@@ -42,8 +50,8 @@ test('one sentence in Still AI saves a persistent rule and a real capture is fil
  await saveLink(page,chemistry.id,'lecture notes','https://example.edu/lecture-notes');
  await expect.poll(async()=>{const s=await saved(page);return s.workspaces.find((w:any)=>w.id===physics.id).groups.flatMap((g:any)=>g.shortcuts).filter((l:any)=>l.name==='lecture notes').length},{timeout:10000}).toBe(1);
  await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).receipts.some((r:any)=>r.status==='succeeded'),AUTOMATION_STORAGE_KEY)).toBe(true);
- await page.locator('.topbar').getByRole('button',{name:'Rules',exact:true}).click();let rules=page.getByRole('dialog',{name:'Rules',exact:true});await expect(rules).toContainText('succeeded');await rules.getByRole('button',{name:'Run due now',exact:true}).click();await rules.locator('.dialog-head button').click();
- await page.reload();await page.locator('.topbar').getByRole('button',{name:'Rules',exact:true}).click();rules=page.getByRole('dialog',{name:'Rules',exact:true});await rules.getByRole('button',{name:'Run due now',exact:true}).click();const s=await saved(page);expect(s.workspaces.find((w:any)=>w.id===physics.id).groups.flatMap((g:any)=>g.shortcuts).filter((l:any)=>l.name==='lecture notes')).toHaveLength(1);expect(s.workspaces.find((w:any)=>w.id===chemistry.id).groups.flatMap((g:any)=>g.shortcuts).filter((l:any)=>l.name==='lecture notes')).toHaveLength(0);
+ let rules=await openRules(page);await expect(rules).toContainText('succeeded');await rules.getByRole('button',{name:'Run due now',exact:true}).click();await rules.locator('.dialog-head button').click();
+ await page.reload();rules=await openRules(page);await rules.getByRole('button',{name:'Run due now',exact:true}).click();const s=await saved(page);expect(s.workspaces.find((w:any)=>w.id===physics.id).groups.flatMap((g:any)=>g.shortcuts).filter((l:any)=>l.name==='lecture notes')).toHaveLength(1);expect(s.workspaces.find((w:any)=>w.id===chemistry.id).groups.flatMap((g:any)=>g.shortcuts).filter((l:any)=>l.name==='lecture notes')).toHaveLength(0);
 });
 
 
@@ -51,13 +59,13 @@ test('scheduled layout rule prepares a course automatically without changing the
  test.setTimeout(60000);const {state,physics,chemistry}=await fixture(page,true);const before=chemistry.widgets.length;
  await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click();const assistant=page.locator('#ai-sidebar');const at=new Date(Date.now()+1000).toISOString().slice(0,19)+'Z';await assistant.getByLabel('Message Still AI').fill(`Save a rule: at ${at} append Ready set layout to Chemistry workspace`);await assistant.getByRole('button',{name:'Send',exact:true}).click();await expect(assistant).toContainText('Saved the automation rule.');await assistant.locator('.assistant-heading button').last().click();
  await expect.poll(async()=>{const s=await saved(page);return s.workspaces.find((w:any)=>w.id===chemistry.id).widgets.length},{timeout:22000}).toBe(before+physics.widgets.length);
- expect((await saved(page)).activeId).toBe(state.workspaces.find(w=>w.role==='dashboard')!.id);
- await page.locator('.topbar').getByRole('button',{name:'Rules',exact:true}).click();const rules=page.getByRole('dialog',{name:'Rules',exact:true});await expect(rules).toContainText('succeeded');await rules.getByRole('button',{name:'Run due now',exact:true}).click();await rules.locator('.dialog-head button').click();await page.reload();await expect.poll(async()=>{const s=await saved(page);return s.workspaces.find((w:any)=>w.id===chemistry.id).widgets.length}).toBe(before+physics.widgets.length);
+ expect((await saved(page)).activeId).toBe(state.workspaces.find(w=>w.role==='library')!.id);
+ const rules=await openRules(page);await expect(rules).toContainText('succeeded');await rules.getByRole('button',{name:'Run due now',exact:true}).click();await rules.locator('.dialog-head button').click();await page.reload();await expect.poll(async()=>{const s=await saved(page);return s.workspaces.find((w:any)=>w.id===chemistry.id).widgets.length}).toBe(before+physics.widgets.length);
 });
 
 test('Rules panel saves a supported once rule and Run due now reports and performs its layout action',async({page})=>{
  test.setTimeout(60000);const {physics,chemistry}=await fixture(page,true),before=chemistry.widgets.length;
- await page.locator('.topbar').getByRole('button',{name:'Rules',exact:true}).click();const rules=page.getByRole('dialog',{name:'Rules',exact:true});
+ const rules=await openRules(page);
  await expect(rules.getByText('Supported rule examples')).toBeVisible();
  await expect(rules.getByText('No automation rules yet.')).toBeVisible();await rules.getByRole('button',{name:'Run due now',exact:true}).click();await expect(rules.getByRole('status')).toContainText('No scheduled rules were due.');
  await rules.getByLabel('Create a rule in one sentence').fill('When the moon is purple, reorganize everything');await rules.getByRole('button',{name:'Save rule',exact:true}).click();await expect(rules.getByRole('alert')).toContainText('Supported filing form');await expect(rules.getByText('No automation rules yet.')).toBeVisible();
