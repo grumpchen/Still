@@ -38,7 +38,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
  const zh=useLocale()==='zh-CN';
  const [folder,setFolder]=useState<FolderListing|null>(null),[inboxPath,setInboxPath]=useState(''),[busy,setBusy]=useState(false),[aiReading,setAiReading]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState(''),[searchAll,setSearchAll]=useState(false),[searchResults,setSearchResults]=useState<FileEntry[]|null>(null),[selected,setSelected]=useState<FileEntry|null>(null),[preview,setPreview]=useState<{url:string;mimeType:string;text:string|null;pdf:Blob|null}|null>(null);
  const [searchQuery,setSearchQuery]=useState(''),[searching,setSearching]=useState(false);
- const searchRequest=useRef(0),filterInput=useRef<HTMLInputElement>(null);
+ const searchRequest=useRef(0);
  const [numberMode,setNumberMode]=useState(false);
  const [highlightInstruction,setHighlightInstruction]=useState(()=>savedHighlightInstruction(widget.id)),[highlightPresets,setHighlightPresets]=useState(()=>savedHighlightPresets()),[presetName,setPresetName]=useState(''),[highlightTerms,setHighlightTerms]=useState<string[]>([]),[highlightMatchCount,setHighlightMatchCount]=useState(0),[highlightPages,setHighlightPages]=useState(0),[readingFilter,setReadingFilter]=useState<'all'|ReadingStatus>('all'),[relatedNotes,setRelatedNotes]=useState<RelatedSuggestion[]>([]),[relatedSearched,setRelatedSearched]=useState(false),[studyQuestions,setStudyQuestions]=useState<StudyQuestion[]>([]),[questionDraft,setQuestionDraft]=useState(''),[questionTarget,setQuestionTarget]=useState('');
  const [selectionMenu,setSelectionMenu]=useState<SelectionMenu|null>(null),[fileContextMenu,setFileContextMenu]=useState<FileContextMenu|null>(null),[targetPdfPage,setTargetPdfPage]=useState<number>();
@@ -72,7 +72,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
 
  function resetSearchResults(){searchRequest.current++;setSearching(false);setSearchResults(null)}
  function exitSearch(){resetSearchResults();setSearchAll(false);setSearchQuery('')}
- function cancelSearch(){exitSearch();setError('');filterInput.current?.focus()}
+ function cancelSearch(){exitSearch();setFilter('');setError('')}
  async function navigate(location:string,reportFailure=false){exitSearch();setBusy(true);setError('');setSelected(null);setPreview(null);setHighlightTerms([]);try{const result=await localFiles.list(widget.id,location);if(active.current){setFolder(result);setFilter('')}else if(reportFailure)throw new Error('The folder view was closed.')}catch(reason){if(active.current)setError(String(reason));if(reportFailure)throw reason}finally{if(active.current)setBusy(false)}}
  async function choose(){if(!localFiles.native){picker.current?.click();return}setBusy(true);setError('');try{const result=await localFiles.choose(widget.id);if(result&&active.current){exitSearch();setFolder(result);setInboxPath('');setFilter('');setSelected(null);setPreview(null);setHighlightTerms([]);update({folderName:result.rootName,folderKey:null})}}catch(reason){setError(String(reason))}finally{setBusy(false)}}
  async function searchEverywhere(query=searchQuery.trim(),reportFailure=false){
@@ -179,21 +179,24 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
   <input ref={picker} aria-label={t('selectFilesFolder')} type="file" multiple {...{webkitdirectory:'',directory:''}} hidden onChange={event=>{try{const result=localFiles.select(widget.id,Array.from(event.target.files??[]));exitSearch();setFolder(result);setInboxPath('');setFilter('');setError('');setSelected(null);setPreview(null);setHighlightTerms([]);update({folderName:result.rootName,folderKey:null})}catch(reason){setError(String(reason))}event.target.value=''}}/>
   <div className="files-toolbar">
    {widget.folderKey!=='still-downloads-inbox'&&<button onClick={()=>void choose()} disabled={busy}>{folder?t('changeFolder'):t('chooseFolder')}</button>}
-   {folder&&(searchAll?<>
-    <button type="button" onClick={()=>void searchEverywhere()} disabled={busy||searching||!searchQuery.trim()}>{t('search')}</button>
-    <button type="button" aria-label={t('cancelFolderSearch')} title={t('cancelFolderSearch')} onClick={cancelSearch}>×</button>
-   </>:<button type="button" onClick={()=>{setSearchAll(true);setError('');filterInput.current?.focus()}} disabled={busy}>{t('searchAllFolders')}</button>)}
    {folder&&<label className="files-reading-filter"><span>{t('readingListFilter')}</span><select aria-label={t('readingListFilter')} value={readingFilter} onChange={event=>setReadingFilter(event.target.value as typeof readingFilter)}><option value="all">{t('allReadingStatuses')}</option><option value="unread">{t('readingUnread')}</option><option value="in-progress">{t('readingInProgress')}</option><option value="done">{t('readingDone')}</option></select></label>}
   </div>
   {widget.folderKey==='still-downloads-inbox'&&!localFiles.native?<div className="files-message" role="status"><strong>{t('downloadsInboxDesktopOnly')}</strong><p>{t('browserInboxSavedFiles')}</p></div>:folder?<>
    <div className="files-location"><button aria-label={t('parentFolder')} onClick={()=>void navigate(parent)} disabled={!folder.location||busy}>↑</button><span title={folder.rootName+'/'+folder.location}>{folder.rootName}{folder.location&&' / '+folder.location}</span></div>
    <div className={selected?'files-content-with-preview':'files-content-browse'}>
     <aside className="files-selection-list">
-     <input className="file-filter" ref={filterInput} aria-label={t('search')} placeholder={searchAll?t('searchFolders'):t('findFile')} value={searchAll?searchQuery:filter} onChange={event=>{if(searchAll){setSearchQuery(event.target.value);resetSearchResults();setError('')}else setFilter(event.target.value)}} onKeyDown={event=>{
-      if(!searchAll||event.nativeEvent.isComposing)return;
-      if(event.key==='Enter'){event.preventDefault();void searchEverywhere()}
+     <div className="file-search-field"><input className="file-filter" aria-label={t('search')} placeholder={searchAll?t('searchFolders'):t('findFile')} value={searchAll?searchQuery:filter} onChange={event=>{if(searchAll){setSearchQuery(event.target.value);resetSearchResults();setError('')}else setFilter(event.target.value)}} onKeyDown={event=>{
+      if(event.nativeEvent.isComposing)return;
+      if(event.key==='Enter'&&searchAll){event.preventDefault();void searchEverywhere()}
       if(event.key==='Escape'){event.stopPropagation();cancelSearch()}
      }}/>
+      <button type="button" aria-pressed={searchAll} disabled={busy||searching} onClick={()=>{
+       if(searchAll){void searchEverywhere();return}
+       setSearchAll(true);setSearchQuery(filter);setError('');
+       if(filter.trim())void searchEverywhere(filter.trim());
+      }}>{searchAll?t('search'):t('searchAllFolders')}</button>
+      {(searchAll||filter)&&<button type="button" className="file-search-clear" aria-label={t('cancelFolderSearch')} onClick={cancelSearch}>×</button>}
+     </div>
      <div className="file-list" aria-label={searchAll?t('searchAllFolders'):t('folderContents')} aria-busy={searching}>
       {entries.map(file=><button key={file.path} className={'file-row'+(file.path===selected?.path?' selected':'')} disabled={busy||file.blocked} onClick={()=>void open(file)} title={file.blocked?t('blockedFileHelp'):file.path} aria-label={(file.directory?t('openFolder')+' ':t('previewFile')+' ')+file.name}><span className="file-symbol">{file.directory?'▰':isPdf(file)?'PDF':'▤'}</span><span className="file-name">{file.name}</span><small>{searchAll?file.path:file.directory?t('folder'):file.blocked?t('program'):size(file.size)}</small></button>)}
       {!entries.length&&<p className="files-message">{searchAll?(searchResults?t('noSearchMatches'):t('searchPrompt')):readingFilter!=='all'?t('noMatchingReadingFiles'):filter?t('noMatchingFiles'):t('emptyLibrary')}</p>}

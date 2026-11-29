@@ -6,6 +6,7 @@ import './automationPanel.css';
 function triggerLabel(trigger:AutomationRunnerApi['state']['rules'][number]['trigger']):string{
  if(trigger.kind==='onCapture')return'When a matching item is captured';
  if(trigger.kind==='once')return`Once · ${new Date(trigger.at).toLocaleString()}`;
+ if(trigger.kind==='interval')return`Every ${trigger.seconds} seconds`;
  if(trigger.kind==='daily')return`Daily · ${trigger.time} (${trigger.timeZone})`;
  return`Weekly · ${trigger.weekdays.join(', ')} · ${trigger.time} (${trigger.timeZone})`;
 }

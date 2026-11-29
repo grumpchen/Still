@@ -6,6 +6,7 @@ type LegacyAutomationAction={kind:'prepareWorkspaceLayout';workspaceId:string;la
 type StoredAutomationAction=AutomationAction|LegacyAutomationAction;
 export type AutomationTrigger =
   | { kind: 'onCapture' }
+  | { kind: 'interval'; seconds: number }
   | { kind: 'once'; at: string }
   | { kind: 'daily'; time: string; timeZone: string }
   | { kind: 'weekly'; weekdays: number[]; time: string; timeZone: string };
@@ -34,6 +35,7 @@ const validZone=(v:string)=>{try{new Intl.DateTimeFormat('en',{timeZone:v});retu
 function triggerOf(v:unknown):AutomationTrigger|null{
  if(!obj(v))return null;
  if(v.kind==='onCapture')return{kind:'onCapture'};
+ if(v.kind==='interval'&&typeof v.seconds==='number'&&Number.isInteger(v.seconds)&&v.seconds>=15&&v.seconds<=86400)return{kind:'interval',seconds:v.seconds};
  if(v.kind==='once'&&date(v.at))return{kind:'once',at:new Date(v.at).toISOString()};
  if((v.kind==='daily'||v.kind==='weekly')&&typeof v.time==='string'&&TIME_RE.test(v.time)&&typeof v.timeZone==='string'&&validZone(v.timeZone)){
   if(v.kind==='daily')return{kind:'daily',time:v.time,timeZone:v.timeZone};
@@ -104,6 +106,12 @@ export function parseAutomationRule(text:string,options:RuleParseOptions):RulePa
   return make({kind:'onCapture'},{kind:'fileResourcesToCourse',courseId:course.id,workspaceId:course.workspaceId,resourceKinds,queryPattern:pattern});
  }
  let trigger:AutomationTrigger|undefined,rest=sourceText;
+ const interval=sourceText.match(/^every\s+(\d+)\s+(seconds?|minutes?|hours?)\s*[,，]?\s+(.+)$/i);
+ if(interval){
+  const unit=interval[2].toLowerCase()[0],seconds=Number(interval[1])*(unit==='h'?3600:unit==='m'?60:1);
+  if(seconds<15||seconds>86400)return{kind:'clarification',message:'Saved rules can repeat between every 15 seconds and every 24 hours.'};
+  trigger={kind:'interval',seconds};rest=interval[3];
+ }
  const once=sourceText.match(/^(?:at|on)\s+(\d{4}-\d\d-\d\d[ T]\d\d:\d\d(?::\d\d)?(?:Z|[+-]\d\d:\d\d)?)\s+(.+)$/i)??sourceText.match(/^(\d{4}-\d\d-\d\d\s+\d\d:\d\d)\s*(?:时|时为)?\s*(.+)$/);
  if(once){const instant=new Date(once[1].replace(' ','T'));if(!Number.isFinite(instant.getTime()))return{kind:'clarification',message:'That one-time date and time is invalid.'};trigger={kind:'once',at:instant.toISOString()};rest=once[2]}
  const daily=!trigger&&sourceText.match(/^(?:every\s+day\s+at\s+(\d\d:\d\d)|每天\s*(\d\d:\d\d))\s*(.+)$/i);if(daily){trigger={kind:'daily',time:daily[1]??daily[2],timeZone:zone};rest=daily[3]}
@@ -128,16 +136,22 @@ export function parseAutomationRule(text:string,options:RuleParseOptions):RulePa
   if(!mode)return{kind:'clarification',code:'layout-mode-required',message:'Choose how to apply the saved layout. Append keeps current widgets and adds the layout; replace replaces the workspace layout.',choices:[{id:'append',label:'Append · keep current widgets'},{id:'replace',label:'Replace · replace workspace layout'}],pendingLayout:{trigger,workspaceId:w.item.id,layoutId:l.item.id}};
   return make(trigger,{kind:'prepareWorkspaceLayout',workspaceId:w.item.id,layoutId:l.item.id,mode});
  }
- return{kind:'unsupported',message:'Supported filing form: “When I capture links matching "<text>", file them to <course> course” / “新增链接匹配“<文本>”时，整理到<课程>课程”. Supported layout form: prepare a named workspace with a saved layout once, daily, or weekly at an explicit time.'}
+ return{kind:'unsupported',message:'Supported filing form: “When I capture links matching "<text>", file them to <course> course” / “新增链接匹配“<文本>”时，整理到<课程>课程”. Supported layout form: prepare a named workspace with a saved layout once, daily, weekly, or at an interval of at least 15 seconds.'}
 }
 export function validateAutomationRuleDraft(draft:AutomationRuleDraft,catalog:RuleCatalog):{ok:true;trigger:AutomationTrigger;action:AutomationAction}|{ok:false;message:string}{const trigger=triggerOf(draft.trigger),action=actionOf(draft.action,catalog);if(!trigger)return{ok:false,message:'Trigger is invalid or unsupported.'};if(!action)return{ok:false,message:'Action references a missing or mismatched object; resolve exact current IDs.'};if(action.kind==='prepareWorkspaceLayout'&&!action.mode)return{ok:false,message:'Choose append or replace before creating a layout rule.'};if((trigger.kind==='onCapture')!==(action.kind==='fileResourcesToCourse'))return{ok:false,message:'Resource filing requires the resource-added trigger; layout preparation requires a time trigger.'};return{ok:true,trigger,action:action as AutomationAction}}
 export function createAutomationRule(draft:AutomationRuleDraft,catalog:RuleCatalog,now=new Date(),id:string=crypto.randomUUID()):{ok:true;rule:AutomationRule}|{ok:false;message:string}{const v=validateAutomationRuleDraft(draft,catalog);if(!v.ok)return v;if(!draft.sourceText.trim()||draft.sourceText.length>2000||!ID_RE.test(id))return{ok:false,message:'Rule text or ID is invalid.'};const rule=ruleOf({version:2,id,enabled:true,createdAt:now.toISOString(),updatedAt:now.toISOString(),sourceText:draft.sourceText.trim(),trigger:v.trigger,action:v.action},catalog);return rule?{ok:true,rule}:{ok:false,message:'Rule failed final validation.'}}
 function localParts(d:Date,z:string):{date:string;time:string;weekday:number}{const p=new Intl.DateTimeFormat('en-US',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(d),get=(x:string)=>p.find(y=>y.type===x)?.value??'',days:Record<string,number>={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};return{date:`${get('year')}-${get('month')}-${get('day')}`,time:`${get('hour')}:${get('minute')}`,weekday:days[get('weekday')]}}
 export interface DueOccurrence{rule:AutomationRule;occurrenceKey:string;scheduledAt:string}
 /** One occurrence per rule/local day; successful and clarification receipts are terminal. */
-export function dueAutomationOccurrences(state:AutomationState,now=new Date()):DueOccurrence[]{const out:DueOccurrence[]=[];for(const rule of state.rules){if(!rule.enabled||rule.trigger.kind==='onCapture')continue;const t=rule.trigger;let key:string,at:string;if(t.kind==='once'){at=t.at;if(Date.parse(at)>now.getTime()||rule.onceTerminal?.at===t.at)continue;key=`once:${at}`}else{const p=localParts(now,t.timeZone);if(p.time<t.time||(t.kind==='weekly'&&!t.weekdays.includes(p.weekday)))continue;key=`${t.kind}:${p.date}:${t.timeZone}:${t.time}`;at=now.toISOString()}const receipt=state.receipts.find(x=>x.ruleId===rule.id&&x.occurrenceKey===key);if(receipt&&(receipt.status==='succeeded'||receipt.status==='needs_clarification'||receipt.status==='outcome_unknown'||receipt.status==='running'||(receipt.status==='failed'&&!receipt.retryable)))continue;out.push({rule,occurrenceKey:key,scheduledAt:at})}return out}
+export function dueAutomationOccurrences(state:AutomationState,now=new Date()):DueOccurrence[]{const out:DueOccurrence[]=[];for(const rule of state.rules){if(!rule.enabled||rule.trigger.kind==='onCapture')continue;const t=rule.trigger;let key:string,at:string;if(t.kind==='once'){at=t.at;if(Date.parse(at)>now.getTime()||rule.onceTerminal?.at===t.at)continue;key=`once:${at}`}else if(t.kind==='interval'){
+ const start=Date.parse(rule.createdAt),period=t.seconds*1000;
+ const slot=Math.floor((now.getTime()-start)/period);
+ if(slot<1)continue;
+ at=new Date(start+slot*period).toISOString();
+ key=`interval:${at}`;
+ }else{const p=localParts(now,t.timeZone);if(p.time<t.time||(t.kind==='weekly'&&!t.weekdays.includes(p.weekday)))continue;key=`${t.kind}:${p.date}:${t.timeZone}:${t.time}`;at=now.toISOString()}const receipt=state.receipts.find(x=>x.ruleId===rule.id&&x.occurrenceKey===key);if(receipt&&(receipt.status==='succeeded'||receipt.status==='needs_clarification'||receipt.status==='outcome_unknown'||receipt.status==='running'||(receipt.status==='failed'&&!receipt.retryable)))continue;out.push({rule,occurrenceKey:key,scheduledAt:at})}return out}
 function putReceipt(s:AutomationState,r:AutomationReceipt):AutomationState{return{...s,receipts:[...s.receipts.filter(x=>x.ruleId!==r.ruleId||x.occurrenceKey!==r.occurrenceKey),r].slice(-MAX_RECEIPTS)}}
-export interface EvaluateOptions{storage:AutomationStorage;service:AutomationOperationService;now?:Date;key?:string;pendingCapture?:AutomationCaptureEvent}
+export interface EvaluateOptions{storage:AutomationStorage;service:AutomationOperationService;now?:Date;key?:string;pendingCapture?:AutomationCaptureEvent;skipIntervals?:boolean}
 /** Persists a running claim before every call and reuses an idempotency key on recovery/retry. */
 async function evaluateAutomationRulesNow(o:EvaluateOptions):Promise<{ok:true;state:AutomationState;results:AutomationReceipt[]}|{ok:false;error:string}>{
  const loaded=loadAutomationState(o.storage,o.key);
@@ -153,7 +167,7 @@ async function evaluateAutomationRulesNow(o:EvaluateOptions):Promise<{ok:true;st
   if(rule&&rule.trigger.kind==='once'){const at=rule.trigger.at;state={...state,rules:state.rules.map(x=>x.id===rule.id?{...x,onceTerminal:{at,status:'outcome_unknown'}}:x)}}
   results.push(unknown);
  }
- let due=dueAutomationOccurrences(state,now);
+ let due=dueAutomationOccurrences(state,now).filter(item=>!o.skipIntervals||item.rule.trigger.kind!=='interval');
  if(o.pendingCapture)for(const rule of state.rules)if(rule.enabled&&rule.trigger.kind==='onCapture'&&rule.action.kind==='fileResourcesToCourse'&&o.pendingCapture.resourceKind!=='idea'&&rule.action.resourceKinds.includes(o.pendingCapture.resourceKind)&&o.pendingCapture.name.toLocaleLowerCase().includes(rule.action.queryPattern.toLocaleLowerCase())&&(!rule.action.sourceWorkspaceId||rule.action.sourceWorkspaceId===o.pendingCapture.sourceWorkspaceId)){
   const occurrenceKey=`capture-event:${o.pendingCapture.eventId}`,old=state.receipts.find(x=>x.ruleId===rule.id&&x.occurrenceKey===occurrenceKey);
   if(!old||old.status==='failed'&&old.retryable)due.push({rule,occurrenceKey,scheduledAt:now.toISOString()});

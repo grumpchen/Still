@@ -82,7 +82,7 @@ export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibr
   const [memories,setMemories]=useState<AssistantMemoryEntry[]>(()=>readAssistantMemory()),[memoryDraft,setMemoryDraft]=useState(''),[memoryError,setMemoryError]=useState('');
   type RepeatingTurn=AutomaticRequest&{widgetIds:string[];screenshot:boolean;targetWidgetId?:string};
   const [repeat,setRepeat]=useState<RepeatingTurn|null>(null);
-  const repeatTick=useRef<(task:RepeatingTurn)=>Promise<void>>(async()=>{});
+  const repeatTick=useRef<(task:RepeatingTurn)=>Promise<boolean>>(async()=>false);
   const repeating=useRef(false);
   const visibleWidgets=useRef<{task:RepeatingTurn;ids:Set<string>}|null>(null);
   const [turnFailure,setTurnFailure]=useState<{workspaceId:string;text:string}|null>(null);
@@ -276,10 +276,11 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   repeatTick.current=async task=>{
     if(repeat!==task||!alive.current||repeating.current||sending.current||input.trim()||libraryResource||libraryOrganisationContext||
       libraryProposal||confirmation||agentNotesPending||fileProposal||calendarProposal||
-      noteDraftProposal||flashcardProposal||plan||pendingSelection.current)return;
+      noteDraftProposal||flashcardProposal||plan||pendingSelection.current)return false;
     repeating.current=true;
     try{await send(task)}
     finally{repeating.current=false}
+    return true;
   };
   useEffect(()=>{
     if(repeat?.kind!=='interval')return;
@@ -291,10 +292,15 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   useEffect(()=>{
     if(!repeat||repeat.kind==='interval')return;
     let deferred:ReturnType<typeof setTimeout>|undefined;
+    let watching=true;
     const schedule=()=>{
-      if(deferred!==undefined||repeating.current||sending.current)return;
+      if(deferred!==undefined)return;
       // Wait for the click or file selection to update the workspace before reading it.
-      deferred=setTimeout(()=>{deferred=undefined;void repeatTick.current(repeat)},0);
+      const deliver=async()=>{
+        if(await repeatTick.current(repeat)||!watching){deferred=undefined;return}
+        deferred=setTimeout(()=>void deliver(),250);
+      };
+      deferred=setTimeout(()=>void deliver(),0);
     };
     const onClick=(event:MouseEvent)=>{
       if(repeat.kind!=='click'||!event.isTrusted||!(event.target instanceof Element))return;
@@ -322,6 +328,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     document.addEventListener('click',onClick,true);
     window.addEventListener('still-library-file-opened',onFileOpen);
     return()=>{
+      watching=false;
       if(deferred!==undefined)clearTimeout(deferred);
       document.removeEventListener('click',onClick,true);
       window.removeEventListener('still-library-file-opened',onFileOpen);

@@ -806,3 +806,9 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
   color: #fff;
   text-shadow: 0 1px 3px #202428, 0 0 2px #202428;
 }
+
+
+.files-selection-list .file-search-field{display:flex;align-items:center;gap:6px;margin:9px 12px 10px;min-width:0}
+.files-selection-list .file-search-field .file-filter{flex:1;min-width:0;width:auto;margin:0}
+.file-search-field button{flex:none;padding:5px 8px;font-size:11px}
+.liquid-glass .file-search-field button{background:rgb(30 30 30 / .78);border-color:rgb(255 255 255 / .3);color:#fff}
