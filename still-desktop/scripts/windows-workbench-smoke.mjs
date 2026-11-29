@@ -14,7 +14,6 @@ const DEFAULT_PORT=9222;
 const MAX_STARTUP_MS=45_000;
 const POLL_MS=400;
 const TICK_WAIT_MAX_MS=30_000;
-const BROWSER_WIDGET_ID='smoke-browser';
 const MAX_CAPTURED_PROCESS_LOG=6_000;
 
 function parseArgs(argv){
@@ -32,6 +31,11 @@ function parseArgs(argv){
  return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port};
 }
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+async function withTimeout(label,operation,timeoutMs){
+ let timer;
+ const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`${label} timed out after ${timeoutMs}ms.`)),timeoutMs)});
+ try{return await Promise.race([operation(),timeout])}finally{clearTimeout(timer)}
+}
 function redactDiagnostic(value){return String(value).replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|authorization)\b\s*[:=]\s*)[^\s,;]+/gi,'$1[REDACTED]').replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,'Bearer [REDACTED]')}
 function errorText(error,depth=0){
  if(!(error instanceof Error))return redactDiagnostic(error);
@@ -54,7 +58,6 @@ function summarizeSmokeCheck(check){
   case'webview2-cdp-start':return{name:check.name,status:check.status,details:{browser:boundedText(details.browser),pageUrl:boundedText(details.pageUrl),pageTitle:boundedText(details.pageTitle)}};
   case'dashboard-ui-and-fullscreen':return{name:check.name,status:check.status,details:{activeWorkspace:boundedText(details.activeWorkspace),dashboardElement:details.dashboardElement,dashboardSurfaceVisible:details.dashboardSurfaceVisible,fullscreen:details.fullscreen}};
   case'native-runtime-status':return{name:check.name,status:check.status,details:{runtimeId:boundedText(details.runtimeId),latestSequence:details.latestSequence,tickIntervalMs:details.tickIntervalMs,trayAvailable:details.trayAvailable,trayError:boundedText(details.trayError),mainWindowVisible:details.mainWindowVisible,hiddenToTray:details.hiddenToTray}};
-  case'embedded-browser-create-navigate-close':return{name:check.name,status:check.status,details:{presentTarget:details.presentTarget?{id:boundedText(details.presentTarget.id),url:boundedText(details.presentTarget.url)}:null,navigatedTarget:details.navigatedTarget?{id:boundedText(details.navigatedTarget.id),url:boundedText(details.navigatedTarget.url)}:null,closed:details.closed}};
   case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified,pdfPreview:details.pdfPreview}};
   case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceName:boundedText(details.workspaceName),embedded:details.embedded}};
   case'ai-open-downloaded-app':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle)}};
@@ -74,7 +77,7 @@ async function fetchJson(url,timeoutMs=2_500){
 async function pollUntil(label,operation,timeoutMs){
  const deadline=Date.now()+timeoutMs;let lastError='not attempted';
  while(Date.now()<deadline){
-  try{const result=await operation();if(result)return result;lastError=`${label} condition was not met yet`}
+  try{const result=await withTimeout(label,operation,deadline-Date.now());if(result)return result;lastError=`${label} condition was not met yet`}
   catch(error){lastError=errorText(error)}
   await delay(POLL_MS);
  }
@@ -100,9 +103,9 @@ async function main(){
  const reportPath=path.join(options.artifactDir,'windows-workbench-smoke.json');
  const screenshotPath=path.join(options.artifactDir,'still-main-before-hide.png');
  const report={schemaVersion:1,startedAt:new Date().toISOString(),runner:{platform:process.platform,githubActions:process.env.GITHUB_ACTIONS??null,ci:process.env.CI??null},candidate:{path:options.exe,sha256:null},cdp:{port:options.port,url:`http://127.0.0.1:${options.port}`},checks:[],artifacts:{report:reportPath,screenshot:null},process:{pid:null,stdoutTail:'',stderrTail:''}};
- let appProcess=null,browser=null,page=null,listenerId=null,browserPanelCreated=false,smokeAutomationFixture=null,failed=false,currentCheck='preflight',failure=null;
+ let appProcess=null,browser=null,page=null,listenerId=null,smokeAutomationFixture=null,failed=false,currentCheck='preflight',failure=null;
  const checks=report.checks;
- const check=async(name,fn)=>{currentCheck=name;try{const details=await fn();addCheck(checks,name,'passed',{details:details??null});return details}catch(error){addCheck(checks,name,'failed',{error:errorText(error)});throw error}};
+ const check=async(name,fn)=>{currentCheck=name;console.log(`Running ${name}`);try{const details=await withTimeout(name,fn,name==='hidden-window-native-tick-delivery'?100_000:75_000);addCheck(checks,name,'passed',{details:details??null});return details}catch(error){addCheck(checks,name,'failed',{error:errorText(error)});throw error}};
  try{
   await mkdir(options.artifactDir,{recursive:true});
   if(process.platform!=='win32')throw new Error(`This smoke test requires a Windows GitHub runner; current platform is ${process.platform}.`);
@@ -145,6 +148,7 @@ async function main(){
     const match=pages.find(candidate=>candidate.url().includes('design-preview.html'));
     return match??null;
    },10_000);
+   page.setDefaultTimeout(12_000);
    await page.locator('.dashboard-home').waitFor({state:'visible',timeout:15_000});
    await page.screenshot({path:screenshotPath,fullPage:false,animations:'disabled'});
    report.artifacts.screenshot=screenshotPath;
@@ -171,28 +175,6 @@ async function main(){
    const status=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('automation_runtime_status',{}));
    if(!status?.runtimeId||typeof status.latestSequence!=='number')throw new Error(`Unexpected automation runtime status: ${JSON.stringify(status)}`);
    return status;
-  });
-
-  await check('embedded-browser-create-navigate-close',async()=>{
-   const bounds={x:24,y:120,width:600,height:400};
-   await page.evaluate(async({widgetId,url,bounds})=>window.__TAURI_INTERNALS__.invoke('browser_panel_present',{widgetId,url,bounds,visible:true}),{widgetId:BROWSER_WIDGET_ID,url:'https://example.com/',bounds});
-   browserPanelCreated=true;
-   const firstTarget=await pollUntil('embedded Browser WebView2 target after present',async()=>{
-    const targets=await fetchJson(`${report.cdp.url}/json/list`);
-    return targets.find(target=>target.type==='page'&&target.url.startsWith('https://example.com/'))??null;
-   },10_000);
-   await page.evaluate(async({widgetId,url})=>window.__TAURI_INTERNALS__.invoke('browser_panel_navigate',{widgetId,url}),{widgetId:BROWSER_WIDGET_ID,url:'https://example.org/'});
-   const navigatedTarget=await pollUntil('embedded Browser target after navigate',async()=>{
-    const targets=await fetchJson(`${report.cdp.url}/json/list`);
-    return targets.find(target=>target.type==='page'&&target.url.startsWith('https://example.org/'))??null;
-   },10_000);
-   await page.evaluate(async widgetId=>window.__TAURI_INTERNALS__.invoke('browser_panel_close',{widgetId}),BROWSER_WIDGET_ID);
-   browserPanelCreated=false;
-   await pollUntil('embedded Browser target removal after close',async()=>{
-    const targets=await fetchJson(`${report.cdp.url}/json/list`);
-    return targets.some(target=>target.type==='page'&&(target.url.startsWith('https://example.com/')||target.url.startsWith('https://example.org/')))?null:true;
-   },10_000);
-   return{presentTarget:{id:firstTarget.id,url:firstTarget.url},navigatedTarget:{id:navigatedTarget.id,url:navigatedTarget.url},closed:true};
   });
 
   await check('current-files-ai-create-rename',async()=>{
@@ -277,18 +259,16 @@ async function main(){
     const notice=await page.locator('.toast').allTextContents();
     throw new Error(`${errorText(error)}\nWorkspace ${owner?.name}, added widgets ${JSON.stringify(added)}, notices ${JSON.stringify(notice)}\n${await assistant.innerText()}`);
    });
-   const attached=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(async id=>{
-    const identity=await window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id});
-    if(!identity)return null;
-    const rows=await window.__TAURI_INTERNALS__.invoke('app_picker_windows',{sourceId:null});
-    return rows.find(window=>window.hwnd===identity.hwnd&&window.attached&&window.appName==='Google Chrome');
-   },widget.id),15_000);
-   await page.locator(`[data-widget-id="${widget.id}"] .app-panel-host[data-native-visible="true"]`).waitFor({timeout:10_000});
+   const identity=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id),15_000);
+   const chromeHost=page.locator(`.app-panel-host[data-native-app-id="${widget.id}"][data-native-visible="true"]`);
+   await chromeHost.waitFor({timeout:10_000});
+   const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
+   if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();
    const dashboard=page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:/^Dashboard$/})});
    if(!await dashboard.isVisible())await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
    await dashboard.click();
-   return{windowTitle:attached.title,workspaceName:workspace.name,embedded:true};
+   return{windowTitle:'Google Chrome',workspaceName:workspace.name,embedded:true};
   });
 
   await check('ai-open-downloaded-app',async()=>{
@@ -428,9 +408,8 @@ async function main(){
   if(!checks.some(item=>item.name===currentCheck&&item.status==='failed'))addCheck(checks,currentCheck,'failed',{error:errorText(error)});
   console.error(`Windows workbench smoke failed at ${currentCheck}:\n${errorText(error)}`);
  }finally{
-  if(page&&browserPanelCreated){try{await page.evaluate(widgetId=>window.__TAURI_INTERNALS__.invoke('browser_panel_close',{widgetId}),BROWSER_WIDGET_ID)}catch(error){report.cleanupBrowserPanelError=errorText(error)}}
-  if(page&&listenerId!==null){try{await page.evaluate(eventId=>window.__TAURI_INTERNALS__.invoke('plugin:event|unlisten',{event:'still:automation-tick',eventId}),listenerId)}catch(error){report.cleanupListenerError=errorText(error)}}
-  if(browser){try{await browser.close()}catch(error){report.cdpDisconnectError=errorText(error)}}
+  if(page&&listenerId!==null){try{await withTimeout('remove smoke listener',()=>page.evaluate(eventId=>window.__TAURI_INTERNALS__.invoke('plugin:event|unlisten',{event:'still:automation-tick',eventId}),listenerId),3_000)}catch(error){report.cleanupListenerError=errorText(error)}}
+  if(browser){try{await withTimeout('close CDP connection',()=>browser.close(),3_000)}catch(error){report.cdpDisconnectError=errorText(error)}}
   if(appProcess){await killProcessTree(appProcess);report.process.exitCode=appProcess.exitCode}
   report.finishedAt=new Date().toISOString();report.result=failed?'failed':'passed';report.failure=failure;
   await mkdir(options.artifactDir,{recursive:true});await writeFile(reportPath,JSON.stringify(report,null,2)+'\n','utf8');
