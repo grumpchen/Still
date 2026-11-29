@@ -2,7 +2,7 @@ name: Verify embedded Chrome on Windows
 on:
   push:
     branches: [agent/codex/verify-embedded-chrome]
-    paths: [.github/workflows/verify-chrome-artifact.yml]
+    paths: [.github/workflows/verify-chrome-artifact.yml, still-desktop/scripts/windows-workbench-smoke.mjs]
 permissions:
   contents: read
   actions: read
