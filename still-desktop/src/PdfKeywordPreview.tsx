@@ -101,7 +101,7 @@ function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller,number
   return <div className="pdf-render-page" ref={host} aria-label={`PDF page ${pageNumber}`} data-pdf-page={page?pageNumber:undefined}/>;
 }
 
-export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{url:string;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
+export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{file:Blob;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
   const zh=useLocale()==='zh-CN';
   const [numbers,setNumbers]=useState(new Map<string,string>()),[numberStatus,setNumberStatus]=useState('');
   const numberSelection=useRef<ReadonlyMap<string,string>>(numbers);
@@ -116,9 +116,27 @@ export default function PdfKeywordPreview({url,terms,targetPage,onError,onPageCo
   useEffect(()=>{
     let active=true;setDocumentProxy(null);setError('');
     setNumbers(new Map());setNumberStatus('');
-    void fetch(url).then(response=>{if(!response.ok)throw new Error('Could not load the selected PDF.');return response.arrayBuffer()}).then(data=>loadPdfJs().then(pdfjs=>pdfjs.getDocument({data:new Uint8Array(data)}).promise)).then(pdf=>{if(!active){void pdf.destroy();return}documentRef.current=pdf;setDocumentProxy(pdf);onPageCountRef.current(pdf.numPages)}).catch(reason=>{if(active){const message=reason instanceof Error?reason.message:'Could not render this PDF.';setError(message);onErrorRef.current(message)}});
+    // The desktop CSP blocks fetches of blob URLs. Read the local file directly.
+    async function load(){
+      try{
+        const data=new Uint8Array(await file.arrayBuffer());
+        const pdfjs=await loadPdfJs();
+        if(!active)return;
+        const pdf=await pdfjs.getDocument({data}).promise;
+        if(!active){void pdf.destroy();return}
+        documentRef.current=pdf;
+        setDocumentProxy(pdf);
+        onPageCountRef.current(pdf.numPages);
+      }catch(reason){
+        if(!active)return;
+        const message=reason instanceof Error?reason.message:'Could not render this PDF.';
+        setError(message);
+        onErrorRef.current(message);
+      }
+    }
+    void load();
     return()=>{active=false;const current=documentRef.current;documentRef.current=null;if(current)void current.destroy()};
-  },[url]);
+  },[file]);
   useEffect(()=>{if(!documentProxy||!targetPage||targetPage>documentProxy.numPages)return;const frame=requestAnimationFrame(()=>scroller.current?.querySelector(`[aria-label="PDF page ${targetPage}"]`)?.scrollIntoView({block:'start'}));return()=>cancelAnimationFrame(frame)},[documentProxy,targetPage]);
   useEffect(()=>{
     for(const button of scroller.current?.querySelectorAll<HTMLButtonElement>('[data-pdf-number-id]')??[]){

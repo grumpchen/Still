@@ -30,6 +30,22 @@ test('PDF excerpts keep a clickable page citation and highlight presets are reus
     }, { state });
     await page.goto('/design-preview.html');
     await page.getByRole('button',{name:'Show sidebar'}).click();await page.locator('.nav button').filter({hasText:'Design'}).click();
+    const blobFetchBlocked = await page.evaluate(async () => {
+      const policy = document.createElement('meta');
+      policy.httpEquiv = 'Content-Security-Policy';
+      policy.content = "connect-src 'none'";
+      document.head.append(policy);
+      const url = URL.createObjectURL(new Blob(['CSP check']));
+      try {
+        await fetch(url);
+        return false;
+      } catch {
+        return true;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+    expect(blobFetchBlocked).toBe(true);
     const files = page.locator(`[data-widget-id="${fileId}"]`);
     const notesCard = page.locator(`[data-widget-id="${notesId}"]`);
     await files.getByRole('button', { name: /choose folder/i }).click();

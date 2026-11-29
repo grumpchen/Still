@@ -55,7 +55,7 @@ function summarizeSmokeCheck(check){
   case'dashboard-ui-and-fullscreen':return{name:check.name,status:check.status,details:{activeWorkspace:boundedText(details.activeWorkspace),dashboardElement:details.dashboardElement,dashboardSurfaceVisible:details.dashboardSurfaceVisible,fullscreen:details.fullscreen}};
   case'native-runtime-status':return{name:check.name,status:check.status,details:{runtimeId:boundedText(details.runtimeId),latestSequence:details.latestSequence,tickIntervalMs:details.tickIntervalMs,trayAvailable:details.trayAvailable,trayError:boundedText(details.trayError),mainWindowVisible:details.mainWindowVisible,hiddenToTray:details.hiddenToTray}};
   case'embedded-browser-create-navigate-close':return{name:check.name,status:check.status,details:{presentTarget:details.presentTarget?{id:boundedText(details.presentTarget.id),url:boundedText(details.presentTarget.url)}:null,navigatedTarget:details.navigatedTarget?{id:boundedText(details.navigatedTarget.id),url:boundedText(details.navigatedTarget.url)}:null,closed:details.closed}};
-  case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified}};
+  case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified,pdfPreview:details.pdfPreview}};
   case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceUnchanged:details.workspaceUnchanged}};
   case'ai-open-downloaded-app':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle)}};
   case'create-tray-layout-rule-through-ui':return{name:check.name,status:check.status,details:{ruleId:boundedText(details.ruleId),trigger:details.trigger,action:details.action,targetName:boundedText(details.targetName),beforeWidgetIds:boundedIds(details.beforeWidgetIds),savedLayout:details.savedLayout?{id:boundedText(details.savedLayout.id),name:boundedText(details.savedLayout.name),widgetTypes:boundedIds(details.savedLayout.widgetTypes)}:null,receiptCountBeforeHide:details.receiptCountBeforeHide,hiddenExecutionNotYetDue:details.hiddenExecutionNotYetDue,createdThrough:details.createdThrough}};
@@ -242,9 +242,17 @@ async function main(){
     },10_000);
     await files.getByRole('button',{name:'Preview file Renamed.md',exact:true}).waitFor({timeout:10_000});
     await assistant.locator('.assistant-heading button').last().click();
+    const pdfName='Preview smoke.pdf';
+    await writeFile(path.join(sample,pdfName),await readFile(new URL('../tests/fixtures/save-selection-citation.pdf',import.meta.url)));
+    await files.getByRole('button',{name:'Parent folder',exact:true}).click({timeout:10_000});
+    await files.getByRole('button',{name:`Open folder ${path.basename(sample)}`,exact:true}).click({timeout:10_000});
+    await files.getByRole('button',{name:`Preview file ${pdfName}`,exact:true}).click({timeout:10_000});
+    await files.locator('[data-pdf-page="1"] canvas').waitFor({timeout:15_000});
+    await files.getByRole('button',{name:'Detect numbers',exact:true}).click({timeout:10_000});
+    await files.getByRole('button',{name:'2025',exact:true}).waitFor({state:'attached',timeout:10_000});
     await page.getByRole('button',{name:'Show sidebar',exact:true}).click({timeout:10_000});
     await workspaceButton('Dashboard').click({timeout:10_000});
-    return{created:true,renamed:true,clarified:true};
+    return{created:true,renamed:true,clarified:true,pdfPreview:true};
    }finally{await rm(sample,{recursive:true,force:true})}
   });
 
