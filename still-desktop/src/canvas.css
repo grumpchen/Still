@@ -180,6 +180,11 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .canvas-app.widget-tray-hidden .widget-tray{max-height:0;opacity:0;padding-block:0;border-block-width:0;pointer-events:none}
 .sidebar .nav button.workspace-drop-active{outline:2px solid var(--accent);outline-offset:1px;background:var(--tint);color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .workspace-heading{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.workspace-heading .workspace-sidebar-toggle{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;padding:6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);box-shadow:none}
+.workspace-heading .workspace-sidebar-toggle svg{width:16px;height:16px}
+.workspace-heading .workspace-sidebar-toggle:hover,.workspace-heading .workspace-sidebar-toggle[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.liquid-glass .workspace-heading .workspace-sidebar-toggle{color:#f4f9f3}
+.liquid-glass .workspace-heading .workspace-sidebar-toggle:hover,.liquid-glass .workspace-heading .workspace-sidebar-toggle[aria-pressed=true]{background:#ffffff24;color:#fff}
 .canvas-app .topbar-workspace-name{font-size:15px;font-weight:500;letter-spacing:-.3px;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .canvas-app .topbar-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;min-width:0}
 .canvas-app .topbar-actions button{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:12px;padding:6px 10px}
