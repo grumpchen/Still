@@ -25,6 +25,7 @@ interface Props{
  passThroughTransparentBackground:boolean;
  enableWholeWindowClickThrough:boolean;
  clickThroughActive:boolean;
+ sidebarAutoCollapse:boolean;
  canvasFrameRate:CanvasFrameRate;
  followWidgetToWorkspace:boolean;
  autoOpenCourseEnvironments:boolean;
@@ -34,13 +35,14 @@ interface Props{
  shortcuts:WorkspaceShortcuts;
  openShortcuts:()=>void;
  runTutorial:()=>void;
+ setSidebarAutoCollapse:(enabled:boolean)=>void;
  update:(patch:{locale?:Locale;appShutdownBehavior?:AppShutdownBehavior;closeAppOnWidgetClose?:boolean;saveAppShortcutsOnAttach?:boolean;widgetRelaunchMode?:WidgetRelaunchMode;showAppAttachAction?:boolean;showAppDetachAction?:boolean;showWidgetExportPngAction?:boolean;passThroughTransparentBackground?:boolean;enableWholeWindowClickThrough?:boolean;canvasFrameRate?:CanvasFrameRate;followWidgetToWorkspace?:boolean;autoOpenCourseEnvironments?:boolean;shortcuts?:WorkspaceShortcuts})=>void;
  setRelaunchColor:(color:WidgetTagColor,mode:WidgetRelaunchMode|null)=>void;
  applyRelaunchModeToAll:()=>void;
  toggleClickThrough:()=>void;
 }
 
-export default function GeneralSettings({locale,appShutdownBehavior,closeAppOnWidgetClose,saveAppShortcutsOnAttach,showAppAttachAction,showAppDetachAction,showAppSaveAction,showWidgetExportPngAction,widgetRelaunchMode,widgetRelaunchColors,shortcuts,openShortcuts,runTutorial,background,passThroughTransparentBackground,enableWholeWindowClickThrough,clickThroughActive,canvasFrameRate,followWidgetToWorkspace,autoOpenCourseEnvironments,startup,startupLoading,setStartupEnabled,update,setRelaunchColor,applyRelaunchModeToAll,toggleClickThrough}:Props){
+export default function GeneralSettings({locale,appShutdownBehavior,closeAppOnWidgetClose,saveAppShortcutsOnAttach,showAppAttachAction,showAppDetachAction,showAppSaveAction,showWidgetExportPngAction,widgetRelaunchMode,widgetRelaunchColors,shortcuts,openShortcuts,runTutorial,background,passThroughTransparentBackground,enableWholeWindowClickThrough,clickThroughActive,canvasFrameRate,sidebarAutoCollapse,setSidebarAutoCollapse,followWidgetToWorkspace,autoOpenCourseEnvironments,startup,startupLoading,setStartupEnabled,update,setRelaunchColor,applyRelaunchModeToAll,toggleClickThrough}:Props){
  const t=useT();
  return <section className="settings-page general-settings" role="tabpanel" id="settings-general" aria-labelledby="settings-tab-general">
   <h3>{t('generalSettings')}</h3>
@@ -51,6 +53,10 @@ export default function GeneralSettings({locale,appShutdownBehavior,closeAppOnWi
   <h4>{t('stillStartup')}</h4>
   <label className="settings-row general-settings-toggle"><span>{t('launchAtSignIn')}<small>{startup.supported?t('launchAtSignInDescription'):t('windowsAppOnly')}</small></span><input aria-label={t('launchAtSignIn')} type="checkbox" checked={startup.enabled} disabled={!startup.supported||startupLoading} onChange={event=>setStartupEnabled(event.target.checked)}/></label>
   <h4>{t('workspacePerformance')}</h4>
+  <label className="settings-row">
+   <span>{t('sidebarAutoCollapse')}<small>{t('sidebarAutoCollapseDescription')}</small></span>
+   <input type="checkbox" checked={sidebarAutoCollapse} onChange={event=>setSidebarAutoCollapse(event.target.checked)}/>
+  </label>
   <label className="settings-row"><span>{t('widgetMotionRate')}<small>{t('widgetMotionRateDescription')}</small></span><select aria-label={t('widgetMotionRate')} value={canvasFrameRate} onChange={event=>update({canvasFrameRate:event.target.value==='30'?30:event.target.value==='60'?60:'display'})}><option value="30">30 FPS · {t('reducedLoad')}</option><option value="60">60 FPS · {t('balanced')}</option><option value="display">{t('displayRefresh')} · {t('smoothest')}</option></select></label>
   <label className="settings-row general-settings-toggle"><span>{t('followWidget')}<small>{t('followWidgetDescription')}</small></span><input aria-label={t('followWidget')} type="checkbox" checked={followWidgetToWorkspace} onChange={event=>update({followWidgetToWorkspace:event.target.checked})}/></label>
   <label className="settings-row general-settings-toggle"><span>{t('autoOpenCourseEnvironments')}<small>{t('autoOpenCourseEnvironmentsDescription')}</small></span><input aria-label={t('autoOpenCourseEnvironments')} type="checkbox" checked={autoOpenCourseEnvironments} onChange={event=>update({autoOpenCourseEnvironments:event.target.checked})}/></label>
