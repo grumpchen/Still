@@ -4,6 +4,10 @@
 
 Still is a Windows desktop workspace app with movable widgets, saved shortcuts, workspaces, and managed application panels. The copied project notes describe version 0.18. Source code is in `still-desktop/`; the original archive is retained at `archive/source-archives/still-desktop-source.zip`. Read the source project notes before making code changes. Do not assume that the copied release executables are source code or tests.
 
+## UI work
+
+For Still interface and interaction changes, read [.agents/skills/still-ui/SKILL.md](.agents/skills/still-ui/SKILL.md). Use common desktop apps as interaction references. Start with Windows File Explorer for Files and Library.
+
 ## Shared workspace and coordination
 
 - This repository is the canonical shared workspace: `C:\Users\haoka\Projects\Default Project`.
