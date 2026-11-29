@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {readFileSync} from 'node:fs';
 import {mockAssistant} from './helpers/mock-assistant';
 
 import {createInitialState} from '../../src/domain/workspaces.ts';
@@ -120,4 +121,73 @@ test('Still AI repeats a general request with fresh workspace context and can st
  await expect(panel.locator('.assistant-repeat')).toHaveCount(0);
  await page.waitForTimeout(5200);
  expect(await requests()).toHaveLength(2);
+});
+
+test('a selected click or open event can start a Still AI instruction with the sidebar closed',async({page})=>{
+ const state=createInitialState(),workspace=state.workspaces.find(item=>item.name==='Design')!;
+ const note=workspace.widgets.find(widget=>widget.type==='notes')!;
+ note.title='My assignment';
+ note.noteDocuments[0].title='My assignment';
+ const files=workspace.widgets.find(widget=>widget.type==='files')!;
+ note.placement={x:20,y:20,width:340,height:540};
+ files.placement={x:385,y:20,width:520,height:540};
+ workspace.widgets=[note,files];
+ await page.setViewportSize({width:1440,height:1000});
+ await mockAssistant(page);
+ await page.addInitScript(state=>{
+  localStorage.setItem('still-workspace-v2',JSON.stringify(state));
+  localStorage.setItem('still-first-run-tutorial-v1','done');
+  localStorage.setItem('still-assistant-share-workspace-image','false');
+ },state);
+ await page.goto('/design-preview.html');
+ const base64=readFileSync('tests/fixtures/save-selection-citation.pdf').toString('base64');
+ await page.evaluate(base64=>{
+  const browser=window as any;
+  const ipc=browser.__TAURI_INTERNALS__,original=ipc.invoke;
+  browser.eventPrompts=[];
+  ipc.invoke=async(command:string,args:any)=>{
+   if(command==='files_list')return {rootName:'Course',location:'',truncated:false,
+     entries:[{name:'Course.pdf',path:'Course.pdf',directory:false,size:300,blocked:false}]};
+   if(command==='files_preview')return {mimeType:'application/pdf',base64};
+   if(command!=='assistant_chat')return original(command,args);
+   const prompt=args.request.messages.at(-1).text;
+   browser.eventPrompts.push(prompt);
+   return {intent:'chat',reply:`Handled ${prompt}`,layout:[],actions:[]};
+  };
+ },base64);
+ const requests=()=>page.evaluate(()=>(window as any).eventPrompts as string[]);
+ await page.getByRole('button',{name:'Show sidebar'}).click();
+ await page.locator('.nav button').filter({hasText:'Design'}).click();
+ const openAi=()=>page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
+ await openAi();
+ const panel=page.locator('#ai-sidebar');
+ const submit=async(instruction:string)=>{
+  const input=panel.getByLabel('Message Still AI');
+  await input.fill(instruction);
+  await input.press('Enter');
+ };
+ const card=page.locator(`[data-widget-id="${note.id}"]`);
+ await submit('When I click Note heading, check my work');
+ await expect(panel.locator('.assistant-repeat')).toContainText('When you click Note heading');
+ expect(await requests()).toEqual([]);
+ await panel.getByRole('button',{name:'Close AI sidebar'}).click();
+ await card.getByRole('textbox',{name:'Note heading'}).click();
+ await expect.poll(requests).toEqual(['check my work']);
+ await openAi();
+ await expect(panel).toContainText('Handled check my work');
+ await panel.getByRole('button',{name:'Stop watching',exact:true}).click();
+
+ await submit('When I open My assignment, explain what to improve');
+ await expect(panel.locator('.assistant-repeat')).toContainText('When you open My assignment');
+ await card.getByRole('button',{name:'Minimize My assignment'}).click();
+ expect(await requests()).toEqual(['check my work']);
+ await card.getByRole('button',{name:'Restore My assignment'}).dblclick();
+ await expect(panel).toContainText('Handled explain what to improve');
+ expect(await requests()).toEqual(['check my work','explain what to improve']);
+ await panel.getByRole('button',{name:'Stop watching',exact:true}).click();
+ await submit('When Course.pdf is opened, identify the current file');
+ await expect(panel.locator('.assistant-repeat')).toContainText('When you open Course.pdf');
+ await page.getByRole('button',{name:'Preview file Course.pdf',exact:true}).click();
+ await expect(panel).toContainText('Handled identify the current file');
+ expect(await requests()).toEqual(['check my work','explain what to improve','identify the current file']);
 });

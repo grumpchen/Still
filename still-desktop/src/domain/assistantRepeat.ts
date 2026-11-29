@@ -1,4 +1,6 @@
-export type RepeatRequest = {prompt:string;intervalMs:number;count:number;unit:'seconds'|'minutes'|'hours'};
+export type RepeatRequest = {kind:'interval';prompt:string;intervalMs:number;count:number;unit:'seconds'|'minutes'|'hours'};
+export type EventRequest = {kind:'click'|'open';prompt:string;target:string};
+export type AutomaticRequest = RepeatRequest|EventRequest;
 
 const counts=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const units={second:1,minute:60,hour:3600} as const;
@@ -14,9 +16,25 @@ export function parseRepeatRequest(draft:string):RepeatRequest|undefined{
   const count=/^\d/.test(quantity)?Number(quantity):counts.indexOf(quantity.toLowerCase());
   if(count<0)return;
   const intervalMs=count*units[unit]*1000;
-  return {prompt:instruction.trim(),intervalMs,count,unit:`${unit}s`};
+  return {kind:'interval',prompt:instruction.trim(),intervalMs,count,unit:`${unit}s`};
+}
+
+export function parseAutomaticRequest(draft:string):AutomaticRequest|undefined{
+  const text=draft.trim();
+  const active=text.match(/^(?:when|whenever|if)\s+(?:i|you)\s+(click|open)\s+(?:on\s+)?(.+?)[,，]\s*(.+)$/is);
+  const passive=text.match(/^(?:when|whenever|if)\s+(.+?)\s+is\s+(open(?:ed)?|clicked)[,，]\s*(.+)$/is);
+  if(!active&&!passive)return parseRepeatRequest(text);
+  const [kind,label,prompt]=active?active.slice(1):[passive![2],passive![1],passive![3]];
+  const target=label.trim().replace(/^(?:["“]|@)|["”]$/g,'').trim();
+  if(!target||!prompt.trim())return;
+  return {kind:kind.toLowerCase().startsWith('open')?'open':'click',target,prompt:prompt.trim()};
+}
+
+export function matchesAutomaticTarget(label:string,target:string):boolean{
+  const normalize=(value:string)=>value.trim().replace(/\s+/g,' ').toLocaleLowerCase();
+  return normalize(label)===normalize(target);
 }
 
 export function isStopRepeatRequest(draft:string):boolean{
-  return /^(?:please\s+)?stop (?:repeating|(?:the )?automatic (?:task|checks?)|(?:the )?recurring (?:task|checks?))[.!]?$/i.test(draft.trim());
+  return /^(?:please\s+)?stop (?:repeating|watching|(?:the )?automation|(?:the )?automatic (?:task|checks?)|(?:the )?recurring (?:task|checks?))[.!]?$/i.test(draft.trim());
 }

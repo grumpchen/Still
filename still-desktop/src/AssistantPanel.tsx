@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
-import {isStopRepeatRequest,parseRepeatRequest,type RepeatRequest} from './domain/assistantRepeat.ts';
+import {isStopRepeatRequest,matchesAutomaticTarget,parseAutomaticRequest,type AutomaticRequest} from './domain/assistantRepeat.ts';
 import type {Workspace,WidgetInstance,SidebarPlugin} from './domain/workspaces.ts';
 import {serializeAssistantContext,assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assistantCourseAutoOpenClarification,assistantCourseEnvironmentClarification,assistantResizeClarification,assistantResizeRequested,assistantRemovedControlReply,validateAssistantLayoutIntent,type AssistantReply} from './domain/assistant.ts';
 import {isAssistantBulkExclusionRequest,addFocusForAssistantTimer,applyLayoutPlan,assistantActionRequest,assistantActionsDescription,assistantCreationClarification,assistantEditClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantTimerStartRequested,assistantWorkspaceClarification,assistantLayoutRequested,assistantKeyError,assistantReplyNeedsClarification,assistantRequestLimitError,assistantWorkspaceContext,DEFAULT_MODELS,extractAssistantTimerSeconds,isFilesWidgetOpenCommand,layoutContext,layoutFingerprint,prepareAssistantHistory,preferredModel,resolveAcceptedNotesOffer,resolveAssistantTimerDurationReply,resolveDirectAssistantActions,resolveNamedNotesCreation,safeAssistantReceipt,settleAssistantConfirmation,unsupportedAssistantRequest,validateAssistantActionIntent,validateAssistantActions,validateLayout,widgetLabel,type AssistantAction,type AssistantFileProposal,type AssistantProvider,type AssistantTrayItem,type AssistantWorkspaceChoice,type ChatMessage,type LayoutPlan} from './domain/assistant.ts';
@@ -80,10 +80,11 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
   const [input,setInput]=useState(''),[mentions,setMentions]=useState<Mention[]>([]),[mentionOpen,setMentionOpen]=useState(false),[mentionQuery,setMentionQuery]=useState(''),[mentionRange,setMentionRange]=useState({start:0,end:0}),[mentionIndex,setMentionIndex]=useState(0),[libraryResource,setLibraryResource]=useState<LibraryResourceContext|null>(null),[fileProposal,setFileProposal]=useState<ResourceFilingProposal|null>(null),[fileProposalQueue,setFileProposalQueue]=useState<ResourceFilingProposal[]>([]),[calendarProposal,setCalendarProposal]=useState<CalendarProposalReview|null>(null),[noteDraftProposal,setNoteDraftProposal]=useState<NoteDraftReview|null>(null),[flashcardProposal,setFlashcardProposal]=useState<FlashcardDraftReview|null>(null);
   const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')==='true'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[chatState,setChatState]=useState(()=>({workspaceId:workspace.id,messages:readAssistantChat(workspace.id)})),[busy,setBusy]=useState(false),[progressStage,setProgressStage]=useState<'preparing'|'waiting'|'checking'|'applying'>('preparing'),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
   const [memories,setMemories]=useState<AssistantMemoryEntry[]>(()=>readAssistantMemory()),[memoryDraft,setMemoryDraft]=useState(''),[memoryError,setMemoryError]=useState('');
-  type RepeatingTurn=RepeatRequest&{widgetIds:string[];screenshot:boolean};
+  type RepeatingTurn=AutomaticRequest&{widgetIds:string[];screenshot:boolean;targetWidgetId?:string};
   const [repeat,setRepeat]=useState<RepeatingTurn|null>(null);
   const repeatTick=useRef<(task:RepeatingTurn)=>Promise<void>>(async()=>{});
   const repeating=useRef(false);
+  const visibleWidgets=useRef<{task:RepeatingTurn;ids:Set<string>}|null>(null);
   const [turnFailure,setTurnFailure]=useState<{workspaceId:string;text:string}|null>(null);
   const agentMode=provider==='chatgpt'||(provider==='gemini'?geminiAgentPreview:agentPreview);
   const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[]}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string}|null>(null),receiptMessages=useRef(new WeakSet<ChatMessage>());
@@ -104,6 +105,10 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
       return{workspaceId,messages:repeat?next.slice(-SAVED_CHAT_MESSAGE_LIMIT):next};
     });
   }
+  function matchesWidgetTarget(widget:WidgetInstance,target:string){
+    return matchesAutomaticTarget(widgetLabel(widget),target)||
+      !widget.title&&matchesAutomaticTarget(t('widget_'+widget.type),target);
+  }
   function receiptMessage(text:string):ChatMessage{const message:ChatMessage={role:'model',text};receiptMessages.current.add(message);return message}
   function settleReceipt(current:ChatMessage[],text:string){const next=settleAssistantConfirmation(current,text),message=next.at(-1);if(message?.role==='model')receiptMessages.current.add(message);return next}
   function receiptPreview(text:string){const first=text.split('\n').map(line=>line.trim()).find(Boolean)??text;return first.length>100?first.slice(0,97)+'…':first}
@@ -111,7 +116,7 @@ export default function AssistantPanel({libraryRoots=[],organiseLibrary,undoLibr
   const selectedWidgets=selectedIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget);
   const screenshotWidgets=mentions.some(item=>item.id==='__all__')?[]:selectedWidgets.filter(canScreenshot),screenshotWidget=screenshotWidgets.length===1?screenshotWidgets[0]:null;
   const selectedMentions=mentions.some(item=>item.id==='__all__')?[{id:'__all__',label:t('allWidgets')}]:selectedIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget).map(widget=>({id:widget.id,label:widgetLabel(widget)}));
-  const repeatRequest=parseRepeatRequest(input);
+  const repeatRequest=parseAutomaticRequest(input);
   const requestText=repeatRequest?.prompt??input;
   const requestLimit=assistantRequestLimitError(requestText,trayItems),directActions=libraryOrganisationContext?null:resolveDirectAssistantActions(requestText,workspace,selectedIds,trayItems,workspaces);
   const confirmationRequest=libraryOrganisationContext?null:unsupportedAssistantRequest(requestText);
@@ -243,7 +248,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     if(!repeatRequest){void send();return}
     if(requestLimit||libraryWorking||libraryProposal)return;
     const zh=locale==='zh-CN';
-    if(repeatRequest.intervalMs<1000||repeatRequest.intervalMs>86_400_000){
+    if(repeatRequest.kind==='interval'&&(repeatRequest.intervalMs<1000||repeatRequest.intervalMs>86_400_000)){
       explainTurnFailure(workspace.id,zh?'请选择 1 秒到 24 小时之间的间隔。':'Choose an interval from one second to 24 hours.');
       return;
     }
@@ -251,8 +256,15 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       explainTurnFailure(workspace.id,zh?'请在普通对话中启动重复任务。':'Start a recurring instruction from an ordinary chat message.');
       return;
     }
+    const matches=repeatRequest.kind==='interval'?[]:workspace.widgets.filter(widget=>
+      matchesWidgetTarget(widget,repeatRequest.target));
+    if(matches.length>1){
+      explainTurnFailure(workspace.id,zh?'有多个同名组件，请使用唯一名称。':'Several widgets have that name. Use a unique widget name.');
+      return;
+    }
+    const targetWidgetId=matches[0]?.id;
     pendingSelection.current=null;
-    setRepeat({...repeatRequest,widgetIds:selectedIds,screenshot});
+    setRepeat({...repeatRequest,widgetIds:selectedIds,screenshot,targetWidgetId});
     setInput('');
     setMentions([]);
     setMentionOpen(false);
@@ -270,11 +282,61 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     finally{repeating.current=false}
   };
   useEffect(()=>{
-    if(!repeat)return;
+    if(repeat?.kind!=='interval')return;
     const first=window.setTimeout(()=>void repeatTick.current(repeat),0);
     const timer=window.setInterval(()=>void repeatTick.current(repeat),repeat.intervalMs);
     return()=>{window.clearTimeout(first);window.clearInterval(timer)};
   },[repeat]);
+
+  useEffect(()=>{
+    if(!repeat||repeat.kind==='interval')return;
+    let deferred:ReturnType<typeof setTimeout>|undefined;
+    const schedule=()=>{
+      if(deferred!==undefined||repeating.current||sending.current)return;
+      // Wait for the click or file selection to update the workspace before reading it.
+      deferred=setTimeout(()=>{deferred=undefined;void repeatTick.current(repeat)},0);
+    };
+    const onClick=(event:MouseEvent)=>{
+      if(repeat.kind!=='click'||!event.isTrusted||!(event.target instanceof Element))return;
+      const target=event.target;
+      if(!target.closest('main')||target.closest('[hidden]'))return;
+      const card=target.closest<HTMLElement>('[data-widget-id]');
+      if(repeat.targetWidgetId){
+        if(card?.dataset.widgetId===repeat.targetWidgetId)schedule();
+        return;
+      }
+      const control=target.closest<HTMLElement>('button,[role="button"],a,input,select,textarea,summary');
+      if(!control)return;
+      const labels=[control.getAttribute('aria-label'),control.title,control.textContent];
+      if(control instanceof HTMLInputElement||control instanceof HTMLSelectElement||control instanceof HTMLTextAreaElement){
+        for(const label of control.labels??[])labels.push(label.textContent);
+      }
+      if(labels.some(label=>label&&matchesAutomaticTarget(label,repeat.target)))schedule();
+    };
+    const onFileOpen=(event:Event)=>{
+      if(repeat.kind!=='open'||repeat.targetWidgetId)return;
+      const detail=(event as CustomEvent<{widgetId?:string;name?:string;path?:string}>).detail;
+      if(!detail||!latest.current.widgets.some(widget=>widget.id===detail.widgetId&&!widget.minimized))return;
+      if([detail.name,detail.path].some(label=>label&&matchesAutomaticTarget(label,repeat.target)))schedule();
+    };
+    document.addEventListener('click',onClick,true);
+    window.addEventListener('still-library-file-opened',onFileOpen);
+    return()=>{
+      if(deferred!==undefined)clearTimeout(deferred);
+      document.removeEventListener('click',onClick,true);
+      window.removeEventListener('still-library-file-opened',onFileOpen);
+    };
+  },[repeat]);
+
+  useEffect(()=>{
+    if(repeat?.kind!=='open'){visibleWidgets.current=null;return}
+    const ids=new Set(workspace.widgets.filter(widget=>!widget.minimized&&(
+      repeat.targetWidgetId?widget.id===repeat.targetWidgetId:matchesWidgetTarget(widget,repeat.target)
+    )).map(widget=>widget.id));
+    const previous=visibleWidgets.current;
+    visibleWidgets.current={task:repeat,ids};
+    if(previous?.task===repeat&&[...ids].some(id=>!previous.ids.has(id)))void repeatTick.current(repeat);
+  },[repeat,workspace.widgets,locale]);
 
   async function send(repeated?:RepeatingTurn){
     const displayPrompt=(repeated?.prompt??input).trim();
@@ -652,12 +714,20 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       {requestLimit&&<p className="assistant-error" role="alert">{requestLimit}</p>}
       <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label><select id="ai-model" aria-label={t('aiModel')} value={modelsByProvider[provider].includes(model)?`${provider}::${model}`:''} onChange={event=>chooseModel(event.target.value)} disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!PROVIDERS.some(value=>modelsByProvider[value].length)}><option value="" disabled>{configured?t('loadingModels'):t('chooseModel')}</option>{PROVIDERS.map(value=><optgroup key={value} label={PROVIDER_NAMES[value]}>{modelsByProvider[value].length?modelsByProvider[value].map(name=><option key={name} value={`${value}::${name}`}>{value==='chatgpt'?planModelLabels[name]??name:name}</option>):<option disabled value={`${value}::__connect`}>{t('connectInSettings')}</option>}</optgroup>)}</select><button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);setRepeat(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!(repeat&&isStopRepeatRequest(input))&&!directMemoryText&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
       {repeat&&<div className="assistant-repeat">
-        <div role="status"><strong>{locale==='zh-CN'?'重复执行中':'Repeating'}</strong>
-          <span>{repeat.prompt} · {locale==='zh-CN'
-            ?`每 ${repeat.count} ${{seconds:'秒',minutes:'分钟',hours:'小时'}[repeat.unit]}`
-            :`Every ${repeat.count} ${repeat.count===1?repeat.unit.slice(0,-1):repeat.unit}`}</span>
+        <div role="status"><strong>{repeat.kind==='interval'
+          ?(locale==='zh-CN'?'重复执行中':'Repeating')
+          :(locale==='zh-CN'?'等待触发':'Watching')}</strong>
+          <span>{repeat.prompt} · {repeat.kind==='interval'
+            ?(locale==='zh-CN'
+              ?`每 ${repeat.count} ${{seconds:'秒',minutes:'分钟',hours:'小时'}[repeat.unit]}`
+              :`Every ${repeat.count} ${repeat.count===1?repeat.unit.slice(0,-1):repeat.unit}`)
+            :(locale==='zh-CN'
+              ?`当${repeat.kind==='click'?'点击':'打开'} ${repeat.target} 时`
+              :`When you ${repeat.kind} ${repeat.target}`)}</span>
         </div>
-        <button type="button" onClick={()=>setRepeat(null)}>{locale==='zh-CN'?'停止重复':'Stop repeating'}</button>
+        <button type="button" onClick={()=>setRepeat(null)}>{repeat.kind==='interval'
+          ?(locale==='zh-CN'?'停止重复':'Stop repeating')
+          :(locale==='zh-CN'?'停止监视':'Stop watching')}</button>
       </div>}
       <small>{t('assistantUsageNote')}</small>
     </form>
