@@ -9,10 +9,11 @@ type Props={
   saveStatus:string;
   openWorkspace:(id:string)=>void;
   updateWidget:(id:string,patch:Partial<WidgetInstance>)=>void;
+  openTimer:(workspaceId:string,widgetId:string)=>void;
   inspectSave:(message:string)=>void;
 };
 
-export default function TopbarActivity({workspaces,saveStatus,openWorkspace,updateWidget,inspectSave}:Props){
+export default function TopbarActivity({workspaces,saveStatus,openWorkspace,updateWidget,openTimer,inspectSave}:Props){
   const zh=useLocale()==='zh-CN';
   const [now,setNow]=useState(Date.now);
   const [pausedId,setPausedId]=useState<string|null>(null);
@@ -74,7 +75,7 @@ export default function TopbarActivity({workspaces,saveStatus,openWorkspace,upda
       <button type="button" popoverTarget={timerPopupId} aria-label={(zh?'计时器 ':'Timer ')+countdown}>{countdown}{!timer.widget.end?' ⏸':''}</button>
       <div id={timerPopupId} ref={timerPopover} popover="auto" className="topbar-timer-options">
         <button type="button" onClick={toggleTimer}>{timer.widget.end?(zh?'暂停':'Pause'):(zh?'继续':'Resume')}</button>
-        <button type="button" onClick={()=>{timerPopover.current?.hidePopover();openWorkspace(timer.workspace.id)}}>{zh?'打开工作区':'Open workspace'}</button>
+        <button type="button" onClick={()=>{timerPopover.current?.hidePopover();openTimer(timer.workspace.id,timer.widget.id)}}>{zh?'打开计时器':'Open timer'}</button>
       </div>
     </div>}
     {upcoming&&<button type="button" className="topbar-next-class" title={upcoming.title}
