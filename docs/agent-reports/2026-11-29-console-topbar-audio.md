@@ -24,9 +24,11 @@
 - The reported bounded chat request parses into four scheduled intervals.
 - Five focused Chromium flows passed: repeated chat with stop, click/open trigger with chat closed, capture filing once, scheduled layout application without workspace switching, and Run due now through Settings.
 - TypeScript passed on the audio branch before final integration. Windows Actions run 46278341686 built the audio branch's first candidate. Run 46278747972 includes the dedicated native tray smoke and audio ACL.
-- The current Windows workflow still reports failures in the broader frontend regression suite.
+- The native tray smoke in run 46278747972 saved a rule through Still AI, hid the window, and verified one layout change while hidden. It used a test provider.
+- The same run's broader checks failed separately. The frontend regression process ran out of JavaScript heap, and the native workbench smoke timed out waiting for the former Show sidebar button. The Windows speaker output requires hardware verification.
+- The Console browser test changed a widget's color tag, confirmed Task Status defaults to off, and verified the saved status survived turning the plugin off and back on.
 
 ## Handoff
 
-- Luna owns Console core on agent/luna/console. Codex owns native audio, contextual top bar and integration.
+- Luna implemented Console core on agent/luna/console. The integrated branch is agent/codex/console-audio.
 - Validate the combined branch before publishing anything. No release is part of this task.

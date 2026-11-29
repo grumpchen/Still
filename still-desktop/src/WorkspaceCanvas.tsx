@@ -5,7 +5,7 @@ import {recordWorkspaceWidgetFocus} from './platform/currentFilesView.ts';
 import {Icon} from './Icon.tsx';
 import TimerWidget from './TimerWidget.tsx';
 import {runAiCommand,widgetRegistry} from './widgets.tsx';
-import {widgetTypes,widgetTagColors,type WidgetInstance,type WidgetType,type SavedGroup,type GroupWidgetEntry,type WidgetTagColor,minimizeWidgetInstance,moveMinimizedWidgetInstance,restoreWidgetInstance,toggleGroupCollapsed,collectedWidgetCount,constrainGroupCollapsedPlacement} from './domain/workspaces.ts';
+import {widgetTypes,type WidgetInstance,type WidgetType,type SavedGroup,type GroupWidgetEntry,type WidgetTagColor,minimizeWidgetInstance,moveMinimizedWidgetInstance,restoreWidgetInstance,toggleGroupCollapsed,collectedWidgetCount,constrainGroupCollapsedPlacement} from './domain/workspaces.ts';
 import {placement,translate,resize,type Placement,canvasExtent,canvasHeight,constrainPlacement} from './domain/layout.ts';
 import {captureWidget,downloadCapture} from './platform/capture.ts';
 import type {WebShortcut} from './domain/webShortcuts.ts';
@@ -48,7 +48,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   const pendingMove=useRef<{x:number;y:number}|null>(null),moveFrame=useRef(0),moveTimer=useRef<ReturnType<typeof setTimeout>|null>(null),lastMoveAt=useRef(0);
   const preparedAppSources=useRef(new Map<string,{appKey:string;appName:string}>());
   const previousPresetIds=useRef(new Set(presets.map(preset=>preset.id)));
-  const [active,setActive]=useState<string|null>(null),[trayDragging,setTrayDragging]=useState(false),[overTray,setOverTray]=useState(false),[overCanvas,setOverCanvas]=useState(false),[busy,setBusy]=useState<string|null>(null),[tagPicker,setTagPicker]=useState<{id:string;top:number;right:number}|null>(null),[pluginPicker,setPluginPicker]=useState<{id:string;top:number;right:number}|null>(null),[clockPicker,setClockPicker]=useState<{id:string;top:number;right:number;maxHeight:number}|null>(null);
+  const [active,setActive]=useState<string|null>(null),[trayDragging,setTrayDragging]=useState(false),[overTray,setOverTray]=useState(false),[overCanvas,setOverCanvas]=useState(false),[busy,setBusy]=useState<string|null>(null),[pluginPicker,setPluginPicker]=useState<{id:string;top:number;right:number}|null>(null),[clockPicker,setClockPicker]=useState<{id:string;top:number;right:number;maxHeight:number}|null>(null);
   useEffect(()=>{const openFlashcards=(event:Event)=>{const detail=(event as CustomEvent<{workspaceId?:string}>).detail;if(detail?.workspaceId!==workspaceId||!workspaceActive||obscured)return;const target=widgets.find(widget=>widget.type==='flashcards');if(target){if(target.minimized)restore(target);else bringToFront(target.id)}else add('flashcards')};window.addEventListener('still-flashcards-open-request',openFlashcards);return()=>window.removeEventListener('still-flashcards-open-request',openFlashcards)},[workspaceId,workspaceActive,obscured,widgets,add,bringToFront]);
   const [taskStatusFilter,setTaskStatusFilter]=useState<WidgetTaskStatusFilter>('all');
   const [relaunchTokens,setRelaunchTokens]=useState<Record<string,number>>({});const [snapAssignments,setSnapAssignments]=useState<Record<number,string>>({}),[hoveredSnapZone,setHoveredSnapZone]=useState<number|null>(null);
@@ -78,13 +78,13 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
    document.addEventListener('pointerdown',dismissOutside,true);
    return()=>document.removeEventListener('pointerdown',dismissOutside,true);
   },[openPluginWidgetId]);
-  const popupKind=tagPicker?'tag':pluginPicker?'plugin':clockPicker?'clock':null,popupWidgetId=tagPicker?.id??pluginPicker?.id??clockPicker?.id;
+  const popupKind=pluginPicker?'plugin':clockPicker?'clock':null,popupWidgetId=pluginPicker?.id??clockPicker?.id;
   useEffect(()=>{
    if(!popupKind||!popupWidgetId)return;
-   const card=document.querySelector<HTMLElement>(`[data-widget-id="${popupWidgetId}"]`),anchor=card?.querySelector<HTMLElement>(popupKind==='tag'?'.widget-active-tag':popupKind==='clock'?'.widget-clock-control':'.widget-customize-control');
+   const card=document.querySelector<HTMLElement>(`[data-widget-id="${popupWidgetId}"]`),anchor=card?.querySelector<HTMLElement>(popupKind==='clock'?'.widget-clock-control':'.widget-customize-control');
    if(!card||!anchor){if(popupKind==='clock')setClockPicker(null);return}
-   const width=popupKind==='tag'?238:popupKind==='clock'?360:190;
-   const reposition=()=>{const rect=anchor.getBoundingClientRect();if(popupKind==='clock'){const position=clockPopupPosition(card.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight});setClockPicker(current=>current?.id!==popupWidgetId||current.top===position.top&&current.right===position.right&&current.maxHeight===position.maxHeight?current:{id:popupWidgetId,...position});return}const position=popupPosition(rect,width);if(popupKind==='tag')setTagPicker(current=>current?.id!==popupWidgetId||current.top===position.top&&current.right===position.right?current:{id:popupWidgetId,...position});else setPluginPicker(current=>current?.id!==popupWidgetId||current.top===position.top&&current.right===position.right?current:{id:popupWidgetId,...position})};
+   const width=popupKind==='clock'?360:190;
+   const reposition=()=>{const rect=anchor.getBoundingClientRect();if(popupKind==='clock'){const position=clockPopupPosition(card.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight});setClockPicker(current=>current?.id!==popupWidgetId||current.top===position.top&&current.right===position.right&&current.maxHeight===position.maxHeight?current:{id:popupWidgetId,...position});return}const position=popupPosition(rect,width);setPluginPicker(current=>current?.id!==popupWidgetId||current.top===position.top&&current.right===position.right?current:{id:popupWidgetId,...position})};
    const mutations=new MutationObserver(reposition),sizes=new ResizeObserver(reposition),viewport=card.closest('.canvas-viewport');
    mutations.observe(card,{attributes:true,attributeFilter:['style']});sizes.observe(card);sizes.observe(anchor);if(viewport)sizes.observe(viewport);
    window.addEventListener('resize',reposition);window.addEventListener('scroll',reposition,true);reposition();
@@ -246,9 +246,9 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
     if(e.target!==e.currentTarget||!delta[e.key])return;e.preventDefault();begin();const [x,y]=delta[e.key],step=e.shiftKey?1:10;
       update(w.id,{placement:bounded(w,mode==='move'?translate(w.type,w.placement,x*step,y*step):resize(w.type,w.placement,x*step,y*step))});
   }
-  function minimize(w:WidgetInstance){update(w.id,minimizeWidgetInstance(w,extent,height));bringToFront(w.id)}
-  function restore(w:WidgetInstance){update(w.id,restoreWidgetInstance(w,extent,height));bringToFront(w.id)}
-  function toggleGroup(w:WidgetInstance){update(w.id,toggleGroupCollapsed(w,extent,height))}
+  function minimize(w:WidgetInstance){const {minimized,placement,restorePlacement}=minimizeWidgetInstance(w,extent,height);update(w.id,{minimized,placement,restorePlacement});bringToFront(w.id)}
+  function restore(w:WidgetInstance){const {minimized,placement,restorePlacement}=restoreWidgetInstance(w,extent,height);update(w.id,{minimized,placement,restorePlacement});bringToFront(w.id)}
+  function toggleGroup(w:WidgetInstance){const {placement,groupCollapsed,groupExpandedPlacement}=toggleGroupCollapsed(w,extent,height);update(w.id,{placement,groupCollapsed,groupExpandedPlacement})}
   async function saveWidgetToTray(widget:WidgetInstance){
     let reusable=widget;
     if(widget.type==='apps'&&!widget.appKey){
@@ -322,7 +322,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
     if((event.target as HTMLElement).closest('.canvas-card'))return;
     if((event.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"]'))return;
     event.preventDefault();event.stopPropagation();
-    setTagPicker(null);setPluginPicker(null);setClockPicker(null);setSavedMenu(null);
+    setPluginPicker(null);setClockPicker(null);setSavedMenu(null);
     closeWidgetMenu();
     setAddMenu({x:event.clientX,y:event.clientY});
   }
@@ -371,17 +371,13 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
             <div className="widget-controls" data-capture-ignore>
 
               <div className="widget-tag-picker">
-                {w.tagColor&&<button type="button" className="widget-active-tag" data-tag-color={w.tagColor} aria-label={t('changeTagColor').replace('{color}',t('tag_'+w.tagColor))} title={t('changeTagColorHint')} aria-haspopup="menu" aria-expanded={tagPicker?.id===w.id} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const position=popupPosition(e.currentTarget.getBoundingClientRect(),238);setPluginPicker(null);setTagPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}><span className="widget-tag-dot"/></button>}
-                {w.taskStatus!==null&&<select className="widget-task-status" aria-label={t("taskStatusForWidget").replace("{title}",title)} title={t("taskStatusForWidget").replace("{title}",title)} value={w.taskStatus} onPointerDown={e=>e.stopPropagation()} onChange={e=>update(w.id,{taskStatus:e.currentTarget.value as NonNullable<WidgetInstance["taskStatus"]>})}><option value="todo">{t("taskStatusTodo")}</option><option value="in-progress">{t("taskStatusInProgress")}</option><option value="done">{t("taskStatusDone")}</option></select>}<button type="button" className="widget-customize-control" aria-label={t('addWidgetAddonTo').replace('{title}',title)} aria-haspopup="menu" aria-expanded={pluginPicker?.id===w.id} title={t('addWidgetAddon')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const position=popupPosition(e.currentTarget.getBoundingClientRect(),190);setTagPicker(null);setClockPicker(null);setPluginPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}>+</button>
-                {clockVisible&&<button type="button" className="widget-clock-control" aria-label={t('openClockForWidget').replace('{title}',title)} aria-haspopup="dialog" aria-expanded={clockPicker?.id===w.id} title={t('openClockTimer')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const card=e.currentTarget.closest<HTMLElement>('.canvas-card');const rect=card?.getBoundingClientRect()??e.currentTarget.getBoundingClientRect();const position=clockPopupPosition(rect,{width:window.innerWidth,height:window.innerHeight});setTagPicker(null);setPluginPicker(null);setClockPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}><Icon name="clock"/></button>}
+                {w.tagColor&&<span className="widget-active-tag" data-tag-color={w.tagColor} title={t('tag_'+w.tagColor)}><span className="widget-tag-dot"/></span>}
+                <button type="button" className="widget-customize-control" aria-label={t('addWidgetAddonTo').replace('{title}',title)} aria-haspopup="menu" aria-expanded={pluginPicker?.id===w.id} title={t('addWidgetAddon')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const position=popupPosition(e.currentTarget.getBoundingClientRect(),190);setClockPicker(null);setPluginPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}>+</button>
+                {clockVisible&&<button type="button" className="widget-clock-control" aria-label={t('openClockForWidget').replace('{title}',title)} aria-haspopup="dialog" aria-expanded={clockPicker?.id===w.id} title={t('openClockTimer')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const card=e.currentTarget.closest<HTMLElement>('.canvas-card');const rect=card?.getBoundingClientRect()??e.currentTarget.getBoundingClientRect();const position=clockPopupPosition(rect,{width:window.innerWidth,height:window.innerHeight});setPluginPicker(null);setClockPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}><Icon name="clock"/></button>}
                 {pluginPicker?.id===w.id&&createPortal(<div ref={pluginMenuRef} className="widget-plugin-menu" style={{position:'fixed',top:pluginPicker.top,right:pluginPicker.right}} role="menu" aria-label={t('widgetAddonsFor').replace('{title}',title)}>
-                  {availableWidgetAddons(w).filter(addon=>globalPluginEnabled[addon.id]!==false).map(addon=>{const enabled=addon.isEnabled(w);return <button key={addon.id} type="button" className="widget-plugin-choice" role="menuitemcheckbox" aria-label={t(enabled?addon.removeLabel:addon.addLabel)} aria-checked={enabled} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,addon.toggle(w));if(addon.id==='clock-timer'&&enabled)setClockPicker(current=>current?.id===w.id?null:current);setPluginPicker(null)}}>{addon.id==='color-tag'?<span className="widget-plugin-dot" aria-hidden="true"/>:<Icon name={addon.icon}/>}<span>{t(addon.label)}</span><small>{t(enabled?'remove':'add')}</small></button>})}
+                  {availableWidgetAddons(w).filter(addon=>addon.id!=='color-tag'&&addon.id!=='task-status'&&globalPluginEnabled[addon.id]!==false).map(addon=>{const enabled=addon.isEnabled(w);return <button key={addon.id} type="button" className="widget-plugin-choice" role="menuitemcheckbox" aria-label={t(enabled?addon.removeLabel:addon.addLabel)} aria-checked={enabled} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,addon.toggle(w));if(addon.id==='clock-timer'&&enabled)setClockPicker(current=>current?.id===w.id?null:current);setPluginPicker(null)}}>{addon.id==='color-tag'?<span className="widget-plugin-dot" aria-hidden="true"/>:<Icon name={addon.icon}/>}<span>{t(addon.label)}</span><small>{t(enabled?'remove':'add')}</small></button>})}
                 </div>,document.body)}
                 {clockPicker?.id===w.id&&clockVisible&&workspaceActive&&createPortal(<div className="widget-clock-popover" role="dialog" aria-label={t('clockTimerForWidget').replace('{title}',title)} style={{position:'fixed',top:clockPicker.top,right:clockPicker.right,maxHeight:clockPicker.maxHeight}} onPointerDown={e=>e.stopPropagation()}><button type="button" className="widget-clock-close" aria-label={t('closeClockTimer')} onClick={()=>setClockPicker(null)}>×</button><TimerWidget widget={w} variant="clock" workspaceActive={workspaceActive} update={patch=>update(w.id,patch)} notify={notify}/></div>,document.body)}
-                {tagPicker?.id===w.id&&createPortal(<div className="widget-tag-palette" style={{position:'fixed',top:tagPicker.top,right:tagPicker.right}} role="menu" aria-label={t('colorTagForWidget').replace('{title}',title)}>
-                  {widgetTagColors.map(color=><button key={color} type="button" role="menuitemradio" aria-label={t('setTagColor').replace('{color}',t('tag_'+color))} aria-checked={w.tagColor===color} className="widget-tag-choice" data-tag-color={color} title={t('tag_'+color)} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,{tagColor:color});setTagPicker(null)}}><span className="widget-tag-dot"/></button>)}
-                  <button type="button" role="menuitemradio" aria-label={t('removeColorTag')} aria-checked={!w.tagColor} className="widget-tag-choice widget-tag-none" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,{tagColor:null});setTagPicker(null)}}>×</button>
-                </div>,document.body)}
               </div>
               {w.type==='notes'&&globalPluginEnabled['sticky-note']!==false&&<button type="button" data-capture-ignore
                 aria-label={t('notesStickyMode')} title={t('notesStickyMode')} aria-pressed={!!w.notesStickyMode}
