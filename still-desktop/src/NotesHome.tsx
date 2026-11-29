@@ -4,14 +4,15 @@ import {createNoteDocument,NOTE_DOCUMENT_TEXT_LIMIT,type NoteDocument} from './d
 import {useT} from './localization.tsx';
 import {notesLibrary} from './platform/notesLibrary.ts';
 
-export const NotesHomeContent = createContext<(() => ReactNode) | null>(null);
+export const NotesHomeContent = createContext<((widgetId: string, onOpened: () => void) => ReactNode) | null>(null);
 
 function markdownFile(entry:NoteHistoryEntry){
  return entry.markdownName??(/\.(?:md|markdown)$/i.test(entry.document.sourcePath??'')?entry.document.sourcePath:undefined);
 }
 
-export default function NotesHome({entries,create,edit,remove}:{
+export default function NotesHome({entries,create,edit,remove,openNote}:{
  entries:NoteHistoryEntry[];
+ openNote?:(entry:NoteHistoryEntry)=>void;
  create:(entry:NoteHistoryEntry)=>void;
  edit:(identity:NoteHistoryIdentity,patch:Partial<Pick<NoteDocument,'title'|'text'>>)=>void;
  remove:(identity:NoteHistoryIdentity)=>void;
@@ -80,7 +81,7 @@ export default function NotesHome({entries,create,edit,remove}:{
      <button type="button" aria-pressed={markdownOnly} onClick={()=>setMarkdownOnly(true)}>{t('markdownHistory')}</button>
     </div>
     <div className="shared-notes-list">
-     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>show(item)}>
+     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>{try{if(openNote)openNote(item);else show(item)}catch(reason){setError(String(reason))}}}>
       <strong>{item.document.title||t('untitledNote')}</strong>
       <small>{[markdownFile(item),item.workspaceName,...(item.document.tags??[]).map(tag=>'#'+tag)].filter(Boolean).join(' · ')||item.document.text.slice(0,90)}</small>
      </button>)}

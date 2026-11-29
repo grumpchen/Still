@@ -33,6 +33,13 @@ export default function NotesWidget({widget,update,notify}:WidgetProps){
  const sourceLabel=(path?:string)=>path?folderLabel+' / '+path:t('savedInSharedNotes');
  const linksToIds=[...new Set(Array.from(active.text.matchAll(/\[\[note:([a-zA-Z0-9-]{1,500})\]\]/g),match=>match[1]))],linkedNotes=documents.filter(document=>document.id!==active.id&&linksToIds.includes(document.id)),referencingNotes=documents.filter(document=>document.id!==active.id&&document.text.includes(`[[note:${active.id}]]`));
 
+ useEffect(()=>{
+  const showDocument=(event:Event)=>{
+   if((event as CustomEvent<string>).detail===widget.id)setHomeSelected(false);
+  };
+  window.addEventListener('still-notes-show-document',showDocument);
+  return ()=>window.removeEventListener('still-notes-show-document',showDocument);
+ },[widget.id]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(saveTimer.current)clearTimeout(saveTimer.current);for(const [path,text] of pendingSave.current)queueSave(path,text,false)}},[widget.id]);
  useEffect(()=>{
   const sync=(event:Event)=>{
@@ -107,7 +114,7 @@ export default function NotesWidget({widget,update,notify}:WidgetProps){
    </div>)}
    <button className="note-tab-add" type="button" aria-label={t('newNote')} title={t('newLocalNote')} onClick={()=>{addLocal();setHomeSelected(false)}}>+</button>
   </div>
-  {homeSelected&&renderNotesHome?<div className="note-home-tab-content" role="tabpanel">{renderNotesHome()}</div>:<>
+  {homeSelected&&renderNotesHome?<div className="note-home-tab-content" role="tabpanel">{renderNotesHome(widget.id,()=>setHomeSelected(false))}</div>:<>
   <div className="note-storage">{renderNotesHome&&!homeOpen&&<button type="button" className="note-home-toggle" onClick={()=>{setHomeOpen(true);setHomeSelected(true)}}>{t('notesHome')}</button>}<span title={sourceLabel(active.sourcePath)}>{sourceLabel(active.sourcePath)}</span></div>
   {error&&<p className="widget-error" role="alert">{error}</p>}
 <div className="card-body note-editor"><input className="note-title note-heading-input" aria-label={t('noteHeading')} placeholder={t('untitledNote')} maxLength={60} disabled={!!active.sourcePath||busy} title={active.sourcePath?t('noteFileNameNotice'):''} value={active.title} onChange={event=>editTitle(event.target.value)}/><div className="note-tags" aria-label={t('noteTags')}><span>{t('noteTags')}</span>{(active.tags??[]).map(tag=><button type="button" className="note-tag" key={tag} onClick={()=>removeTag(tag)} aria-label={t('removeNoteTag').replace('{tag}',tag)}>#{tag}<i>×</i></button>)}{(active.tags??[]).length<NOTE_TAG_LIMIT&&<input aria-label={t('addNoteTag')} placeholder={t('addNoteTag')} maxLength={32} value={tagInput} onChange={event=>setTagInput(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'||event.key===','){event.preventDefault();addTag()}}} onBlur={()=>{if(tagInput.trim())addTag()}}/>}</div><div className="note-format-toolbar" aria-label={t('noteFormatting')}><div className="note-ai-menu">
