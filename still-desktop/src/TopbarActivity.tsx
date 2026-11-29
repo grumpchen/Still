@@ -6,6 +6,7 @@ import './topbarActivity.css';
 
 type Props={
   workspaces:WorkspaceState['workspaces'];
+  clockPluginEnabled:boolean;
   saveStatus:string;
   openWorkspace:(id:string)=>void;
   updateWidget:(id:string,patch:Partial<WidgetInstance>)=>void;
@@ -13,14 +14,14 @@ type Props={
   inspectSave:(message:string)=>void;
 };
 
-export default function TopbarActivity({workspaces,saveStatus,openWorkspace,updateWidget,openTimer,inspectSave}:Props){
+export default function TopbarActivity({workspaces,clockPluginEnabled,saveStatus,openWorkspace,updateWidget,openTimer,inspectSave}:Props){
   const zh=useLocale()==='zh-CN';
   const [now,setNow]=useState(Date.now);
   const [pausedId,setPausedId]=useState<string|null>(null);
   const timerPopover=useRef<HTMLDivElement>(null);
   const timerPopupId=useId();
   const widgets=workspaces.flatMap(workspace=>workspace.widgets
-    .filter(widget=>widget.type==='focus'||widget.clockPluginEnabled)
+    .filter(widget=>widget.type==='focus'||(clockPluginEnabled&&widget.clockPluginEnabled))
     .map(widget=>({workspace,widget})));
   const running=widgets.filter(({widget})=>(widget.end??0)>now)
     .sort((a,b)=>a.widget.end!-b.widget.end!);

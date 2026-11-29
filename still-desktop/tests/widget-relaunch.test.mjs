@@ -280,9 +280,9 @@ test('Clock is added from a widget plus menu and opens its floating timer from t
   await act(async()=>clockButton.click());
   let dialog=app.window.document.querySelector('[role="dialog"][aria-label="Clock timer for Clock note"]');assert.ok(dialog,'the clock icon opens a floating timer dialog');
   assert.ok(app.window.document.querySelector('[aria-label="Set timer duration"]'),'the floating panel contains the dial');
-   assert.equal(dialog.style.top,'372px','the compact timer sits directly above its card when there is room');
+   assert.equal(dialog.style.top,'344px','the compact timer sits directly above its card when there is room');
    await act(async()=>{cardRect=rect(510,620,420,320);card.style.left='40px';await new Promise(resolve=>setTimeout(resolve,0))});
-   assert.equal(dialog.style.top,'392px','the timer panel follows its widget when it moves');
+   assert.equal(dialog.style.top,'364px','the timer panel follows its widget when it moves');
   await act(async()=>app.window.document.querySelector('[aria-label="Close clock timer"]').click());
    cardRect=rect(470,20,420,320);
   await act(async()=>clockButton.click());

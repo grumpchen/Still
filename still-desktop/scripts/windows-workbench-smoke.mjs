@@ -59,6 +59,7 @@ function summarizeSmokeCheck(check){
   case'webview2-cdp-start':return{name:check.name,status:check.status,details:{browser:boundedText(details.browser),pageUrl:boundedText(details.pageUrl),pageTitle:boundedText(details.pageTitle)}};
   case'dashboard-ui-and-fullscreen':return{name:check.name,status:check.status,details:{activeWorkspace:boundedText(details.activeWorkspace),dashboardElement:details.dashboardElement,dashboardSurfaceVisible:details.dashboardSurfaceVisible,fullscreen:details.fullscreen}};
   case'native-runtime-status':return{name:check.name,status:check.status,details:{runtimeId:boundedText(details.runtimeId),latestSequence:details.latestSequence,tickIntervalMs:details.tickIntervalMs,trayAvailable:details.trayAvailable,trayError:boundedText(details.trayError),mainWindowVisible:details.mainWindowVisible,hiddenToTray:details.hiddenToTray}};
+  case'console-controls':return{name:check.name,status:check.status,details:{defaultTab:details.defaultTab,taskStatusToggle:details.taskStatusToggle,workspaceSwitch:details.workspaceSwitch}};
   case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified,pdfPreview:details.pdfPreview}};
   case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceName:boundedText(details.workspaceName),embedded:details.embedded}};
   case'ai-open-downloaded-app':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle)}};
@@ -179,6 +180,35 @@ async function main(){
   });
 
   if(!options.automationOnly){
+  const consolePanel=page.getByRole('dialog',{name:'Console',exact:true});
+  async function openConsole(){
+   await page.getByRole('button',{name:'Open Console',exact:true}).click();
+   await consolePanel.waitFor({state:'visible'});
+  }
+  async function switchUsingConsole(name){
+   await openConsole();
+   await consolePanel.getByRole('tab',{name:'Workspaces',exact:true}).click();
+   const row=consolePanel.locator('.still-console-workspace-row').filter({has:consolePanel.getByText(name,{exact:true})});
+   await row.getByRole('button',{name:'Switch',exact:true}).click();
+   await consolePanel.getByRole('button',{name:'Close dialog',exact:true}).click();
+   await page.getByRole('heading',{name,exact:true,level:1}).first().waitFor();
+  }
+  await check('console-controls',async()=>{
+   const tutorial=page.locator('dialog[open]');
+   if(await tutorial.count())await tutorial.getByRole('button',{name:'Close dialog'}).click();
+   await openConsole();
+   if(await consolePanel.getByRole('tab',{name:'Widgets',exact:true}).getAttribute('aria-selected')!=='true')throw new Error('Console did not open to Widgets.');
+   await consolePanel.getByRole('tab',{name:'Plugins',exact:true}).click();
+   const status=consolePanel.getByRole('checkbox',{name:'Task Status enabled',exact:true});
+   if(await status.isChecked())throw new Error('Task Status should start disabled.');
+   await status.check();
+   await status.uncheck();
+   await consolePanel.getByRole('button',{name:'Close dialog',exact:true}).click();
+   await switchUsingConsole('Design');
+   await switchUsingConsole('Library');
+   return{defaultTab:'Widgets',taskStatusToggle:true,workspaceSwitch:true};
+  });
+
   await check('current-files-ai-create-rename',async()=>{
    const inbox=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('files_still_inbox',{id:'smoke-files-context'}));
    const sample=await mkdtemp(path.join(inbox.path,'workbench-smoke-'));
@@ -202,10 +232,8 @@ async function main(){
      sessionStorage.setItem('still-smoke-files-seeded','true');
     },widgetId);
     await page.reload({timeout:15_000});
-    await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click({timeout:10_000});
-    await page.getByRole('button',{name:'Show sidebar',exact:true}).click({timeout:10_000});
-    const workspaceButton=name=>page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:new RegExp(`^${name}$`)})});
-    await workspaceButton('Design').click({timeout:10_000});
+    await switchUsingConsole('Design');
+    await page.getByRole('button',{name:'Still AI',exact:true}).click();
     const files=page.locator(`[data-widget-id="${widgetId}"]`);
     await files.getByRole('button',{name:`Open folder ${path.basename(sample)}`,exact:true}).click({timeout:10_000});
     const assistant=page.locator('#ai-sidebar');
@@ -234,20 +262,18 @@ async function main(){
     await files.locator('[data-pdf-page="1"] canvas').waitFor({timeout:15_000});
     await files.getByRole('button',{name:'Detect numbers',exact:true}).click({timeout:10_000});
     await files.getByRole('button',{name:'2025',exact:true}).waitFor({state:'attached',timeout:10_000});
-    await page.getByRole('button',{name:'Show sidebar',exact:true}).click({timeout:10_000});
-    await workspaceButton('Dashboard').click({timeout:10_000});
     return{created:true,renamed:true,clarified:true,pdfPreview:true};
    }finally{await rm(sample,{recursive:true,force:true})}
   });
 
   await check('ai-open-installed-chrome',async()=>{
    const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')));
-   const before=await pollUntil('persisted Dashboard after the preceding workspace switch',async()=>{
+   const before=await pollUntil('persisted Design workspace',async()=>{
     const state=await snapshot();
-    return state.workspaces.find(item=>item.id===state.activeId)?.role==='dashboard'?state:null;
+    return state.workspaces.find(item=>item.id===state.activeId)?.name==='Design'?state:null;
    },5_000);
    const existing=new Set(before.workspaces.flatMap(workspace=>workspace.widgets.map(widget=>widget.id)));
-   await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click();
+   await page.getByRole('button',{name:'Still AI',exact:true}).click();
    const assistant=page.locator('#ai-sidebar');
    await assistant.getByLabel('Message Still AI').fill('Open Chrome');
    await assistant.getByRole('button',{name:'Send',exact:true}).click();
@@ -267,9 +293,7 @@ async function main(){
    const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
    if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();
-   const dashboard=page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:/^Dashboard$/})});
-   if(!await dashboard.isVisible())await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
-   await dashboard.click();
+   await switchUsingConsole('Library');
    return{windowTitle:'Google Chrome',workspaceName:workspace.name,embedded:true};
   });
 

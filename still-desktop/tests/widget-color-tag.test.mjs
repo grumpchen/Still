@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
 import {createInitialState,createWidget,parseState} from '../src/domain/workspaces.ts';
 
-test('the widget add-on button adds a color tag and clicking that tag edits its color',async()=>{
+test('canvas shows saved tags and filters by status while Console owns the editing controls',async()=>{
  const {createServer}=await import('vite');
  const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true});
@@ -15,54 +15,27 @@ test('the widget add-on button adds a color tag and clicking that tag edits its 
  const setGlobal=(key,value)=>Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
  try{
   const {window}=dom;setGlobal('window',window);setGlobal('document',window.document);setGlobal('navigator',window.navigator);setGlobal('HTMLElement',window.HTMLElement);setGlobal('Element',window.Element);setGlobal('Node',window.Node);setGlobal('MutationObserver',window.MutationObserver);setGlobal('ResizeObserver',class{observe(){}disconnect(){}});setGlobal('requestAnimationFrame',window.requestAnimationFrame.bind(window));setGlobal('cancelAnimationFrame',window.cancelAnimationFrame.bind(window));setGlobal('getComputedStyle',window.getComputedStyle.bind(window));setGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-  const state=createInitialState(),widget=createWidget('notes'),underlay=createWidget('files'),statusBoard=createWidget('tagStatus');widget.id='tagged-note';widget.title='Quick note';underlay.id='underlay-file';underlay.title='Reference';statusBoard.id='status-board';state.workspaces[0].widgets=[widget,underlay,statusBoard];
+  const state=createInitialState(),widget=createWidget('notes'),underlay=createWidget('files'),statusBoard=createWidget('tagStatus');widget.id='tagged-note';widget.title='Quick note';widget.tagColor='blue';widget.taskStatus='done';state.globalPluginEnabled['task-status']=true;underlay.id='underlay-file';underlay.title='Reference';statusBoard.id='status-board';state.workspaces[0].widgets=[widget,underlay,statusBoard];
   const {default:WorkspaceCanvas}=await vite.ssrLoadModule('/src/WorkspaceCanvas.tsx');
-  function Host(){const [current,setCurrent]=useState(state);currentState=current;return createElement(WorkspaceCanvas,{workspaceId:current.workspaces[0].id,transferWidget(){},setWorkspaceDropTarget(){},openAppsDialog(){},editTray(){},presets:current.presets,savePresets(){},openPreset(){},editPreset(){},removePreset(){},renamePreset(){},renameGroup(){},widgets:current.workspaces[0].widgets,groups:[],updateGroup(){},saveToGroup(){},openGroup(){},editGroup(){},removeGroup(){},openGroupWidget(){},update:(id,patch)=>setCurrent(s=>({...s,workspaces:s.workspaces.map(workspace=>({...workspace,widgets:workspace.widgets.map(item=>item.id===id?{...item,...patch}:item)}))})),add(){},remove(){},begin(){},bringToFront(){},notify(){},obscured:false,openResource(){},openDropped(){},pickApp(){},saveApp(){},appAttachments:{},appAttachmentHandled(){}})}
+  function Host(){const [current,setCurrent]=useState(state);currentState=current;return createElement(WorkspaceCanvas,{workspaceId:current.workspaces[0].id,transferWidget(){},setWorkspaceDropTarget(){},openAppsDialog(){},editTray(){},presets:current.presets,savePresets(){},openPreset(){},editPreset(){},removePreset(){},renamePreset(){},renameGroup(){},globalPluginEnabled:current.globalPluginEnabled,widgets:current.workspaces[0].widgets,groups:[],updateGroup(){},saveToGroup(){},openGroup(){},editGroup(){},removeGroup(){},openGroupWidget(){},update:(id,patch)=>setCurrent(s=>({...s,workspaces:s.workspaces.map(workspace=>({...workspace,widgets:workspace.widgets.map(item=>item.id===id?{...item,...patch}:item)}))})),add(){},remove(){},begin(){},bringToFront(){},notify(){},obscured:false,openResource(){},openDropped(){},pickApp(){},saveApp(){},appAttachments:{},appAttachmentHandled(){}})}
   root=createRoot(window.document.querySelector('#root'));await act(async()=>root.render(createElement(Host)));
   let customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');assert.ok(customize,'the widget header exposes its add-on button');assert.equal(customize.textContent,'+');
   let customizeRect={top:100,right:500,bottom:126,left:474,width:26,height:26,x:474,y:100,toJSON(){return this}};customize.getBoundingClientRect=()=>customizeRect;
   await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  const pluginMenu=window.document.querySelector('.widget-plugin-menu');assert.ok(pluginMenu,'the plus button opens the add-on list');assert.equal(window.document.querySelector('.widget-tag-palette'),null,'the plus button does not open tag colors');assert.equal(pluginMenu.closest('.canvas-card'),null,'the menu escapes card clipping and native content');assert.equal(pluginMenu.style.top,'60px','the menu opens above the widget header');assert.equal(pluginMenu.querySelectorAll('.widget-plugin-choice').length,6,'the plus menu adds Flashcards alongside Color tag, Task status, Clock timer, Lock, and Pin to Front');assert.equal(pluginMenu.textContent.includes('Startup behavior'),false,'startup policy is not part of the plugin adder');
+  const pluginMenu=window.document.querySelector('.widget-plugin-menu');assert.ok(pluginMenu,'the plus button opens the add-on list');assert.equal(window.document.querySelector('.widget-tag-palette'),null,'the plus button does not open tag colors');assert.equal(pluginMenu.closest('.canvas-card'),null,'the menu escapes card clipping and native content');assert.equal(pluginMenu.style.top,'60px','the menu opens above the widget header');assert.equal(pluginMenu.querySelector('[aria-label="Add Color tag plugin"], [aria-label="Add task status"]'),null);assert.equal(pluginMenu.textContent.includes('Startup behavior'),false,'startup policy is not part of the plugin adder');
   await act(async()=>{customizeRect={...customizeRect,top:150,right:520,bottom:176,left:494,y:150};window.document.querySelector('.canvas-card').style.left='32px';await new Promise(resolve=>setTimeout(resolve,0))});
   assert.equal(pluginMenu.style.top,'110px','the add-on list follows the widget when it moves');assert.equal(pluginMenu.style.right,String(window.innerWidth-520)+'px');
-  const addTag=window.document.querySelector('[aria-label="Add Color tag plugin"]');assert.ok(addTag,'color tag is offered as an add-on');
-  await act(async()=>addTag.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.equal(currentState.workspaces[0].widgets[0].tagColor,'blue');
-  assert.equal(parseState(JSON.stringify(currentState)).workspaces[0].widgets[0].tagColor,'blue');
-  customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  const addStatus=window.document.querySelector('[aria-label="Add task status"]');assert.ok(addStatus,'task status is available as a card add-on');
-  await act(async()=>addStatus.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.equal(currentState.workspaces[0].widgets[0].taskStatus,'todo');
-  let statusSelect=window.document.querySelector('#widget-tagged-note .widget-task-status');assert.ok(statusSelect,'the status is visible and editable in the widget header');
-  await act(async()=>{statusSelect.value='done';statusSelect.dispatchEvent(new window.Event('change',{bubbles:true}))});
-  assert.equal(currentState.workspaces[0].widgets[0].taskStatus,'done');assert.equal(parseState(JSON.stringify(currentState)).workspaces[0].widgets[0].taskStatus,'done','task status survives workspace serialization');
+  assert.equal(window.document.querySelector('#widget-tagged-note .widget-task-status'),null);
+  assert.equal(window.document.querySelector('.widget-active-tag')?.getAttribute('data-tag-color'),'blue');
+  assert.equal(window.document.querySelector('button.widget-active-tag'),null);
+  await act(async()=>window.document.body.dispatchEvent(new window.MouseEvent('pointerdown',{bubbles:true})));
   const doneFilter=[...window.document.querySelectorAll('#widget-status-board .task-status-filters button')].find(button=>button.textContent==='Done · 1');assert.ok(doneFilter,'Tag Color Status reports the Done count');
   await act(async()=>doneFilter.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
   assert.ok(window.document.querySelector('#widget-tagged-note'),'a Done filter keeps matching widgets visible');assert.equal(window.document.querySelector('#widget-underlay-file'),null,'a Done filter hides non-matching widgets without changing workspace data');
   const allFilter=[...window.document.querySelectorAll('#widget-status-board .task-status-filters button')].find(button=>button.textContent==='All · 2');await act(async()=>allFilter.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
   assert.ok(window.document.querySelector('#widget-underlay-file'),'All restores the other widget');
-  let activeTag=window.document.querySelector('.widget-active-tag');assert.ok(activeTag,'the added tag is directly clickable');
-  let activeTagRect={top:100,right:474,bottom:126,left:452,width:22,height:26,x:452,y:100,toJSON(){return this}};activeTag.getBoundingClientRect=()=>activeTagRect;
-  await act(async()=>activeTag.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  const palette=window.document.querySelector('.widget-tag-palette');assert.ok(palette,'clicking the tag opens its color palette');assert.equal(palette.closest('.canvas-card'),null,'the palette escapes card clipping and native content');assert.equal(palette.style.position,'fixed');assert.equal(palette.style.top,'60px','the palette opens above the widget header');
-  await act(async()=>{activeTagRect={...activeTagRect,top:200,right:540,bottom:226,left:518,y:200};window.document.querySelector('.canvas-card').style.left='64px';await new Promise(resolve=>setTimeout(resolve,0))});
-  assert.equal(palette.style.top,'160px','the color palette follows the widget when it moves');assert.equal(palette.style.right,String(window.innerWidth-540)+'px');
-  const red=window.document.querySelector('.widget-tag-choice[data-tag-color="red"]');assert.ok(red,'the color palette offers the red tag');
-  await act(async()=>red.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.equal(currentState.workspaces[0].widgets[0].tagColor,'red');
-  assert.equal(parseState(JSON.stringify(currentState)).workspaces[0].widgets[0].tagColor,'red');
-  assert.equal(window.document.querySelector('.widget-active-tag')?.getAttribute('data-tag-color'),'red');
-  activeTag=window.document.querySelector('.widget-active-tag');activeTagRect={top:100,right:474,bottom:126,left:452,width:22,height:26,x:452,y:100,toJSON(){return this}};activeTag.getBoundingClientRect=()=>activeTagRect;
-  await act(async()=>activeTag.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  const remove=window.document.querySelector('[aria-label="Remove color tag"]');assert.ok(remove,'the customization menu lets the user remove the selected tag');
-  await act(async()=>remove.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.equal(currentState.workspaces[0].widgets[0].tagColor,null);
-  assert.equal(window.document.querySelector('.widget-active-tag'),null);
   customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');
   await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  const reAddTag=window.document.querySelector('[aria-label="Add Color tag plugin"]');
-  await act(async()=>reAddTag.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
   const addPin=window.document.querySelector('[aria-label="Add Pin to Front plugin"]');assert.ok(addPin,'Pin to Front is offered as a widget add-on');
   await act(async()=>addPin.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
   assert.equal(currentState.workspaces[0].widgets[0].pinPluginEnabled,true);assert.equal(currentState.workspaces[0].widgets[0].pinned,true);
