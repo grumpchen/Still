@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-system-volume"
+description = "Enables the system_volume command without any pre-configured scope."
+commands.allow = ["system_volume"]
+
+[[permission]]
+identifier = "deny-system-volume"
+description = "Denies the system_volume command without any pre-configured scope."
+commands.deny = ["system_volume"]
