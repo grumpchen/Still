@@ -18,7 +18,8 @@ test('Gemini assistant is reachable from the sidebar and native commands are reg
  assert.match(panel,/aria-label=\{t\('aiAssistant'\)\}/);
  assert.match(panel,/assistant-mention-picker/);
  assert.match(panel,/assistantWorkspaceContext\(/);
- assert.match(panel,/assistantRequestLimitError\(input,trayItems\)/);
+ assert.match(panel,/const requestText=repeatRequest\?\.prompt\?\?input/);
+ assert.match(panel,/assistantRequestLimitError\(requestText,trayItems\)/);
  assert.match(panel,/t\('assistantOpenSavedAppsConfirm'\)/);
  assert.match(app,/trayItems=\{assistantTrayItems\(state\.presets,workspace\.groups\)\}/);
  assert.match(panel,/aria-label=\{t\('aiModel'\)\}/);
