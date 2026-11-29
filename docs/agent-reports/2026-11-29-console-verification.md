@@ -21,8 +21,10 @@
 
 - Production TypeScript and Vite build passed. Chromium verified pause, resume, hiding the countdown with the global switch, and restoring the active countdown when enabled.
 - Chromium verified Console workspace switching and closing at 600 px and 1260 px. Screenshots were inspected in Light and in both Liquid Glass themes.
+- Four Assistant browser tests passed after switching the setup to Console navigation. The repeat and click/open tests use a mock provider.
 - The initial full local run had 616 passing and 15 failing tests. Two failures covered retired Color Tag editing controls and stale Clock popup dimensions. The focused replacements passed. The other failures include earlier Assistant, Dashboard, Files, and sidebar expectations.
 - Windows run 46279788040 built an executable and passed the native tray automation smoke. The broader frontend and workbench steps failed. Run 46280112721 stopped before completing frontend tests and produced no candidate.
+- Windows run 46306349357 built an executable and passed tray automation. Its Console smoke found an incorrectly scoped workspace locator, corrected in 86cbad9 and verified via the same browser navigation on Chromium.
 
 ## Handoff
 

@@ -1,8 +1,18 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {mockAssistant} from './helpers/mock-assistant';
 
 import {createInitialState} from '../../src/domain/workspaces.ts';
+
+async function openDesignWorkspace(page:Page){
+ await page.getByRole('button',{name:'Open Console',exact:true}).click();
+ const consolePanel=page.getByRole('dialog',{name:'Console',exact:true});
+ await consolePanel.getByRole('tab',{name:'Workspaces',exact:true}).click();
+ const design=consolePanel.locator('.still-console-workspace-row').filter({has:page.getByText('Design',{exact:true})});
+ await design.getByRole('button',{name:'Switch',exact:true}).click();
+ await consolePanel.getByRole('button',{name:'Close dialog',exact:true}).click();
+}
+
 test('assistant UI submits a prompt to the mocked provider and renders its response',async({page})=>{
  await mockAssistant(page,'Mock response: mitochondria produce cellular energy.');
  await page.addInitScript(()=>{localStorage.setItem('still-first-run-tutorial-v1','done');localStorage.setItem('still-assistant-share-workspace-image','false')});
@@ -31,8 +41,7 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
  },state);
  await page.setViewportSize({width:1440,height:1000});
  await page.goto('/design-preview.html');
- await page.mouse.move(2,100);
- await page.locator('.nav button').filter({hasText:'Design'}).click();
+ await openDesignWorkspace(page);
  await page.evaluate(({note,workspaceId})=>{
   const ipc=(window as any).__TAURI_INTERNALS__,original=ipc.invoke;
   const first={id:note.id,...note.placement,x:100,y:62},revised={...first,x:40};
@@ -94,8 +103,7 @@ test('Still AI repeats a general request with fresh workspace context and can st
   };
  });
  const requests=()=>page.evaluate(()=>(window as any).repeatRequests as Array<{prompt:string;context:string}>);
- await page.mouse.move(2,100);
- await page.locator('.nav button').filter({hasText:'Design'}).click();
+ await openDesignWorkspace(page);
  await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
  const panel=page.locator('#ai-sidebar');
  const input=panel.getByLabel('Message Still AI');
@@ -156,8 +164,7 @@ test('a selected click or open event can start a Still AI instruction with the s
   };
  },base64);
  const requests=()=>page.evaluate(()=>(window as any).eventPrompts as string[]);
- await page.mouse.move(2,100);
- await page.locator('.nav button').filter({hasText:'Design'}).click();
+ await openDesignWorkspace(page);
  const openAi=()=>page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
  await openAi();
  const panel=page.locator('#ai-sidebar');
