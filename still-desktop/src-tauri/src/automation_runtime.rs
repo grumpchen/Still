@@ -45,16 +45,6 @@ pub fn configure_webview2_context(context: &mut tauri::Context<tauri::Wry>) {
     }
 }
 
-/// Args for isolated Browser child webviews. The opt-in debugging port is
-/// deliberately restricted to the GitHub smoke harness and a numeric port.
-pub fn browser_webview_args() -> String {
-    #[cfg(windows)]
-    let debug_port = smoke_cdp_port(std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true"), std::env::var("STILL_TEST_CDP_PORT").ok().as_deref());
-    #[cfg(not(windows))]
-    let debug_port = None;
-    webview2_browser_args(debug_port)
-}
-
 fn next_tick_deadline(now: tokio::time::Instant) -> tokio::time::Instant { now + TICK_INTERVAL }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
