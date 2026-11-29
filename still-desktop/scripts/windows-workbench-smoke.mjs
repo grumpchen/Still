@@ -261,7 +261,7 @@ async function main(){
    });
    const identity=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id),15_000);
    const chromeHost=page.locator(`.app-panel-host[data-native-app-id="${widget.id}"][data-native-visible="true"]`);
-   const grip=page.locator(`[data-widget-id="${widget.id}"] .widget-drag`);
+   const grip=page.locator(`[data-widget-id="${widget.id}"] .move-grip`);
    const handle=await grip.boundingBox();
    if(!handle)throw new Error('Chrome widget move handle is missing.');
    await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
