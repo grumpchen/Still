@@ -100,20 +100,20 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 
 .widget-clock-control{display:grid;place-items:center;width:26px;height:26px;padding:4px}
 .widget-clock-control svg,.widget-plugin-choice svg{width:15px;height:15px;flex:none}
-.widget-clock-popover{z-index:9998;width:min(180px,calc(100vw - 16px));max-height:min(220px,calc(100dvh - 16px));overflow:auto;border:1px solid #555958;border-radius:14px;background:#101111;box-shadow:0 10px 24px #0008;color:#f5f5f3;overscroll-behavior:contain}
+.widget-clock-popover{z-index:9998;width:min(208px,calc(100vw - 16px));max-height:min(248px,calc(100dvh - 16px));overflow:auto;border:1px solid #555958;border-radius:14px;background:#101111;box-shadow:0 10px 24px #0008;color:#f5f5f3;overscroll-behavior:contain}
 .widget-clock-popover .timer-widget{min-height:0;max-height:none;overflow:visible;gap:4px;padding:10px 9px 9px;border-radius:13px}
-.widget-clock-popover .timer-widget-top{padding-right:20px;font-size:8px}
-.widget-clock-popover .timer-widget-top span:last-child{font-size:6px}
-.widget-clock-popover .timer-duration-editor{grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,.75fr));column-gap:3px;min-height:106px;padding:5px 4px}
-.widget-clock-popover .timer-duration-readout strong{font-size:15px}
-.widget-clock-popover .timer-duration-readout span{font-size:6px}
-.widget-clock-popover .timer-value-label{font-size:6px}
-.widget-clock-popover .timer-value-wheel{height:68px;gap:0}
-.widget-clock-popover .timer-value-option{min-height:17px;font-size:9px}
+.widget-clock-popover .timer-widget-top{padding-right:20px;font-size:9px}
+.widget-clock-popover .timer-widget-top span:last-child{font-size:9px}
+.widget-clock-popover .timer-duration-editor{grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,.75fr));column-gap:3px;min-height:120px;padding:5px 4px}
+.widget-clock-popover .timer-duration-readout strong{font-size:18px}
+.widget-clock-popover .timer-duration-readout span{font-size:9px}
+.widget-clock-popover .timer-value-label{font-size:9px}
+.widget-clock-popover .timer-value-wheel{height:76px;gap:0}
+.widget-clock-popover .timer-value-option{min-height:19px;font-size:9px}
 .widget-clock-popover .timer-value-option[aria-selected=true]{font-size:17px}
-.widget-clock-popover .timer-wheel-hint{font-size:6px}
+.widget-clock-popover .timer-wheel-hint{font-size:9px}
 .widget-clock-popover .timer-widget-actions{grid-template-columns:1fr 1.2fr 1fr .8fr;gap:2px}
-.widget-clock-popover .timer-widget-actions button{min-height:20px;padding:2px 1px;border-radius:6px;font-size:6px}
+.widget-clock-popover .timer-widget-actions button{min-height:24px;padding:2px 1px;border-radius:6px;font-size:9px}
 .widget-clock-close{position:absolute;z-index:2;top:4px;right:4px;width:19px;height:19px;padding:0;border:0;border-radius:50%;background:#ffffff18;color:#f5f5f3;font-size:14px;line-height:1;box-shadow:none}
 .widget-clock-close:hover{background:#ffffff2c}
 .liquid-glass .widget-clock-popover{backdrop-filter:blur(18px);background:#111312f2;border-color:#ffffff33}
