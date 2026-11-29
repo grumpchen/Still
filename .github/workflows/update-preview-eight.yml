@@ -14,13 +14,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run watch 46255829230 --repo "$GITHUB_REPOSITORY" --interval 15
-          gh run view 46255829230 --repo "$GITHUB_REPOSITORY" --json headSha,jobs > build.json
-          jq -e '.headSha == "583781149cd705ee35756b81e07b854ceb5303bc" and any(.jobs[].steps[]; .name == "Build Windows executable" and .conclusion == "success")' build.json
+          gh run watch 46255947947 --repo "$GITHUB_REPOSITORY" --interval 15
+          gh run view 46255947947 --repo "$GITHUB_REPOSITORY" --json headSha,jobs > build.json
+          jq -e '.headSha == "940ade3345d696366a838a43bd02c8b47e46dfe9" and any(.jobs[].steps[]; .name == "Build Windows executable" and .conclusion == "success")' build.json
       - uses: actions/download-artifact@v4
         with:
-          name: still-workbench-583781149cd705ee35756b81e07b854ceb5303bc-windows-x64
-          run-id: 46255829230
+          name: still-workbench-940ade3345d696366a838a43bd02c8b47e46dfe9-windows-x64
+          run-id: 46255947947
           github-token: ${{ github.token }}
       - name: Update existing prerelease
         env:
@@ -28,13 +28,13 @@ jobs:
         run: |
           set -eu
           sha256sum -c still-desktop.exe.sha256
-          mv still-desktop.exe ver0.2372-workbench.8-5837811.exe
-          hash=$(sha256sum ver0.2372-workbench.8-5837811.exe | cut -d ' ' -f1)
+          mv still-desktop.exe ver0.2372-workbench.8-940ade3.exe
+          hash=$(sha256sum ver0.2372-workbench.8-940ade3.exe | cut -d ' ' -f1)
           cat > notes.md <<'NOTES'
-          Updated Windows test build from commit 5837811. Library appears in a built-in panel below Dashboard. Notes uses translucent Files-style controls and white titles. Notes Home opens as a closable tab, and saved, new, and imported notes open directly in the editor. The sidebar toggle clears the open sidebar. Rules remains in Settings.
+          Updated Windows test build from commit 940ade3. Library appears in a built-in panel below Dashboard. Notes uses translucent Files-style controls and white titles. Notes Home opens as a closable tab, and saved, new, and imported notes open directly in the editor. The sidebar toggle clears the open sidebar. Rules remains in Settings.
 
-          Windows x64 test build. Automated check results: https://github.com/grumpchen/Still/actions/runs/46255829230
+          Windows x64 test build. Automated check results: https://github.com/grumpchen/Still/actions/runs/46255947947
           NOTES
           echo "SHA-256: $hash" >> notes.md
-          gh release upload v0.2372-workbench.8 ver0.2372-workbench.8-5837811.exe --repo "$GITHUB_REPOSITORY"
+          gh release upload v0.2372-workbench.8 ver0.2372-workbench.8-940ade3.exe --repo "$GITHUB_REPOSITORY"
           gh release edit v0.2372-workbench.8 --notes-file notes.md --repo "$GITHUB_REPOSITORY"
