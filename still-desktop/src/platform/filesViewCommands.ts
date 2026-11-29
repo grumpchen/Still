@@ -2,6 +2,7 @@ import type {ReadingStatus} from '../domain/fileStudy.ts';
 
 export type FilesViewCommand =
  | {operation:'filesView.search';widgetId:string;query:string}
+ | {operation:'filesView.pdfSummaries';widgetId:string;enabled:boolean}
  | {operation:'filesView.open';widgetId:string;path:string}
  | {operation:'filesView.closePreview'|'filesView.exitSearch';widgetId:string}
  | {operation:'filesView.filter';widgetId:string;status:ReadingStatus|'all'}

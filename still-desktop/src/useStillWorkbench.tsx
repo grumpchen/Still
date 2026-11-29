@@ -6,6 +6,7 @@ import {loadAutomationState,type RuleCatalog} from './domain/automationRules.ts'
 import {createWorkbenchService,type WorkbenchLayoutHandlers,type WorkbenchReceipt,type WidgetWorkbenchAction} from './platform/workbenchOperations.ts';
 import {configureCollectionOperationHost} from './platform/collectionOperations.ts';
 import {automationCaptureInbox} from './platform/automationCaptureInbox.ts';
+import {operateFilesView} from './platform/filesViewCommands.ts';
 import {localFiles} from './platform/files.ts';
 import {useAutomationRunner,type AutomationRunnerApi} from './useAutomationRunner.ts';
 import {boundedWorkbenchContext} from './domain/workbenchContext.ts';
@@ -21,6 +22,13 @@ function isIntervalAutomationRequest(text:string):boolean{
  return /\b(?:add|create|show|open|run|repeat|start)\b[^.!?]*\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b/i.test(text)
    ||/\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b[^.!?]*\b(?:add|create|show|open|run|repeat|start)\b/i.test(text);
 }
+function pdfSummaryCommand(text:string):boolean|undefined{
+ const prompt=text.trim().replace(/[.!?。！？]+$/,'').replace(/[’‘]/g,"'");
+ if(/^(?:stop automatic pdf summaries|停止(?:自动概括|自动摘要)(?:pdf|当前页)?)$/i.test(prompt))return false;
+ if(/^(?:(?:please|can you) )?(?:start automatic pdf summaries|summari[sz]e (?:the page (?:i'm|i m|i am) on|the current(?: pdf)? page|this(?: pdf)? page) every (?:5|five) seconds?)$/i.test(prompt)
+   ||/^(?:请)?每(?:隔)?(?:5|五)秒(?:自动)?(?:总结|概括)(?:当前|我正在看的)?(?:PDF\s*)?(?:这一页|页面|页)$/i.test(prompt))return true;
+}
+
 const RULES_CAPABILITIES='Still Rules can apply a saved layout once, daily, or weekly, and can file matching captured items.';
 function describeReceipt(receipt:WorkbenchReceipt):string{
  const heading=receipt.status==='failed'?`Could not complete the action: ${receipt.summary}`:receipt.status==='outcome_unknown'?`The result could not be confirmed: ${receipt.summary}`:receipt.summary;
@@ -60,9 +68,16 @@ export function useStillWorkbench(host:StillWorkbenchHost){
  const executeWorkbench=async(actions:WorkbenchAction[],prompt:string)=>{const receipts=await service.executeWorkbenchActions(actions,prompt);lastResults.current=receipts;return receipts.map(describeReceipt).join('\n\n')};
  const pendingRename=useRef<{workspaceId:string;widgetId:string;path:string}|null>(null);
  const renameReplyName=(prompt:string)=>prompt.trim().match(/^(?:to\s+|改成|改为)?[“"']?([^\\/:*?"<>|\r\n]+\.[a-z0-9]{1,12})[”"']?$/i)?.[1];
- const canHandleDirectWorkbenchRequest=(prompt:string)=>isDirectRuleRequest(prompt)||isIntervalAutomationRequest(prompt)||isFilesLocationQuestion(prompt)||!!currentFileRequest(prompt)||!!(pendingRename.current&&renameReplyName(prompt));
+ const canHandleDirectWorkbenchRequest=(prompt:string)=>pdfSummaryCommand(prompt)!==undefined||isDirectRuleRequest(prompt)||isIntervalAutomationRequest(prompt)||isFilesLocationQuestion(prompt)||!!currentFileRequest(prompt)||!!(pendingRename.current&&renameReplyName(prompt));
 
  const directWorkbenchRequest=async(prompt:string,selectedIds:string[]=[])=>{
+  const followPdf=pdfSummaryCommand(prompt);
+  if(followPdf!==undefined){
+   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);
+   const view=workspace&&currentFilesView(workspace,selectedIds);
+   if(!view?.selectedFile?.toLowerCase().endsWith('.pdf'))return{handled:true,message:state.locale==='zh-CN'?'请先在文件组件中预览 PDF。':'Open a PDF preview in Files first.'};
+   return{handled:true,message:await operateFilesView({operation:'filesView.pdfSummaries',widgetId:view.widgetId,enabled:followPdf}),receipt:true};
+  }
   if(isIntervalAutomationRequest(prompt))
    return{handled:true,message:`${RULES_CAPABILITIES} Rules do not create widgets at short intervals. For a timed workspace setup, save a layout that contains the Clock widget and schedule that layout in Rules.`};
   if(isFilesLocationQuestion(prompt)){

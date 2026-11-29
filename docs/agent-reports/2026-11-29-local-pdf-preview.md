@@ -17,8 +17,9 @@
 
 ## Checks
 
-- TypeScript and the Windows smoke script syntax check passed.
-- The PDF citations, number detection, and current Files context browser tests passed before the end-to-end CSP assertion was tightened. The stricter rerun and Windows smoke are tracked separately.
+- TypeScript, the production web build, the Windows smoke script syntax check, and eight focused unit tests passed.
+- Preview 6 reproduced Failed to fetch in Chromium with blob fetches blocked. The same policy passed the PDF citations and number detection checks on the fix. The current Files context browser test also passed.
+- Native Windows verification is tracked in GitHub Actions run 46215331684.
 
 ## Handoff
 

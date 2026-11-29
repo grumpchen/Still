@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type MouseEvent,type RefObject} from 'react';
 import type {PDFDocumentProxy,PDFPageProxy} from 'pdfjs-dist';
 import {useLocale} from './localization.tsx';
+import PdfPageSummary from './PdfPageSummary.tsx';
 import {scanPdfNumbers} from './domain/pdfNumbers.ts';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
@@ -101,7 +102,7 @@ function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller,number
   return <div className="pdf-render-page" ref={host} aria-label={`PDF page ${pageNumber}`} data-pdf-page={page?pageNumber:undefined}/>;
 }
 
-export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{file:Blob;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
+export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode,follow,stopFollowing,workspaceActive,widgetId}:{file:Blob;follow:boolean;stopFollowing:()=>void;workspaceActive:boolean;widgetId:string;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
   const zh=useLocale()==='zh-CN';
   const [numbers,setNumbers]=useState(new Map<string,string>()),[numberStatus,setNumberStatus]=useState('');
   const numberSelection=useRef<ReadonlyMap<string,string>>(numbers);
@@ -172,5 +173,6 @@ export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageC
       {error?<p className="files-message">{error}</p>:documentProxy?Array.from({length:Math.min(documentProxy.numPages,30)},(_,index)=><PdfPage key={index+1} documentProxy={documentProxy} pageNumber={index+1} width={width} terms={terms} onMatches={ignoreMatches} scroller={scroller.current} numberMode={numberMode} numberSelection={numberSelection}/>):<p className="files-message">{loadingLabel}</p>}
       {documentProxy&&documentProxy.numPages>30&&<p className="pdf-page-limit">{pageLimitLabel(30,documentProxy.numPages)}</p>}
     </div>
+    {follow&&<PdfPageSummary documentProxy={documentProxy} viewer={scroller} widgetId={widgetId} workspaceActive={workspaceActive} stop={stopFollowing}/>}
   </div>;
 }
