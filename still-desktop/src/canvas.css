@@ -653,10 +653,6 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .pdf-keyword-view{height:100%;width:100%;overflow:auto;padding:14px 16px 22px;overscroll-behavior:contain;scrollbar-gutter:stable}
 .pdf-preview-frame{height:100%;display:flex;flex-direction:column}
 .pdf-preview-frame .pdf-keyword-view{min-height:0;flex:1}
-.pdf-page-summary{flex:0 0 min(130px,38%);min-height:0;padding:8px 12px;display:flex;flex-direction:column;gap:4px;background:var(--surface);color:var(--text);font-size:12px}
-.pdf-page-summary>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pdf-page-summary p{min-height:0;margin:0;overflow:auto;white-space:pre-wrap}
-
 .pdf-number-tools{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--surface);color:var(--text);font-size:11px}
 .pdf-number-tools span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdf-number-tools button{flex:none}

@@ -18,7 +18,7 @@ export function focusFilesView(workspaceId: string, widgetId: string) {
 
 /** The page with the most visible area in the active PDF viewer. */
 export function visiblePdfPage(view:HTMLElement):number|undefined{
-  const scroller=view.matches('.pdf-keyword-view')?view:view.querySelector('.pdf-keyword-view');
+  const scroller=view.querySelector('.pdf-keyword-view');
   if(!scroller)return;
   const viewport=scroller.getBoundingClientRect();
   let mostVisible=0,current:number|undefined;

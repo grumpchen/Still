@@ -19,7 +19,7 @@ import {deepTutorStudyPrompt} from './domain/deepTutor.ts';
 import {executeCollectionOperation} from './platform/collectionOperations.ts';
 import {useLocale} from './localization.tsx';
 
-import {operateFilesView,registerFilesView} from './platform/filesViewCommands.ts';
+import {registerFilesView} from './platform/filesViewCommands.ts';
 
 function size(bytes:number){return bytes<1024?bytes+' B':bytes<1048576?(bytes/1024).toFixed(0)+' KB':(bytes/1048576).toFixed(1)+' MB'}
 function isPdf(file:FileEntry|null){return !!file&&file.name.toLowerCase().endsWith('.pdf')}
@@ -39,7 +39,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
  const [folder,setFolder]=useState<FolderListing|null>(null),[inboxPath,setInboxPath]=useState(''),[busy,setBusy]=useState(false),[aiReading,setAiReading]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState(''),[searchAll,setSearchAll]=useState(false),[searchResults,setSearchResults]=useState<FileEntry[]|null>(null),[selected,setSelected]=useState<FileEntry|null>(null),[preview,setPreview]=useState<{url:string;mimeType:string;text:string|null;pdf:Blob|null}|null>(null);
  const [searchQuery,setSearchQuery]=useState(''),[searching,setSearching]=useState(false);
  const searchRequest=useRef(0),filterInput=useRef<HTMLInputElement>(null);
- const [numberMode,setNumberMode]=useState(false),[followPdf,setFollowPdf]=useState(false);
+ const [numberMode,setNumberMode]=useState(false);
  const [highlightInstruction,setHighlightInstruction]=useState(()=>savedHighlightInstruction(widget.id)),[highlightPresets,setHighlightPresets]=useState(()=>savedHighlightPresets()),[presetName,setPresetName]=useState(''),[highlightTerms,setHighlightTerms]=useState<string[]>([]),[highlightMatchCount,setHighlightMatchCount]=useState(0),[highlightPages,setHighlightPages]=useState(0),[readingFilter,setReadingFilter]=useState<'all'|ReadingStatus>('all'),[relatedNotes,setRelatedNotes]=useState<RelatedSuggestion[]>([]),[relatedSearched,setRelatedSearched]=useState(false),[studyQuestions,setStudyQuestions]=useState<StudyQuestion[]>([]),[questionDraft,setQuestionDraft]=useState(''),[questionTarget,setQuestionTarget]=useState('');
  const [selectionMenu,setSelectionMenu]=useState<SelectionMenu|null>(null),[fileContextMenu,setFileContextMenu]=useState<FileContextMenu|null>(null),[targetPdfPage,setTargetPdfPage]=useState<number>();
  const [editingText,setEditingText]=useState(false),[textDraft,setTextDraft]=useState('');
@@ -84,7 +84,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
   catch(reason){if(current())setError(String(reason));if(reportFailure)throw reason}
   finally{if(current())setSearching(false)}
  }
- async function open(file:FileEntry,targetPage?:number,reportFailure=false){if(file.directory){await navigate(file.path,reportFailure);return}setBusy(true);setError('');setSelected(file);setNumberMode(false);setFollowPdf(false);setTargetPdfPage(targetPage);setPreview(null);setHighlightTerms([]);setHighlightMatchCount(0);setHighlightPages(0);setRelatedNotes([]);setRelatedSearched(false);setStudyQuestions([]);setQuestionDraft('');try{const blob=await localFiles.preview(widget.id,file.path);
+ async function open(file:FileEntry,targetPage?:number,reportFailure=false){if(file.directory){await navigate(file.path,reportFailure);return}setBusy(true);setError('');setSelected(file);setNumberMode(false);setTargetPdfPage(targetPage);setPreview(null);setHighlightTerms([]);setHighlightMatchCount(0);setHighlightPages(0);setRelatedNotes([]);setRelatedSearched(false);setStudyQuestions([]);setQuestionDraft('');try{const blob=await localFiles.preview(widget.id,file.path);
    const mimeType=blob.type||mimeFor(file.name);
    const pdf=mimeType==='application/pdf'?blob:null;
    const text=mimeType==='text/plain'?await blob.text():null;
@@ -136,26 +136,13 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
  const entries=(searchAll?(searchResults??[]):folder?.entries??[]).filter(file=>(searchAll||file.name.toLowerCase().includes(filter.toLowerCase()))&&(readingFilter==='all'||readingStatus(file.path)===readingFilter));
  const parent=folder?.location.split('/').slice(0,-1).join('/')??'';
 
- function closePreview(){setFollowPdf(false);setSelected(null);setPreview(null);setHighlightTerms([]);setEditingText(false);setError('')}
+ function closePreview(){setSelected(null);setPreview(null);setHighlightTerms([]);setEditingText(false);setError('')}
  useEffect(()=>{
   if(!workspaceActive||widget.minimized||!folder)return;
   return registerFilesView(widget.id,async command=>{
    if(command.operation==='filesView.exitSearch'){exitSearch();return 'Closed folder search.'}
    if(busy||searching)throw new Error('Files is busy. Wait for the current operation to finish.');
    switch(command.operation){
-    case 'filesView.pdfSummaries':{
-     if(!preview?.pdf)throw new Error(zh?'请先在文件组件中预览 PDF。':'Open a PDF preview in Files first.');
-     if(command.enabled){
-      const {provider}=readAssistantModelPreference();
-      if(!geminiAssistant.available||provider==='chatgpt'){
-       throw new Error(zh?'自动摘要需要已连接的 API 模型。':'Automatic summaries require a connected API model.');
-      }
-     }
-     setFollowPdf(command.enabled);
-     return command.enabled
-      ?(zh?'已启动 PDF 自动摘要。每 5 秒检查当前页。':'Automatic PDF summaries started. Still checks the visible page every five seconds.')
-      :(zh?'已停止 PDF 自动摘要。':'Stopped automatic PDF summaries.');
-    }
     case 'filesView.closePreview':closePreview();return 'Closed the file preview.';
     case 'filesView.filter':setReadingFilter(command.status);return 'Reading list filter: '+command.status;
     case 'filesView.search':{
@@ -221,12 +208,6 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
       {(isPdf(selected)||(preview?.mimeType==='text/plain'&&!!preview.text?.trim()))&&<details className="files-preview-menu files-ai-menu">
        <summary>AI</summary>
        <div className="files-preview-menu-panel" role="menu">
-        {preview?.pdf&&geminiAssistant.available&&<button type="button" role="menuitem" onClick={event=>{
-          void operateFilesView({operation:'filesView.pdfSummaries',widgetId:widget.id,enabled:!followPdf}).catch(reason=>setError(reason instanceof Error?reason.message:String(reason)));
-          event.currentTarget.closest('details')?.removeAttribute('open');
-        }} title={zh?'将可见 PDF 页面的文字发送给当前 AI 提供商':'Sends visible PDF page text to the selected AI provider'}>
-          {followPdf?(zh?'停止自动摘要':'Stop automatic summaries'):(zh?'自动概括 PDF 页面':'Summarize PDF pages automatically')}
-        </button>}
         {((isPdf(selected)&&localFiles.native)||(preview?.mimeType==='text/plain'&&!!preview.text?.trim()))&&<>
          <button role="menuitem" disabled={busy} onClick={()=>void sendFileToAi()}>{aiReading?t('readingForAi'):(zh?'询问 Still AI':'Ask Still AI')}</button>
          <button role="menuitem" disabled={busy} onClick={()=>void sendFileToAi('summarize')}>{t('summarize')}</button>
@@ -246,7 +227,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
        </div>
       </details>}
      </div>
-     {editingText&&preview?.mimeType==='text/plain'?<div className="document-preview"><label className="file-note"><span>{zh?'文本文件内容':'Text file contents'}</span><textarea aria-label={zh?'文本文件内容':'Text file contents'} maxLength={1000000} value={textDraft} onChange={event=>setTextDraft(event.target.value)} disabled={busy}/></label><div className="assistant-row"><button type="button" disabled={busy} onClick={()=>setEditingText(false)}>{t('cancel')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void saveTextEdit()}>{t('save')}</button></div></div>:busy&&!preview?<p className="files-message" role="status">{t('loadingPreview')}</p>:preview&&<div className="document-preview" onContextMenu={openSelectionMenu}>{preview.pdf?<PdfKeywordPreview numberMode={numberMode} follow={followPdf} stopFollowing={()=>setFollowPdf(false)} workspaceActive={workspaceActive} widgetId={widget.id} file={preview.pdf} terms={highlightTerms} targetPage={targetPdfPage} onError={setError} onPageCount={setHighlightPages} loadingLabel={t('loadingPreview')} pageLimitLabel={(shown,total)=>t('pdfPageLimit').replace('{shown}',String(shown)).replace('{count}',String(total))}/>:preview.mimeType.startsWith('image/')?<img className="file-preview-image" src={preview.url} alt={selected.name}/>:preview.mimeType.startsWith('video/')?<video className="file-preview-media" src={preview.url} controls/>:preview.mimeType.startsWith('audio/')?<audio className="file-preview-media" src={preview.url} controls/>:preview.mimeType==='text/plain'?<pre className="file-preview-text">{preview.text}</pre>:<p className="files-message">{t('unsupportedPreview')}</p>}</div>}
+     {editingText&&preview?.mimeType==='text/plain'?<div className="document-preview"><label className="file-note"><span>{zh?'文本文件内容':'Text file contents'}</span><textarea aria-label={zh?'文本文件内容':'Text file contents'} maxLength={1000000} value={textDraft} onChange={event=>setTextDraft(event.target.value)} disabled={busy}/></label><div className="assistant-row"><button type="button" disabled={busy} onClick={()=>setEditingText(false)}>{t('cancel')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void saveTextEdit()}>{t('save')}</button></div></div>:busy&&!preview?<p className="files-message" role="status">{t('loadingPreview')}</p>:preview&&<div className="document-preview" onContextMenu={openSelectionMenu}>{preview.pdf?<PdfKeywordPreview numberMode={numberMode} file={preview.pdf} terms={highlightTerms} targetPage={targetPdfPage} onError={setError} onPageCount={setHighlightPages} loadingLabel={t('loadingPreview')} pageLimitLabel={(shown,total)=>t('pdfPageLimit').replace('{shown}',String(shown)).replace('{count}',String(total))}/>:preview.mimeType.startsWith('image/')?<img className="file-preview-image" src={preview.url} alt={selected.name}/>:preview.mimeType.startsWith('video/')?<video className="file-preview-media" src={preview.url} controls/>:preview.mimeType.startsWith('audio/')?<audio className="file-preview-media" src={preview.url} controls/>:preview.mimeType==='text/plain'?<pre className="file-preview-text">{preview.text}</pre>:<p className="files-message">{t('unsupportedPreview')}</p>}</div>}
 
      <details className="file-note-disclosure"><summary>{t('quickAnnotation')}</summary><label className="file-note"><span>{t('notesForFile')}</span><textarea aria-label={t('notesForFile')} maxLength={4000} disabled={!Object.hasOwn(widget.fileNotes,selected.path)&&Object.keys(widget.fileNotes).length>=FILE_NOTE_LIMIT} placeholder={t('addNotes')} value={widget.fileNotes[selected.path]??''} onChange={event=>update({fileNotes:checkedFileNotes({...widget.fileNotes,[selected.path]:event.target.value})})}/>{!Object.hasOwn(widget.fileNotes,selected.path)&&Object.keys(widget.fileNotes).length>=FILE_NOTE_LIMIT&&<small>{t('maxFileNotes').replace('{count}',String(FILE_NOTE_LIMIT))}</small>}</label></details>
      {relatedSearched&&<section className="files-related-notes" aria-label={t('relatedNotes')}><strong>{t('relatedNotes')}</strong>{relatedNotes.length?relatedNotes.map(note=><button type="button" key={`${note.widgetId}:${note.noteId}`} onClick={()=>window.dispatchEvent(new CustomEvent('still-notes-open-document',{detail:{widgetId:note.widgetId,noteId:note.noteId}}))}>{note.title}</button>):<p>{t('noRelatedNotes')}</p>}</section>}
