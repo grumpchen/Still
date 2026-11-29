@@ -22,6 +22,8 @@
 - TypeScript, Vite production build and all 636 frontend tests passed with TZ=Asia/Shanghai.
 - Four Chromium AI tests passed. They covered ordinary chat, text and PDF view context, AI Command exclusion and Undo, and chat-driven refinement, application and saving of a layout. The layout test asserted its coordinates in the real persisted workspace.
 - The UTC full test run reached 634 of 635 tests. The existing course environment test crossed midnight and exposed a same-weekday-only limit in dueCourseEnvironmentOccurrences. Its sources were unchanged.
+- The additional Chromium set passed five checks including PDF citations, scheduled layout rules and recovery. Two capture cases timed out waiting for the Quick note entry in the Find action dialog. The same timeout reproduced on the starting commit.
+- Windows Actions run 46203907022 built the candidate executable at 249f7ae. Rust, embedded-window geometry, resizing and native workbench smoke passed. The first attempt reported two existing course-environment failures near midnight UTC, so the same commit was queued for a second attempt.
 
 ## Handoff
 
