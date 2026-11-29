@@ -56,7 +56,7 @@ function summarizeSmokeCheck(check){
   case'native-runtime-status':return{name:check.name,status:check.status,details:{runtimeId:boundedText(details.runtimeId),latestSequence:details.latestSequence,tickIntervalMs:details.tickIntervalMs,trayAvailable:details.trayAvailable,trayError:boundedText(details.trayError),mainWindowVisible:details.mainWindowVisible,hiddenToTray:details.hiddenToTray}};
   case'embedded-browser-create-navigate-close':return{name:check.name,status:check.status,details:{presentTarget:details.presentTarget?{id:boundedText(details.presentTarget.id),url:boundedText(details.presentTarget.url)}:null,navigatedTarget:details.navigatedTarget?{id:boundedText(details.navigatedTarget.id),url:boundedText(details.navigatedTarget.url)}:null,closed:details.closed}};
   case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified,pdfPreview:details.pdfPreview}};
-  case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceUnchanged:details.workspaceUnchanged}};
+  case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceName:boundedText(details.workspaceName),embedded:details.embedded}};
   case'ai-open-downloaded-app':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle)}};
   case'create-tray-layout-rule-through-ui':return{name:check.name,status:check.status,details:{ruleId:boundedText(details.ruleId),trigger:details.trigger,action:details.action,targetName:boundedText(details.targetName),beforeWidgetIds:boundedIds(details.beforeWidgetIds),savedLayout:details.savedLayout?{id:boundedText(details.savedLayout.id),name:boundedText(details.savedLayout.name),widgetTypes:boundedIds(details.savedLayout.widgetTypes)}:null,receiptCountBeforeHide:details.receiptCountBeforeHide,hiddenExecutionNotYetDue:details.hiddenExecutionNotYetDue,createdThrough:details.createdThrough}};
   case'hidden-window-native-tick-delivery':{
@@ -257,29 +257,33 @@ async function main(){
   });
 
   await check('ai-open-installed-chrome',async()=>{
-   const snapshot=()=>page.evaluate(()=>{
-    const state=JSON.parse(localStorage.getItem('still-workspace-v2'));
-    const dashboard=state.workspaces.find(item=>item.role==='dashboard');
-    return {activeId:state.activeId,dashboardId:dashboard.id,widgetIds:dashboard.widgets.map(widget=>widget.id).sort()};
-   });
+   const snapshot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')));
    const before=await pollUntil('persisted Dashboard after the preceding workspace switch',async()=>{
     const state=await snapshot();
-    return state.activeId===state.dashboardId?state:null;
+    return state.workspaces.find(item=>item.id===state.activeId)?.role==='dashboard'?state:null;
    },5_000);
-   const nativeWindows=()=>page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('app_picker_windows',{sourceId:null}));
-   const priorWindows=new Set((await nativeWindows()).map(window=>window.hwnd));
+   const existing=new Set(before.workspaces.flatMap(workspace=>workspace.widgets.map(widget=>widget.id)));
    await page.locator('.dashboard-hero-actions').getByRole('button',{name:'Ask AI',exact:true}).click();
    const assistant=page.locator('#ai-sidebar');
    await assistant.getByLabel('Message Still AI').fill('Open Chrome');
    await assistant.getByRole('button',{name:'Send',exact:true}).click();
-   await assistant.getByText('Asked Windows to open “Google Chrome”.',{exact:true}).waitFor({timeout:15_000}).catch(async error=>{
-    throw new Error(`Chrome launch response missing. ${await assistant.innerText()}\n${errorText(error)}`);
-   });
-   const opened=await pollUntil('new Google Chrome desktop window',async()=>(await nativeWindows()).find(window=>!window.attached&&!priorWindows.has(window.hwnd)&&window.appName==='Google Chrome'),15_000);
-   const after=await snapshot(),workspaceUnchanged=JSON.stringify(after)===JSON.stringify(before);
-   if(!workspaceUnchanged)throw new Error(`The app launch changed the Dashboard workspace or its widgets. Before: ${JSON.stringify(before)}. After: ${JSON.stringify(after)}.`);
+   const {widget,workspace}=await pollUntil('new Chrome widget in the active workspace',async()=>{
+    const state=await snapshot(),workspace=state.workspaces.find(item=>item.id===state.activeId);
+    const widget=workspace?.widgets.find(item=>!existing.has(item.id)&&item.type==='apps'&&item.appName==='Google Chrome');
+    return widget?{widget,workspace}:null;
+   },20_000).catch(async error=>{throw new Error(`${errorText(error)}\n${await assistant.innerText()}`)});
+   const attached=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(async id=>{
+    const identity=await window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id});
+    if(!identity)return null;
+    const rows=await window.__TAURI_INTERNALS__.invoke('app_picker_windows',{sourceId:null});
+    return rows.find(window=>window.hwnd===identity.hwnd&&window.attached&&window.appName==='Google Chrome');
+   },widget.id),15_000);
+   await page.locator(`[data-widget-id="${widget.id}"] .app-panel-host[data-native-visible="true"]`).waitFor({timeout:10_000});
    await assistant.locator('.assistant-heading button').last().click();
-   return{windowTitle:opened.title,workspaceUnchanged};
+   const dashboard=page.locator('.nav button').filter({has:page.locator('.nav-name',{hasText:/^Dashboard$/})});
+   if(!await dashboard.isVisible())await page.getByRole('button',{name:'Show sidebar',exact:true}).click();
+   await dashboard.click();
+   return{windowTitle:attached.title,workspaceName:workspace.name,embedded:true};
   });
 
   await check('ai-open-downloaded-app',async()=>{

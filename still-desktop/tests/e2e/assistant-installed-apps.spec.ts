@@ -1,7 +1,8 @@
 import {expect,test} from '@playwright/test';
 
 test('Still AI opens a named Windows app without a provider and asks when the name is ambiguous',async({page})=>{
- const launched:string[]=[];
+ const launched:string[]=[],attached:string[]=[];
+ await page.exposeFunction('recordAppAttachment',(id:string)=>attached.push(id));
  await page.exposeFunction('recordAppLaunch',(id:string)=>{
   if(id==='vlc')throw new Error('Windows could not open VLC.');
   launched.push(id);
@@ -24,6 +25,13 @@ test('Still AI opens a named Windows app without a provider and asks when the na
       {id:'vlc',name:'VLC',icon:[]},
       {id:'portable',name:'Portable Viewer',fileName:'viewer-portable.exe',icon:[]},
      ];
+     if(command==='app_picker_select_installed'&&args.id==='chrome')return {kind:'app',sourceId:'chrome-source',name:'Google Chrome'};
+     if(command==='app_panel_prepare_launch')return {hwnd:1223,pid:11,title:'Google Chrome'};
+     if(command==='app_panel_attach'){
+      await (window as unknown as {recordAppAttachment:(id:string)=>Promise<void>}).recordAppAttachment(args.id);
+      return {hwnd:1223,pid:11,minWidth:200,minHeight:150,shown:true};
+     }
+     if(command==='app_panel_present')return {hwnd:1223,pid:11,minWidth:200,minHeight:150,shown:true};
      if(command==='app_picker_launch_installed')return (window as unknown as {recordAppLaunch:(id:string)=>Promise<void>}).recordAppLaunch(args.id);
      return null;
     },
@@ -39,6 +47,10 @@ test('Still AI opens a named Windows app without a provider and asks when the na
   await assistant.getByRole('button',{name:'Send',exact:true}).click();
  };
  await ask('帮我打开 Chrome');
+ await expect(page.locator('.workspace-surface:not([hidden]) .widget-apps').getByText('Google Chrome',{exact:true}).first()).toBeVisible();
+ await expect.poll(()=>attached).toHaveLength(1);
+ expect(launched).toEqual([]);
+ await ask('Open Chrome externally');
  await expect(assistant).toContainText('Asked Windows to open “Google Chrome”.');
  expect(launched).toEqual(['chrome']);
  await ask('Open app Studio');
@@ -53,5 +65,5 @@ test('Still AI opens a named Windows app without a provider and asks when the na
  await ask('Open app VLC');
  await expect(assistant).toContainText('Windows could not open VLC.');
  await expect(assistant).not.toContainText('Asked Windows to open “VLC”.');
- await expect(page.getByRole('button',{name:'Ask AI',exact:true})).toBeVisible();
+ await expect(page.locator('.workspace-surface:not([hidden]) .widget-apps')).toHaveCount(1);
 });

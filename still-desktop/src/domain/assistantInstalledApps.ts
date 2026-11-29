@@ -1,7 +1,7 @@
 import {filterInstalledApps,type InstalledAppChoice} from './appPicker.ts';
 
 const aliases:ReadonlyMap<string,string>=new Map([
- ['chrome','google chrome'],['chrome browser','google chrome'],['谷歌浏览器','google chrome'],
+ ['chrome','google chrome'],['google chrome','google chrome'],['chrome browser','google chrome'],['谷歌浏览器','google chrome'],
  ['edge','microsoft edge'],['word','microsoft word'],['excel','microsoft excel'],
  ['powerpoint','microsoft powerpoint'],['vs code','visual studio code'],['vscode','visual studio code'],
 ]);
@@ -16,10 +16,13 @@ export function installedAppRequest(prompt:string){
  const chinese=text.match(/^(?:请\s*)?(?:帮我\s*)?(?:打开|启动)\s*(?:(应用(?:程序)?)\s*)?(.+)$/u);
  const match=english??chinese;
  if(!match)return null;
- const name=match[2].trim().replace(/^["“](.+)["”]$/u,'$1');
+ const external=/\s+(?:externally|outside still)$/iu.test(match[2]);
+ const embedded=/\s+in still$/iu.test(match[2]);
+ const name=match[2].trim().replace(/\s+(?:externally|outside still|in still)$/iu,'').replace(/^["“](.+)["”]$/u,'$1');
  if(!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .+'’&()_-]{0,119}$/u.test(name)||/\.(?:lnk|bat|cmd|ps1)$/i.test(name)||/\s--?[a-z0-9]/i.test(name))return null;
  const alias=aliases.get(normalized(name));
- return {name,alias,explicit:!!match[1]||/\.exe$/i.test(name)};
+ if(embedded&&alias!=='google chrome'&&!/^Google Chrome (?:Beta|Dev|Canary)$/i.test(name))return null;
+ return {name,alias,explicit:!!match[1]||/\.exe$/i.test(name),...(external?{external:true}:{})};
 }
 
 export function matchInstalledApp(apps:InstalledAppChoice[],query:NonNullable<ReturnType<typeof installedAppRequest>>){
