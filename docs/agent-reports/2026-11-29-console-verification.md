@@ -25,7 +25,8 @@
 - The initial full local run had 616 passing and 15 failing tests. Two failures covered retired Color Tag editing controls and stale Clock popup dimensions. The focused replacements passed. The other failures include earlier Assistant, Dashboard, Files, and sidebar expectations.
 - Windows run 46279788040 built an executable and passed the native tray automation smoke. The broader frontend and workbench steps failed. Run 46280112721 stopped before completing frontend tests and produced no candidate.
 - Windows run 46306349357 built an executable and passed tray automation. Its Console smoke found an incorrectly scoped workspace locator, corrected in 86cbad9 and verified via the same browser navigation on Chromium.
+- Windows run 46306768629 built commit 86cbad9 and passed Rust, both native geometry fixtures, workbench smoke with Console controls, and tray automation. The workbench evidence confirms the default Widgets tab, Task Status toggle, and Design/Library switching. The frontend step hit a JavaScript heap limit. The final local full frontend rerun reported 618 passes and 14 failures, including a widget-test process failure and 13 inherited assertion failures.
 
 ## Handoff
 
-- Confirm the updated Console smoke on Windows. Hardware volume and mute remain unverified. No release was published.
+- Hardware volume and mute remain unverified. No release was published.
