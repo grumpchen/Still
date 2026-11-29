@@ -413,3 +413,8 @@ dialog:has(.shared-notes-home){width:min(870px,calc(100vw - 36px));max-width:non
 @container (max-width:560px){.note-home-tab-content .shared-notes-layout.has-note{grid-template-columns:minmax(0,1fr)}}
 
 .liquid-glass .note-home-tab-content{background:rgb(255 255 255 / .07);color:#f5f5f5}
+
+.note-tab[draggable=true]{cursor:grab}
+.note-tab[draggable=true]:active{cursor:grabbing}
+.note-tab-item[data-note-drop=before]{box-shadow:inset 3px 0 var(--accent)}
+.note-tab-item[data-note-drop=after]{box-shadow:inset -3px 0 var(--accent)}

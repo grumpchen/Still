@@ -20,6 +20,8 @@ type SaveFlashcardsRequest={workspaceId?:string;widgetId:string;noteId:string;ex
 export default function NotesWidget({widget,update,notify}:WidgetProps){
  const t=useT(),locale=useLocale();
  const renderNotesHome = useContext(NotesHomeContent);
+ const draggedTab = useRef<string|null>(null);
+ const [tabDrop,setTabDrop] = useState<{id:string;after:boolean}|null>(null);
  const [homeOpen,setHomeOpen] = useState(false);
  const [homeSelected,setHomeSelected] = useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saveState,setSaveState]=useState<'savedLocally'|'savingStatus'|'savedToLibrary'|'saveFailed'|'loadedLatestFile'>('savedLocally'),[tagInput,setTagInput]=useState('');
@@ -97,19 +99,71 @@ export default function NotesWidget({widget,update,notify}:WidgetProps){
  async function reloadActiveLibraryFile(){const path=active.sourcePath;if(!path)return;setBusy(true);try{const text=await notesLibrary.read(widget.id,path);baseline.current.set(path,text);pendingSave.current.delete(path);update({text,noteDocuments:updatedNoteDocument(documents,active.id,{text})});setConflictPath(null);setError('');setSaveState('loadedLatestFile')}catch(reason){setError(localizeOperationalMessage(locale,String(reason)))}finally{setBusy(false)}}
  function flushSave(){const path=active.sourcePath;if(!path||!pendingSave.current.has(path))return;if(saveTimer.current){clearTimeout(saveTimer.current);saveTimer.current=null}queueSave(path,pendingNoteText(pendingSave.current,path,active.text))}
  async function flushPendingSaves():Promise<boolean>{if(saveTimer.current){clearTimeout(saveTimer.current);saveTimer.current=null}for(const [path,text] of pendingSave.current)queueSave(path,text);await saveQueue.current.catch(()=>{});return pendingSave.current.size===0}
+ function moveNoteTab(sourceId:string,targetId:string,after:boolean){
+  const current=latestDocuments.current;
+  const source=current.find(note=>note.id===sourceId);
+  if(!source||sourceId===targetId)return;
+  const reordered=current.filter(note=>note.id!==sourceId);
+  const targetIndex=reordered.findIndex(note=>note.id===targetId);
+  if(targetIndex<0)return;
+  reordered.splice(targetIndex+(after?1:0),0,source);
+  if(reordered.some((note,index)=>note!==current[index]))update({noteDocuments:reordered});
+ }
+ function endTabDrag(){
+  draggedTab.current=null;
+  setTabDrop(null);
+ }
  function addLocal(){
   if(documents.length>=NOTE_DOCUMENT_LIMIT){notify(`Notes supports up to ${NOTE_DOCUMENT_LIMIT} open notes in one widget.`);return}
   const created={...createNoteDocument(),historyCreated:true};
   update({noteDocuments:[...documents,created],activeNoteDocumentId:created.id,title:created.title,text:created.text});
  }
  return <>
-  <div className="note-tabs" role="tablist" aria-label={t('openNotes')}>
+  <div className="note-tabs" role="tablist" aria-label={t('openNotes')} onDragLeave={event=>{
+   if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setTabDrop(null);
+  }}>
    {homeOpen&&<div className="note-tab-item">
     <button type="button" role="tab" className="note-tab" aria-selected={homeSelected} onClick={()=>setHomeSelected(true)}>{t('notesHome')}</button>
     <button type="button" className="note-tab-close" aria-label={t('closeNote')+' · '+t('notesHome')} onClick={()=>{setHomeOpen(false);setHomeSelected(false)}}>×</button>
    </div>}
-   {documents.map((document,index)=><div className="note-tab-item" key={document.id}>
-    <button type="button" role="tab" aria-selected={!homeSelected&&document.id===active.id} className="note-tab" onClick={()=>{setActive(document.id);setHomeSelected(false)}} title={document.title||t('untitledNote')}>{document.title||t('untitledNote')+' '+(index+1)}</button>
+   {documents.map((document,index)=><div className="note-tab-item" key={document.id}
+    data-note-drop={tabDrop?.id===document.id?(tabDrop.after?'after':'before'):undefined}
+    onDragOver={event=>{
+     if(!draggedTab.current||draggedTab.current===document.id){setTabDrop(null);return}
+     event.preventDefault();
+     event.stopPropagation();
+     event.dataTransfer.dropEffect='move';
+     const bounds=event.currentTarget.getBoundingClientRect();
+     const after=event.clientX>=bounds.left+bounds.width/2;
+     setTabDrop(current=>current?.id===document.id&&current.after===after?current:{id:document.id,after});
+    }}
+    onDrop={event=>{
+     const source=draggedTab.current;
+     if(!source)return;
+     event.preventDefault();
+     event.stopPropagation();
+     const bounds=event.currentTarget.getBoundingClientRect();
+     moveNoteTab(source,document.id,event.clientX>=bounds.left+bounds.width/2);
+     endTabDrag();
+    }}>
+    <button type="button" role="tab" aria-selected={!homeSelected&&document.id===active.id} className="note-tab" draggable
+      onDragStart={event=>{
+       event.stopPropagation();
+       draggedTab.current=document.id;
+       event.dataTransfer.effectAllowed='move';
+       event.dataTransfer.setData('application/x-still-note-tab',document.id);
+      }}
+      onDragEnd={endTabDrag}
+      onKeyDown={event=>{
+       if(!event.altKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+       const after=event.key==='ArrowRight';
+       const neighbor=documents[index+(after?1:-1)];
+       if(!neighbor)return;
+       event.preventDefault();
+       event.stopPropagation();
+       moveNoteTab(document.id,neighbor.id,after);
+      }}
+      onClick={()=>{setActive(document.id);setHomeSelected(false)}} title={document.title||t('untitledNote')}>{document.title||t('untitledNote')+' '+(index+1)}</button>
     <button className="note-tab-close" type="button" aria-label={'Close '+(document.title||'Untitled '+(index+1))} title={t('closeNote')} onClick={()=>void closeDocument(document.id)}>×</button>
    </div>)}
    <button className="note-tab-add" type="button" aria-label={t('newNote')} title={t('newLocalNote')} onClick={()=>{addLocal();setHomeSelected(false)}}>+</button>
