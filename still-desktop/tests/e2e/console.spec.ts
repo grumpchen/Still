@@ -6,12 +6,23 @@ test('Console edits the selected widget and retains status across a global plugi
   await page.getByRole('button',{name:'Open Console'}).click();
   const panel=page.getByRole('dialog',{name:'Console',exact:true});
   await expect(panel.getByRole('tab',{name:'Widgets'})).toHaveAttribute('aria-selected','true');
+  await panel.getByRole('option').first().click();
   await panel.getByRole('tab',{name:'Workspaces'}).click();
   await panel.locator('.still-console-workspace-row').filter({hasText:'Design'}).getByRole('button',{name:'Switch'}).click();
   await panel.getByRole('tab',{name:'Widgets'}).click();
+  const assertSelectionMatchesInspector=async()=>{
+    const selected=panel.getByRole('listbox',{name:'Widgets'}).getByRole('option',{selected:true});
+    await expect(selected).toHaveCount(1);
+    await expect(panel.locator('.still-console-widget-name b')).toHaveText(await selected.locator('b').innerText());
+  };
+  await assertSelectionMatchesInspector();
   await panel.getByRole('option',{name:/Notes/}).first().click();
   await panel.getByRole('combobox',{name:'Color Tag',exact:true}).selectOption('blue');
   await expect(panel.getByRole('combobox',{name:'Task status',exact:true})).toHaveCount(0);
+  await panel.getByRole('tab',{name:'Plugins'}).click();
+  await panel.getByRole('button',{name:'Browse tagged widgets'}).click();
+  await assertSelectionMatchesInspector();
+  await panel.locator('.still-console-filter button').click();
   await panel.getByRole('tab',{name:'Plugins'}).click();
   await panel.getByRole('checkbox',{name:'Task Status enabled'}).check();
   await panel.getByRole('tab',{name:'Widgets'}).click();
