@@ -180,7 +180,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .canvas-app.widget-tray-hidden .widget-tray{max-height:0;opacity:0;padding-block:0;border-block-width:0;pointer-events:none}
 .sidebar .nav button.workspace-drop-active{outline:2px solid var(--accent);outline-offset:1px;background:var(--tint);color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .workspace-heading{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
-.workspace-heading .workspace-sidebar-toggle{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;padding:6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);box-shadow:none}
+.workspace-heading .workspace-sidebar-toggle{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;padding:6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);box-shadow:none;transition:transform .24s cubic-bezier(.2,.75,.25,1),background .16s ease,color .16s ease}
 .workspace-heading .workspace-sidebar-toggle svg{width:16px;height:16px}
 .workspace-heading .workspace-sidebar-toggle:hover,.workspace-heading .workspace-sidebar-toggle[aria-pressed=true]{background:var(--tint);color:var(--accent)}
 .liquid-glass .workspace-heading .workspace-sidebar-toggle{color:#f4f9f3}
@@ -532,6 +532,25 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-icon{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.22);color:#eef1f0}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-icon.is-folder{color:#d7e3ff}
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-explorer,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-files,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-library-preview-head,.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-heading-input{border-color:rgba(255,255,255,.18)}
+/* Keep Notes metadata and formatting controls legible and visually consistent on dark glass. */
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-tab,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-title,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-heading-input,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-status,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-format-toolbar label,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-editor-label,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-tag-label,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-tags>span,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-links>div>span,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-sources>span{color:#f5f6f5}
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-ai-menu>button,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-markdown-actions button,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-format-toolbar select,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-library button{min-height:30px;padding:5px 10px;border:1px solid rgba(255,255,255,.46);border-radius:10px;background:rgba(255,255,255,.86);color:#29313a;box-shadow:inset 0 1px 0 rgba(255,255,255,.8);text-shadow:none}
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-markdown-actions button:hover,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-ai-menu>button:hover,
+.liquid-glass.dark .app.glass-widget-headers .canvas-card.widget-notes .note-library button:hover{background:#fff;color:#17212a}
+
 .liquid-glass .app.glass-widget-headers .canvas-card.widget-notes .note-editor .note{min-height:0;color:#f2f3f3}
 @media(prefers-reduced-transparency:reduce){.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes{background:#25292a;backdrop-filter:none;-webkit-backdrop-filter:none}.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes>.widget-content{background:#202426;backdrop-filter:none;-webkit-backdrop-filter:none}.liquid-glass .app.glass-widget-headers .canvas-card.widget-notes::before{display:none}}
 
@@ -655,6 +674,8 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .canvas-app{grid-template-columns:minmax(0,1fr)!important}
 .canvas-app .sidebar{position:fixed;z-index:2147483000;inset:0 auto 0 0;width:min(260px,calc(100vw - 24px));box-sizing:border-box;margin:0;border-radius:0 18px 18px 0;transform:translateX(-105%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .24s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s linear .24s;box-shadow:12px 0 38px rgba(0,0,0,.22)}
 .canvas-app.sidebar-peek-open .sidebar,.canvas-app.sidebar-hidden.sidebar-peek-open .sidebar{display:flex;transform:translateX(0);opacity:1;visibility:visible;pointer-events:auto;transition:transform .24s cubic-bezier(.2,.75,.25,1),opacity .18s ease,visibility 0s}
+/* Keep the title-bar toggle outside the overlay sidebar hit area while it is open. */
+.canvas-app.sidebar-peek-open .workspace-heading .workspace-sidebar-toggle{transform:translateX(min(272px,calc(100vw - 12px)))}
 .sidebar-reveal-zone{position:fixed;z-index:2147482999;inset:0 auto 0 0;width:10px;pointer-events:auto;background:linear-gradient(90deg,rgba(255,255,255,.045),transparent);cursor:default}
 .canvas-app.sidebar-peek-open .sidebar-reveal-zone{pointer-events:none}
 @media(forced-colors:active){.app .canvas-card>.card-head::after{display:none}}

@@ -7,7 +7,7 @@ import {Icon} from './Icon.tsx';
 import {useDashboardDrag} from './useDashboardDrag.ts';
 import {useLocale,useT} from './localization.tsx';
 
-interface DashboardHomeProps {
+export interface DashboardHomeProps {
  dashboard:Workspace; library:Workspace|null; allWorkspaces:Workspace[]; update:(id:string,patch:Partial<WidgetInstance>)=>void; notify:(message:string)=>void;
  workspaceActive:boolean; obscured:boolean; workspaceChoices:{id:string;name:string}[]; openWorkspace:(id:string)=>void;
  addCalendarEvent:()=>void; askAi:()=>void;
