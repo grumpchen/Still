@@ -1,0 +1,4 @@
+.system-volume{display:inline-flex;align-items:center;gap:5px;flex:none}
+.system-volume button{padding:4px 6px;min-width:28px;min-height:28px}
+.system-volume input{width:clamp(42px,7vw,88px);margin:0;accent-color:var(--accent)}
+.system-volume [role=status]{font-weight:700}
