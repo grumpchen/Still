@@ -68,7 +68,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   const openPluginWidgetId=pluginPicker?.id;
   useEffect(()=>{
    if(!openPluginWidgetId)return;
-   function dismissOutside(event:PointerEvent){
+   function dismissOutside(event:Event){
     const target=event.target;
     if(!(target instanceof Element)||pluginMenuRef.current?.contains(target))return;
     const trigger=target.closest('.widget-customize-control');
