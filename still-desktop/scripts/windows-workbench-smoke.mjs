@@ -269,9 +269,14 @@ async function main(){
    await assistant.getByRole('button',{name:'Send',exact:true}).click();
    const {widget,workspace}=await pollUntil('new Chrome widget in the active workspace',async()=>{
     const state=await snapshot(),workspace=state.workspaces.find(item=>item.id===state.activeId);
-    const widget=workspace?.widgets.find(item=>!existing.has(item.id)&&item.type==='apps'&&item.appName==='Google Chrome');
+    const widget=workspace?.widgets.find(item=>!existing.has(item.id)&&item.type==='apps'&&item.title==='Google Chrome');
     return widget?{widget,workspace}:null;
-   },20_000).catch(async error=>{throw new Error(`${errorText(error)}\n${await assistant.innerText()}`)});
+   },20_000).catch(async error=>{
+    const state=await snapshot(),owner=state.workspaces.find(item=>item.id===state.activeId);
+    const added=owner?.widgets.filter(item=>!existing.has(item.id)).map(({type,title,appPanelOpen})=>({type,title,appPanelOpen}));
+    const notice=await page.locator('.toast').allTextContents();
+    throw new Error(`${errorText(error)}\nWorkspace ${owner?.name}, added widgets ${JSON.stringify(added)}, notices ${JSON.stringify(notice)}\n${await assistant.innerText()}`);
+   });
    const attached=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(async id=>{
     const identity=await window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id});
     if(!identity)return null;

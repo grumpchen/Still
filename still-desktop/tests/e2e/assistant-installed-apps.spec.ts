@@ -25,7 +25,7 @@ test('Still AI opens a named Windows app without a provider and asks when the na
       {id:'vlc',name:'VLC',icon:[]},
       {id:'portable',name:'Portable Viewer',fileName:'viewer-portable.exe',icon:[]},
      ];
-     if(command==='app_picker_select_installed'&&args.id==='chrome')return {kind:'app',sourceId:'chrome-source',name:'Google Chrome'};
+     if(command==='app_picker_select_installed'&&args.id==='chrome')return {kind:'app',sourceId:'chrome-source',name:'chrome'};
      if(command==='app_panel_prepare_launch')return {hwnd:1223,pid:11,title:'Google Chrome'};
      if(command==='app_panel_attach'){
       await (window as unknown as {recordAppAttachment:(id:string)=>Promise<void>}).recordAppAttachment(args.id);
