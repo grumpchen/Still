@@ -261,7 +261,33 @@ async function main(){
    });
    const identity=await pollUntil('Chrome attached to its Still widget',async()=>await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id),15_000);
    const chromeHost=page.locator(`.app-panel-host[data-native-app-id="${widget.id}"][data-native-visible="true"]`);
-   await chromeHost.waitFor({timeout:10_000});
+   await chromeHost.waitFor({timeout:10_000}).catch(async error=>{
+    const observed=await page.evaluate(id=>{
+     const host=document.querySelector(`[data-native-app-id="${id}"]`),card=host?.closest('.canvas-card'),viewport=host?.closest('.canvas-viewport');
+     const box=node=>node?.getBoundingClientRect().toJSON();
+     const higher=[...document.querySelectorAll('.workspace-surface:not([hidden]) .canvas-card')].filter(node=>node!==card&&Number(node.style.zIndex)>Number(card?.style.zIndex));
+     return{host:box(host),card:box(card),viewport:box(viewport),rank:card?.style.zIndex,higher:higher.map(node=>({rank:node.style.zIndex,box:box(node)})),nativeVisible:host?.dataset.nativeVisible,widgetText:card?.innerText,toast:document.querySelector('.toast')?.textContent,windowWidth:innerWidth};
+    },widget.id);
+    const nativeScript=`
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class Win {
+[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left,Top,Right,Bottom; }
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+[DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+}
+'@
+$hwnd=[IntPtr]${identity.hwnd}
+$rect=New-Object Win+Rect
+$null=[Win]::GetWindowRect($hwnd,[ref]$rect)
+[pscustomobject]@{ hwnd=$hwnd.ToInt64(); owner=[Win]::GetWindow($hwnd,4).ToInt64(); front=[Win]::GetForegroundWindow().ToInt64(); visible=[Win]::IsWindowVisible($hwnd); rect=$rect } | ConvertTo-Json -Compress
+`;
+    const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-Command',nativeScript],{timeout:8_000,windowsHide:true});
+    throw new Error(`Chrome fixture visibility. Native: ${stdout.trim()} Webview: ${JSON.stringify(observed)}\n${errorText(error)}`);
+   });
    const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
    if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();

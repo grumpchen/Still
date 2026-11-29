@@ -25,8 +25,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/grumpchen/Still/actions/artifacts/15292783919/zip > candidate.zip
-          if ((Get-FileHash candidate.zip).Hash.ToLowerInvariant() -ne 'df635bc7361585c95f24aa01c7bdf3ac647cf426d829f48947881fb219dbe3db') { throw 'Unexpected artifact checksum.' }
+          gh api repos/grumpchen/Still/actions/artifacts/15294115503/zip > candidate.zip
+          if ((Get-FileHash candidate.zip).Hash.ToLowerInvariant() -ne '38b1609f9c91ca11ca3114e0a5863eaaa52a0ab5dd9ef62c0e24372d6642de87') { throw 'Unexpected artifact checksum.' }
           Expand-Archive candidate.zip -DestinationPath candidate
           $expected = (Get-Content candidate/still-desktop.exe.sha256).Split(' ')[0]
           if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne $expected) { throw 'Unexpected executable checksum.' }
