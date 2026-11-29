@@ -1,0 +1,33 @@
+name: Update workbench preview 8
+on:
+  push:
+    branches: [agent/codex/edit-preview-eight]
+    paths: [.github/workflows/update-preview-eight.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: still-workbench-23a0938a07700013060b3c36fd6b18dacca96388-windows-x64
+          run-id: 46252137863
+          github-token: ${{ github.token }}
+      - name: Update existing prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sha256sum -c still-desktop.exe.sha256
+          mv still-desktop.exe ver0.2372-workbench.8-23a0938.exe
+          hash=$(sha256sum ver0.2372-workbench.8-23a0938.exe | cut -d ' ' -f1)
+          cat > notes.md <<'NOTES'
+          Updated Windows test build from commit 23a0938. Dashboard is now Library’s Daily view, the sidebar toggle clears the sidebar, and Notes controls have improved contrast. Rules remains in Settings.
+
+          TypeScript, Rust tests, and the Windows build passed. The frontend regression suite and native workbench smoke did not pass. This executable is provided as a test build.
+          NOTES
+          echo "SHA-256: $hash" >> notes.md
+          gh release upload v0.2372-workbench.8 ver0.2372-workbench.8-23a0938.exe --repo "$GITHUB_REPOSITORY"
+          gh release edit v0.2372-workbench.8 --notes-file notes.md --repo "$GITHUB_REPOSITORY"
