@@ -64,6 +64,20 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   const menuWidget=widgetMenu?widgets.find(widget=>widget.id===widgetMenu.id):undefined;
   useEffect(()=>{if(!workspaceActive||obscured)closeWidgetMenu()},[workspaceActive,obscured,closeWidgetMenu]);
   function popupPosition(rect:DOMRect,width:number){return{top:Math.max(4,rect.top-40),right:Math.max(4,Math.min(window.innerWidth-rect.right,window.innerWidth-width-4))}}
+  const pluginMenuRef=useRef<HTMLDivElement>(null);
+  const openPluginWidgetId=pluginPicker?.id;
+  useEffect(()=>{
+   if(!openPluginWidgetId)return;
+   function dismissOutside(event:PointerEvent){
+    const target=event.target;
+    if(!(target instanceof Element)||pluginMenuRef.current?.contains(target))return;
+    const trigger=target.closest('.widget-customize-control');
+    if(trigger?.closest<HTMLElement>('[data-widget-id]')?.dataset.widgetId===openPluginWidgetId)return;
+    setPluginPicker(null);
+   }
+   document.addEventListener('pointerdown',dismissOutside,true);
+   return()=>document.removeEventListener('pointerdown',dismissOutside,true);
+  },[openPluginWidgetId]);
   const popupKind=tagPicker?'tag':pluginPicker?'plugin':clockPicker?'clock':null,popupWidgetId=tagPicker?.id??pluginPicker?.id??clockPicker?.id;
   useEffect(()=>{
    if(!popupKind||!popupWidgetId)return;
@@ -359,7 +373,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
                 {w.tagColor&&<button type="button" className="widget-active-tag" data-tag-color={w.tagColor} aria-label={t('changeTagColor').replace('{color}',t('tag_'+w.tagColor))} title={t('changeTagColorHint')} aria-haspopup="menu" aria-expanded={tagPicker?.id===w.id} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const position=popupPosition(e.currentTarget.getBoundingClientRect(),238);setPluginPicker(null);setTagPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}><span className="widget-tag-dot"/></button>}
                 {w.taskStatus!==null&&<select className="widget-task-status" aria-label={t("taskStatusForWidget").replace("{title}",title)} title={t("taskStatusForWidget").replace("{title}",title)} value={w.taskStatus} onPointerDown={e=>e.stopPropagation()} onChange={e=>update(w.id,{taskStatus:e.currentTarget.value as NonNullable<WidgetInstance["taskStatus"]>})}><option value="todo">{t("taskStatusTodo")}</option><option value="in-progress">{t("taskStatusInProgress")}</option><option value="done">{t("taskStatusDone")}</option></select>}<button type="button" className="widget-customize-control" aria-label={t('addWidgetAddonTo').replace('{title}',title)} aria-haspopup="menu" aria-expanded={pluginPicker?.id===w.id} title={t('addWidgetAddon')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const position=popupPosition(e.currentTarget.getBoundingClientRect(),190);setTagPicker(null);setClockPicker(null);setPluginPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}>+</button>
                 {clockVisible&&<button type="button" className="widget-clock-control" aria-label={t('openClockForWidget').replace('{title}',title)} aria-haspopup="dialog" aria-expanded={clockPicker?.id===w.id} title={t('openClockTimer')} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const card=e.currentTarget.closest<HTMLElement>('.canvas-card');const rect=card?.getBoundingClientRect()??e.currentTarget.getBoundingClientRect();const position=clockPopupPosition(rect,{width:window.innerWidth,height:window.innerHeight});setTagPicker(null);setPluginPicker(null);setClockPicker(current=>current?.id===w.id?null:{id:w.id,...position})}}><Icon name="clock"/></button>}
-                {pluginPicker?.id===w.id&&createPortal(<div className="widget-plugin-menu" style={{position:'fixed',top:pluginPicker.top,right:pluginPicker.right}} role="menu" aria-label={t('widgetAddonsFor').replace('{title}',title)}>
+                {pluginPicker?.id===w.id&&createPortal(<div ref={pluginMenuRef} className="widget-plugin-menu" style={{position:'fixed',top:pluginPicker.top,right:pluginPicker.right}} role="menu" aria-label={t('widgetAddonsFor').replace('{title}',title)}>
                   {availableWidgetAddons(w).map(addon=>{const enabled=addon.isEnabled(w);return <button key={addon.id} type="button" className="widget-plugin-choice" role="menuitemcheckbox" aria-label={t(enabled?addon.removeLabel:addon.addLabel)} aria-checked={enabled} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,addon.toggle(w));if(addon.id==='clock-timer'&&enabled)setClockPicker(current=>current?.id===w.id?null:current);setPluginPicker(null)}}>{addon.id==='color-tag'?<span className="widget-plugin-dot" aria-hidden="true"/>:<Icon name={addon.icon}/>}<span>{t(addon.label)}</span><small>{t(enabled?'remove':'add')}</small></button>})}
                 </div>,document.body)}
                 {clockPicker?.id===w.id&&clockVisible&&workspaceActive&&createPortal(<div className="widget-clock-popover" role="dialog" aria-label={t('clockTimerForWidget').replace('{title}',title)} style={{position:'fixed',top:clockPicker.top,right:clockPicker.right,maxHeight:clockPicker.maxHeight}} onPointerDown={e=>e.stopPropagation()}><button type="button" className="widget-clock-close" aria-label={t('closeClockTimer')} onClick={()=>setClockPicker(null)}>×</button><TimerWidget widget={w} variant="clock" workspaceActive={workspaceActive} update={patch=>update(w.id,patch)} notify={notify}/></div>,document.body)}
