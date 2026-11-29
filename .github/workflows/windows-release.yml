@@ -74,10 +74,12 @@ jobs:
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
           body: |
-            Still ${{ steps.release-asset.outputs.tag }} is based on v0.2368.
+            Still ${{ steps.release-asset.outputs.tag }} includes the latest workbench updates from the tested source branch.
 
-            Bulk close/delete commands from AI Command now keep the command widget and every locked widget in place. The first run asks for confirmation; confirming remembers approval for that saved command in that workspace, so later runs do not ask again. “Close everything” requests use the local confirmation flow and do not depend on a provider response.
+            - Rules are now available in Settings; the top bar no longer has a separate Rules button.
+            - AI actions that open Rules and AI requests to create a rule open the Rules page in Settings.
+            - The existing automation runner and system tray option are preserved.
 
             Windows x64 SHA-256: `${{ steps.release-asset.outputs.sha256 }}`
 
-            TypeScript checks and focused AI Command, bulk removal, assistant, canvas, and workspace tests passed. Rust tests passed except for two real-window fixture tests skipped on the hosted runner because it does not provide the expected desktop window geometry. No live Windows GUI test was performed.
+            The Windows release workflow runs TypeScript checks, focused frontend tests, Rust tests, and a Windows x64 release build before publishing. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop window geometry. Live Windows GUI behavior was not tested.
