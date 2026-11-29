@@ -7,3 +7,8 @@
 @media(max-width:650px){.topbar-next-class{max-width:85px}}
 .topbar-ai-button{display:inline-flex;align-items:center;gap:5px}
 .topbar-ai-dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+@media(max-width:720px){
+  .canvas-app .topbar{height:auto;min-height:44px;flex-wrap:wrap;padding-block:5px;row-gap:4px}
+  .topbar .workbench-shortcuts{flex-wrap:wrap;justify-content:flex-end;max-width:100%;row-gap:4px}
+  .topbar .study-mode-compact select{max-width:90px}
+}

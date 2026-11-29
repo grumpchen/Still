@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {invoke,isTauri} from '@tauri-apps/api/core';
+import {Icon} from './Icon.tsx';
 import {useLocale} from './localization.tsx';
 import './systemVolume.css';
 
@@ -68,7 +69,7 @@ export default function SystemVolume(){
   return <div className="system-volume" role="group" aria-label={volumeLabel}>
     <button type="button" disabled={!state||writeBusy} aria-label={muteLabel} title={muteLabel}
       aria-pressed={state?.muted??false} onClick={()=>state&&apply({muted:!state.muted})}>
-      {state?.muted?'🔇':'🔊'}
+      <Icon name={state?.muted?'speakerMuted':'speaker'}/>
     </button>
     <input type="range" min={0} max={100} step={1} value={draft??state?.percent??0} disabled={!state}
       aria-label={volumeLabel} aria-valuetext={`${draft??state?.percent??0}%`}
