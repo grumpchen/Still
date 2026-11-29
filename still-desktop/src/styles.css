@@ -418,3 +418,12 @@ dialog:has(.shared-notes-home){width:min(870px,calc(100vw - 36px));max-width:non
 .note-tab[draggable=true]:active{cursor:grabbing}
 .note-tab-item[data-note-drop=before]{box-shadow:inset 3px 0 var(--accent)}
 .note-tab-item[data-note-drop=after]{box-shadow:inset -3px 0 var(--accent)}
+
+.dashboard-library-page{--home-gutter:26px}
+.dashboard-library-page>:is(.dashboard-home,.library-home){
+  width:calc(100% - 2 * var(--home-gutter));
+  max-width:1548px;
+}
+.dashboard-library-page>.dashboard-home{padding-inline:0}
+@media(max-width:1000px){.dashboard-library-page{--home-gutter:18px}}
+@media(max-width:720px){.dashboard-library-page{--home-gutter:12px}}
