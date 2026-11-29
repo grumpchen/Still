@@ -95,7 +95,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    const targetCount=owner.widgets.filter(item=>item.type===widget.type).length;
    const clearIntent=widgetOperationMatchesPrompt(widgetAction,prompt,targetTitle,widget.type,targetCount);
    if(!clearIntent)return{operation:action.operation,status:'needs_clarification',summary:'Please state the exact widget operation and target clearly. Nothing was changed.'};
-   if(widgetAction.operation==='widget.browser.navigate'&&widget.type!=='browser'||widgetAction.operation==='widget.aiCommand.edit'&&widget.type!=='aiCommand'||widgetAction.operation==='widget.taskStatus.set'&&widget.type==='tagStatus'||widgetAction.operation==='calendar.add'&&widget.type!=='calendar'||widgetAction.operation==='calendar.delete'&&widget.type!=='calendar')return{operation:action.operation,status:'needs_clarification',summary:'That operation does not match the selected widget type.'};
+   if(widgetAction.operation==='widget.aiCommand.edit'&&widget.type!=='aiCommand'||widgetAction.operation==='widget.taskStatus.set'&&widget.type==='tagStatus'||widgetAction.operation==='calendar.add'&&widget.type!=='calendar'||widgetAction.operation==='calendar.delete'&&widget.type!=='calendar')return{operation:action.operation,status:'needs_clarification',summary:'That operation does not match the selected widget type.'};
    if(!options.widgetAction)return{operation:action.operation,status:'failed',summary:'Still could not run this widget operation.'};
    const summary=await options.widgetAction(widgetAction,prompt);
    return{operation:action.operation,status:'succeeded',summary,changed:true};
@@ -293,7 +293,6 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
 function widgetOperationMatchesPrompt(action:WidgetWorkbenchAction,prompt:string,title:string,type:string,count:number):boolean{
  const value=prompt.toLocaleLowerCase(),name=title.trim().toLocaleLowerCase(),typeName=type==='aiCommand'?'ai command':type.toLocaleLowerCase(),named=name?value.includes(name):value.includes(typeName),unique=count===1;
  switch(action.operation){
-  case'widget.browser.navigate':return named&&/\b(?:open|go|navigate|browse|change|set|update)\b/i.test(prompt)&&/\b(?:browser|website|site|url)\b/i.test(prompt)&&value.includes(new URL(action.url).hostname.toLocaleLowerCase());
   case'widget.aiCommand.edit':return named&&/\b(?:edit|change|update|rewrite|rename)\b/i.test(prompt)&&/\b(?:ai\s+command|command\s+prompt)\b/i.test(prompt)&&type==='aiCommand';
   case'widget.taskStatus.set':return named&&/\b(?:mark|set|change|update)\b/i.test(prompt)&&/\b(?:status|todo|to-do|in.progress|done|complete|completed|clear)\b/i.test(prompt)&&((action.status==='done'||action.status==='in-progress')&&new RegExp(action.status==='done'?'\\b(?:done|complete|completed)\\b':'\\b(?:in.progress|in progress)\\b','i').test(prompt)||action.status==='todo'&&/\b(?:todo|to-do)\b/i.test(prompt)||action.status==='none'&&/\b(?:clear|remove|unset)\b/i.test(prompt));
   case'widget.pin.set':return named&&/\b(?:pin|pinned|unpin)\b/i.test(prompt)&&(action.enabled?/\bpin(?:ned)?\b/i.test(prompt)&&!/\bunpin\b/i.test(prompt):/\bunpin\b/i.test(prompt));

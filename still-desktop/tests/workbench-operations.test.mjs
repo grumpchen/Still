@@ -11,10 +11,11 @@ function stateWithCourses(){const state=createInitialState(),source=createWorksp
 const emptyLayoutHandlers={save:()=> 'saved',apply:()=> 'applied',rename:()=> 'renamed',duplicate:()=> 'duplicated',delete:()=> 'deleted'};
 
 test('widget workbench actions require a clear matching request and return the host receipt',async()=>{
- const {state,source}=stateWithCourses();state.activeId=source.id;const browser=createWidget('browser');browser.id='browser-1';browser.title='Research';source.widgets.push(browser);const called=[];
- const service=createWorkbenchService({getState:()=>state,commitState(){},layoutHandlers:emptyLayoutHandlers,saveRule:async()=>({kind:'unsupported',message:'unsupported'}),getCaptureEvent:async()=>null,widgetAction:async(action,prompt)=>{called.push({action,prompt});return'Opened example.edu in Research.'}});
- const unclear=await service.executeWorkbenchActions([{operation:'widget.browser.navigate',widgetId:browser.id,url:'https://example.edu'}],'What is example.edu?');assert.equal(unclear[0].status,'needs_clarification');assert.equal(called.length,0);
- const done=await service.executeWorkbenchActions([{operation:'widget.browser.navigate',widgetId:browser.id,url:'https://example.edu'}],'Open https://example.edu in the Research Browser widget');assert.equal(done[0].status,'succeeded');assert.equal(done[0].changed,true);assert.match(done[0].summary,/Opened example.edu/);assert.equal(called.length,1);
+ const {state,source}=stateWithCourses();state.activeId=source.id;const widget=createWidget('aiCommand');widget.id='command-1';widget.title='Research';source.widgets.push(widget);const called=[];
+ const service=createWorkbenchService({getState:()=>state,commitState(){},layoutHandlers:emptyLayoutHandlers,saveRule:async()=>({kind:'unsupported',message:'unsupported'}),getCaptureEvent:async()=>null,widgetAction:async(action,prompt)=>{called.push({action,prompt});return'Updated Research.'}});
+ const action={operation:'widget.aiCommand.edit',widgetId:widget.id,text:'Review notes'};
+ const unclear=await service.executeWorkbenchActions([action],'What is Research?');assert.equal(unclear[0].status,'needs_clarification');assert.equal(called.length,0);
+ const done=await service.executeWorkbenchActions([action],'Edit the Research AI Command prompt to Review notes');assert.equal(done[0].status,'succeeded');assert.equal(done[0].changed,true);assert.match(done[0].summary,/Updated Research/);assert.equal(called.length,1);
 });
 
 test('workbench snapshot lists workspace resource and layout metadata without exposing widget content',()=>{

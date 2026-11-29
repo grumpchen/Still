@@ -326,11 +326,15 @@ function persistentWidgetSnapshot(value:unknown):WidgetInstance {
 }
 function persistentLayoutWidgetSnapshot(value:unknown):WidgetInstance{const checked=persistentWidgetSnapshot(value);return checked.type==='notes'?{...checked,noteDocuments:detachNoteLibraryDocuments(checked.noteDocuments),notesLibraryKey:null,notesLibraryName:undefined}:checked}
 function parseGroups(value:unknown):SavedGroup[]{
- if(!Array.isArray(value))return [];const ids=new Set<string>();
- return value.slice(0,200).flatMap(v=>{
+ if(!Array.isArray(value))return [];const ids=new Set<string>(),browsers:unknown[]=[];
+ const groups=value.slice(0,200).flatMap(v=>{
   if(!v||typeof v.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(v.id)||ids.has(v.id))return [];ids.add(v.id);
+  for(const entry of Array.isArray(v.widgets)?v.widgets.slice(0,200):[]){
+   if(entry?.type==='browser')browsers.push(entry.kind==='collected'?entry.instance:entry);
+  }
   return[{id:v.id,name:typeof v.name==='string'?v.name.trim().slice(0,60):'',shortcuts:parseWebShortcuts(v.shortcuts,[]),widgets:parseGroupEntries(v.widgets),expanded:v.expanded===true}];
  });
+ return migrateLegacyBrowserGroups(browsers,groups);
 }
 export const MAX_GLOBAL_LAYOUTS=24;
 export interface GlobalLayoutCapture {createdAt?:number;dashboardLayout?:DashboardLayoutSnapshot;widgetIds?:string[];widgets?:WidgetInstance[];placements?:Record<string,Placement>}
@@ -354,33 +358,48 @@ export function parseGlobalWorkspaceLayouts(value:unknown):GlobalWorkspaceLayout
  for(const raw of value.slice(0,200))try{
   if(!raw||typeof raw!=='object'||Array.isArray(raw))continue;const item=raw as Partial<GlobalWorkspaceLayout>;
   if(typeof item.id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(item.id)||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||!Array.isArray(item.widgets)||item.widgets.length>100)continue;
-  const widgets:WidgetInstance[]=[],widgetIds=new Set<string>();for(const source of item.widgets){const widget=checkedWidget(source);if(widgetIds.has(widget.id))throw new Error('Duplicate layout widget.');widgetIds.add(widget.id);widgets.push(widget.type==='apps'?{...widget,appPanelOpen:false}:widget)}
+  const widgets:WidgetInstance[]=[],widgetIds=new Set<string>();for(const source of item.widgets){if(source?.type==='browser')continue;const widget=checkedWidget(source);if(widgetIds.has(widget.id))throw new Error('Duplicate layout widget.');widgetIds.add(widget.id);widgets.push(widget.type==='apps'?{...widget,appPanelOpen:false}:widget)}
   const settings=item.settings;if(!settings||!['light','dark'].includes(settings.theme)||!['comfortable','compact'].includes(settings.density)||!['solid','dots','transparent'].includes(settings.background)||!['minimal','liquid-glass'].includes(settings.appearance))continue;
-  ids.add(item.id);result.push({id:item.id,name:item.name.trim().replace(/\s+/g,' ').slice(0,60),createdAt:typeof item.createdAt==='number'&&Number.isFinite(item.createdAt)?item.createdAt:0,widgets,groups:parseGroups(item.groups),...(checkedDashboardLayout(item.dashboardLayout,widgets)?{dashboardLayout:checkedDashboardLayout(item.dashboardLayout,widgets)}:{}),settings:{theme:settings.theme,density:settings.density,background:settings.background,appearance:settings.appearance,glass:parseGlass(settings.glass)}});
+  ids.add(item.id);result.push({id:item.id,name:item.name.trim().replace(/\s+/g,' ').slice(0,60),createdAt:typeof item.createdAt==='number'&&Number.isFinite(item.createdAt)?item.createdAt:0,widgets,groups:migrateLegacyBrowserGroups(item.widgets,parseGroups(item.groups)),...(checkedDashboardLayout(item.dashboardLayout,widgets)?{dashboardLayout:checkedDashboardLayout(item.dashboardLayout,widgets)}:{}),settings:{theme:settings.theme,density:settings.density,background:settings.background,appearance:settings.appearance,glass:parseGlass(settings.glass)}});
  }catch{}
  return result;
+}
+function legacyBrowserLinks(value:unknown):WebShortcut[]{
+ if(!value||typeof value!=='object'||Array.isArray(value))return [];
+ const browser=value as Record<string,unknown>;
+ if(browser.type!=='browser')return [];
+ const rawLinks=[
+  ...(Array.isArray(browser.bookmarks)?browser.bookmarks.slice(0,100):[]),
+  ...(Array.isArray(browser.shortcuts)?browser.shortcuts.slice(0,200):[]),
+ ];
+ const url=typeof browser.browserUrl==='string'?browser.browserUrl:browser.url;
+ const title=browser.title??browser.name;
+ if(typeof url==='string'&&url.trim())rawLinks.push({name:typeof title==='string'&&title.trim()?title:'Last open page',url});
+ const shortcuts:WebShortcut[]=[],urls=new Set<string>();
+ for(const rawLink of rawLinks){
+  const parsed=parseWebShortcuts([rawLink],[])[0];
+  if(!parsed||urls.has(parsed.url))continue;
+  urls.add(parsed.url);shortcuts.push(parsed);
+ }
+ return shortcuts;
 }
 function migrateLegacyBrowserGroups(widgets:unknown[],existing:SavedGroup[]):SavedGroup[]{
  const groups=[...existing],ids=new Set(groups.map(group=>group.id));
  for(const [index,value] of widgets.entries()){
-  if(!value||typeof value!=='object'||Array.isArray(value))continue;
-  const browser=value as Record<string,unknown>;
-  if(browser.type!=='browser')continue;
-  const rawLinks=[...(Array.isArray(browser.bookmarks)?browser.bookmarks.slice(0,100):[]),...(Array.isArray(browser.shortcuts)?browser.shortcuts.slice(0,99):[])];
-  if(typeof browser.url==='string'&&browser.url.trim())rawLinks.push({name:typeof browser.title==='string'&&browser.title.trim()?browser.title:'Last open page',url:browser.url});
-  const shortcuts:WebShortcut[]=[],urls=new Set<string>();
-  for(const [linkIndex,rawLink] of rawLinks.entries()){
-   const parsed=parseWebShortcuts([rawLink],[])[0];
-   if(!parsed||urls.has(parsed.url))continue;
-   urls.add(parsed.url);shortcuts.push({...parsed,id:parsed.id||`legacy-${index}-${linkIndex}`});
-  }
+  const shortcuts=legacyBrowserLinks(value);
   if(!shortcuts.length||groups.length>=200)continue;
+  const browser=value as Record<string,unknown>;
   const sourceId=typeof browser.id==='string'?browser.id:`${index}`;
   const baseId=('legacy-browser-'+sourceId.replace(/[^a-zA-Z0-9-]/g,'-')).slice(0,80)||`legacy-browser-${index}`;
-  let id=baseId,suffix=2;while(ids.has(id)){const tail=`-${suffix++}`;id=baseId.slice(0,80-tail.length)+tail}
-  ids.add(id);
-  const name=typeof browser.title==='string'?browser.title.trim().slice(0,60):'';
-  groups.push({id,name:name||'Imported browser links',shortcuts,widgets:[],expanded:false});
+  const title=browser.title??browser.name;
+  const name=(typeof title==='string'?title.trim().slice(0,60):'')||'Imported browser links';
+  for(let start=0;start<shortcuts.length&&groups.length<200;start+=200){
+   let id=baseId,suffix=2;
+   while(ids.has(id)){const tail=`-${suffix++}`;id=baseId.slice(0,80-tail.length)+tail}
+   ids.add(id);
+   const label=start===0?name:`${name.slice(0,56)} (${start/200+1})`;
+   groups.push({id,name:label,shortcuts:parseWebShortcuts(shortcuts.slice(start,start+200),[]),widgets:[],expanded:false});
+  }
  }
  return groups;
 }
@@ -506,9 +525,9 @@ export function parseState(source: unknown): WorkspaceState {
     if (!workspace || typeof workspace.id!=='string' || ids.has(workspace.id) || !Array.isArray(workspace.widgets)) throw new Error('Invalid workspace');
     ids.add(workspace.id);
     const widgets:WidgetInstance[]=[];
-    for(const raw of workspace.widgets){if(raw&&typeof raw==='object'&&(raw as {type?:unknown}).type==='browser'&&value.version<10)continue;if(raw&&typeof raw==='object'&&!widgetTypes.includes((raw as {type?:unknown}).type as WidgetType))continue;const widget=checkedWidget(raw);if(!(raw as WidgetInstance).placement)widget.placement=nextPlacement(widget.type,widgets);if(!(raw as WidgetInstance).instanceNumber || widgets.some(w=>w.type===widget.type&&w.instanceNumber===widget.instanceNumber))widget.instanceNumber=nextInstanceNumber(widget.type,widgets);widgets.push(widget)}
+    for(const raw of workspace.widgets){if(raw&&typeof raw==='object'&&!widgetTypes.includes((raw as {type?:unknown}).type as WidgetType))continue;const widget=checkedWidget(raw);if(!(raw as WidgetInstance).placement)widget.placement=nextPlacement(widget.type,widgets);if(!(raw as WidgetInstance).instanceNumber || widgets.some(w=>w.type===widget.type&&w.instanceNumber===widget.instanceNumber))widget.instanceNumber=nextInstanceNumber(widget.type,widgets);widgets.push(widget)}
     for (const widget of widgets) { if (widgetIds.has(widget.id)) throw new Error('Duplicate widget instance'); widgetIds.add(widget.id); }
-    const groups=migrateLegacyBrowserGroups(value.version<10?workspace.widgets:[],parseGroups(workspace.groups)),collectedIds=new Set(widgets.map(item=>item.id));let iconBytes=0;
+    const groups=migrateLegacyBrowserGroups(workspace.widgets,parseGroups(workspace.groups)),collectedIds=new Set(widgets.map(item=>item.id));let iconBytes=0;
     for(const group of groups){
       group.widgets=group.widgets.filter(item=>{if(item.kind!=='collected')return true;if(collectedIds.has(item.id))return false;collectedIds.add(item.id);return true});
       group.widgets=group.widgets.map(item=>{const iconData=groupEntryIconData(item);if(!iconData)return item;if(iconBytes+iconData.length>GROUP_ICON_BUDGET){if(item.kind==='collected'&&item.instance){const {appIconData:_ignored,...instance}=item.instance;return{...item,instance}}const {iconData:_ignored,...fallback}=item;return fallback}iconBytes+=iconData.length;return item});
@@ -526,6 +545,8 @@ export function parseState(source: unknown): WorkspaceState {
   let activeId=value.activeId;
   if(!workspaces.some(workspace=>workspace.role==='dashboard')){const dashboard=createWorkspace('Dashboard',['calendar','focus','notes','timetable'],'dashboard');workspaces.unshift(dashboard);ids.add(dashboard.id);if(value.version<8)activeId=dashboard.id;}
   if(!workspaces.some(workspace=>workspace.role==='library')){const library=createWorkspace('Library',['files','notes'],'library');workspaces.splice(Math.min(1,workspaces.length),0,library);ids.add(library.id);}
+  const library=workspaces.find(workspace=>workspace.role==='library');
+  if(library&&Array.isArray(value.presets))library.groups=migrateLegacyBrowserGroups(value.presets,library.groups);
   const dashboard=workspaces.find(workspace=>workspace.role==='dashboard');
   if(dashboard)for(const type of ['calendar','focus','notes','timetable'] as WidgetType[]){const existing=dashboard.widgets.find(widget=>widget.type===type);if(existing){existing.minimized=false;existing.restorePlacement=null;continue}const widget=createWidget(type);widget.instanceNumber=nextInstanceNumber(type,dashboard.widgets);widget.placement=nextPlacement(type,dashboard.widgets);dashboard.widgets.push(widget);}
   if (!ids.has(activeId)) throw new Error('Missing active workspace');

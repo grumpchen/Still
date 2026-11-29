@@ -47,7 +47,6 @@ export type WorkbenchAction = InterfaceAction| WorkspaceCommand|FilesViewCommand
  | {operation:'file.delete';widgetId:string;path:string}
  | {operation:'file.editText';widgetId:string;path:string;text:string;expectedText:string}
  | {operation:'file.createText';widgetId:string;path:string;text:string}
- | {operation:'widget.browser.navigate';widgetId:string;url:string}
  | {operation:'widget.aiCommand.edit';widgetId:string;title?:string;text?:string}
  | {operation:'widget.taskStatus.set';widgetId:string;status:'todo'|'in-progress'|'done'|'none'}
  | {operation:'widget.pin.set';widgetId:string;enabled:boolean;pinned?:boolean}
@@ -181,7 +180,6 @@ function parseOne(raw:unknown):WorkbenchAction{
   case 'file.delete':fields(raw,['operation','widgetId','path']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:relativePath(raw.path)};
   case 'file.editText':fields(raw,['operation','widgetId','path','text','expectedText']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:relativePath(raw.path),text:content(raw.text,1_000_000,true),expectedText:content(raw.expectedText,1_000_000,true)};
   case 'file.createText':fields(raw,['operation','widgetId','path','text']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:createTextPath(raw.path),text:createTextContent(raw.text)};
-  case 'widget.browser.navigate':fields(raw,['operation','widgetId','url']);return{operation:raw.operation,widgetId:id(raw.widgetId),url:httpsUrl(raw.url)};
   case 'widget.aiCommand.edit':{
    fields(raw,['operation','widgetId'],['title','text']);if(raw.title===undefined&&raw.text===undefined)return invalid();
    const title=raw.title===undefined?undefined:text(raw.title,1,60),prompt=raw.text===undefined?undefined:content(raw.text,8000,true);

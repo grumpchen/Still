@@ -1,23 +1,41 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialState,createWidget,migratePreview,parseState,widgetTypes} from '../src/domain/workspaces.ts';
+import {createGlobalWorkspaceLayout,createInitialState,createWidget,migratePreview,parseState,widgetTypes} from '../src/domain/workspaces.ts';
 import {shortcut,parseWebShortcuts} from '../src/domain/webShortcuts.ts';
 import {widgetPreset,parsePresets} from '../src/domain/presets.ts';
 import {normalizeUrl} from '../src/domain/browser.ts';
 
-test('Browser is available as a workspace module while legacy Browser data still migrates safely',()=>{
-  const state=createInitialState();
-  assert.equal(widgetTypes.includes('browser'),true);
-  assert.equal(state.workspaces.flatMap(workspace=>workspace.widgets).some(widget=>widget.type==='browser'),false);
-  const browser=createWidget('browser');browser.browserUrl='https://example.com/course';state.workspaces[0].widgets.push(browser);
-  const live=parseState(JSON.stringify(state));assert.equal(live.workspaces[0].widgets.find(widget=>widget.id===browser.id)?.browserUrl,'https://example.com/course');assert.equal(live.workspaces[0].groups.length,0,'current Browser instances are not reclassified as legacy Groups');
-  const old={...state,version:6,workspaces:state.workspaces.map((workspace,index)=>index?workspace:{...workspace,widgets:[...workspace.widgets,{id:'old-browser',type:'browser',url:'https://example.com',placement:{x:0,y:0,width:600,height:460}}]}),presets:[{id:'old-browser-preset',type:'browser',name:'Old site',url:'https://example.com'}]};
-  const restored=parseState(old);
-  assert.equal(restored.workspaces[0].widgets.some(widget=>widget.id==='old-browser'),false);
-  assert.equal(restored.presets.some(preset=>preset.id==='old-browser-preset'),false);
+test('Browser is retired and current shortcuts survive workspace, template, group and preset migration',()=>{
+  const state=createInitialState(),dashboard=state.workspaces.find(workspace=>workspace.role==='dashboard'),library=state.workspaces.find(workspace=>workspace.role==='library');
+  assert.equal(widgetTypes.includes('browser'),false);
+  const browser=createWidget('browser');browser.title='Course browser';browser.browserUrl='https://example.com/course';
+  browser.shortcuts=[{id:'lecture',name:'Lecture',url:'https://example.com/lecture',icon:'L'}];
+  const template=createGlobalWorkspaceLayout('Course setup',dashboard,state);
+  dashboard.widgets.push(browser);
+  dashboard.dashboardLayout={order:[browser.id,...dashboard.widgets.filter(widget=>widget!==browser).map(widget=>widget.id)],sizes:{}};
+  const groupBrowser={...browser,id:'collected-browser',title:'Collected browser',browserUrl:'https://example.com/collected'};
+  dashboard.groups.push({id:'saved-group',name:'Resources',expanded:false,shortcuts:[],widgets:[
+    {id:groupBrowser.id,type:'browser',name:'Collected browser',kind:'collected',instance:groupBrowser},
+  ]});
+  state.globalLayouts=[{...template,widgets:[...template.widgets,browser],dashboardLayout:dashboard.dashboardLayout}];
+  state.presets=[{id:'old-browser-preset',type:'browser',name:'Old site',url:'https://example.com/saved'}];
+
+  const restored=parseState(JSON.stringify(state)),newDashboard=restored.workspaces.find(workspace=>workspace.id===dashboard.id);
+  const urls=groups=>groups.flatMap(group=>group.shortcuts.map(link=>link.url));
+  assert.equal(newDashboard.widgets.some(widget=>widget.type==='browser'),false);
+  assert.equal(newDashboard.dashboardLayout.order.includes(browser.id),false);
+  assert.equal(newDashboard.groups.find(group=>group.id==='saved-group').widgets.length,0);
+  assert.ok(urls(newDashboard.groups).includes('https://example.com/collected'));
+  assert.ok(urls(newDashboard.groups).includes('https://example.com/lecture'));
+  assert.ok(urls(newDashboard.groups).includes('https://example.com/course'));
+  assert.equal(restored.globalLayouts[0].widgets.some(widget=>widget.type==='browser'),false);
+  assert.ok(urls(restored.globalLayouts[0].groups).includes('https://example.com/course'));
+  assert.deepEqual(urls(restored.workspaces.find(workspace=>workspace.id===library.id).groups),['https://example.com/saved']);
+  assert.deepEqual(restored.presets,[]);
+  assert.deepEqual(urls(parseState(restored).workspaces.find(workspace=>workspace.id===dashboard.id).groups),urls(newDashboard.groups));
   assert.equal(widgetTypes.includes('apps'),true);
   assert.equal(widgetPreset({id:'app',type:'apps',name:'App',appSourceId:'app-id',appName:'App.exe'}).type,'apps');
-  assert.deepEqual(parsePresets(old.presets),[]);
+  assert.deepEqual(parsePresets(state.presets),[]);
 });
 
 test('legacy Browser bookmarks and last page migrate into a saved Group',()=>{
