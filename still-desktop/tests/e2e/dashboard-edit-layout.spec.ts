@@ -53,3 +53,44 @@ for (const width of [1440, 720]) {
   }
  });
 }
+
+test('a Dashboard card follows the pointer and keeps its drop position in empty space',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+ await page.setViewportSize({width:1440,height:1900});
+ await page.goto('/design-preview.html');
+ const home=page.locator('.dashboard-home'),grid=home.locator('.dashboard-grid');
+ const toolbar=home.locator('.dashboard-hero-actions');
+ const card=home.locator('.dashboard-focus-module'),calendar=home.locator('.dashboard-calendar-module');
+ await expect(card).toBeVisible();
+
+ async function dragIntoBlankSpace(){
+  const before=(await card.boundingBox())!;
+  const stationary=await calendar.boundingBox();
+  const handle=(await card.getByRole('button',{name:/drag to move/i}).boundingBox())!;
+  const board=(await grid.boundingBox())!;
+  const start={x:handle.x+handle.width/2,y:handle.y+handle.height/2};
+  const target={x:start.x-55,y:board.y+board.height-30};
+  await page.mouse.move(start.x,start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x,target.y,{steps:15});
+  await expect.poll(async()=>Math.round((await card.boundingBox())!.y-before.y)).toBe(Math.round(target.y-start.y));
+  expect(await calendar.boundingBox()).toEqual(stationary);
+  await page.mouse.up();
+  await expect(grid).toHaveAttribute('data-positioned','true');
+  await expect.poll(async()=>Math.round((await card.boundingBox())!.y-before.y)).toBe(Math.round(target.y-start.y));
+ }
+
+ const initial=await card.boundingBox();
+ await toolbar.getByRole('button',{name:'Edit Layout'}).click();
+ await dragIntoBlankSpace();
+ await toolbar.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect.poll(()=>card.boundingBox()).toEqual(initial);
+ await toolbar.getByRole('button',{name:'Edit Layout'}).click();
+ await dragIntoBlankSpace();
+ const dropped=await card.boundingBox();
+ await toolbar.getByRole('button',{name:'Done',exact:true}).click();
+ await expect.poll(()=>card.boundingBox()).toEqual(dropped);
+ await page.reload();
+ await expect(grid).toHaveAttribute('data-positioned','true');
+ await expect.poll(()=>card.boundingBox()).toEqual(dropped);
+});

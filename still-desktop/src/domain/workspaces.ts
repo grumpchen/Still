@@ -58,7 +58,7 @@ export interface WidgetInstance {
   placement:Placement; minimized:boolean; restorePlacement:Placement|null; groupCollapsed:boolean;groupExpandedPlacement:Placement|null;shortcuts:WebShortcut[]; schedule:ScheduleEntry[];calendarEvents:StudyCalendarEvent[]; groupId:string|null;
 }
 export type WorkspaceRole='dashboard'|'study'|'library'|'custom';
-export interface DashboardLayoutSnapshot {order:string[];sizes:Record<string,{width:number;height:number}>;placements?:Record<string,Placement>}
+export interface DashboardLayoutSnapshot {order:string[];sizes:Record<string,{width:number;height:number}>;placements?:Record<string,Placement>;positioned?:boolean}
 export interface Workspace { id: string; name: string; widgets: WidgetInstance[]; groups:SavedGroup[]; layout: 'canvas';role:WorkspaceRole;dashboardLayout?:DashboardLayoutSnapshot }
 export interface GlobalWorkspaceLayout {id:string;name:string;createdAt:number;widgets:WidgetInstance[];groups:SavedGroup[];dashboardLayout?:DashboardLayoutSnapshot;settings:{theme:'light'|'dark';density:'comfortable'|'compact';background:'solid'|'dots'|'transparent';appearance:Appearance;glass:GlassSettings}}
 /** True when a Focus or Clock add-on timer in this workspace has reached zero. */
@@ -205,7 +205,7 @@ export function transferWidgetInstance(source:Workspace,destination:Workspace,wi
  return{source:{...source,widgets:source.widgets.filter(item=>item.id!==widgetId)},destination:{...destination,widgets:[...destination.widgets,moved],groups}};
 }
 export function nextInstanceNumber(type:WidgetType,widgets:WidgetInstance[]):number {return Math.max(0,...widgets.filter(w=>w.type===type).map(w=>w.instanceNumber))+1}
-export function cloneGlobalWorkspaceLayout(layout:Pick<GlobalWorkspaceLayout,'widgets'|'groups'>,target:Workspace,mode:'append'|'replace',canvasWidth=20000,canvasHeight=20000):Workspace{
+export function cloneGlobalWorkspaceLayout(layout:Pick<GlobalWorkspaceLayout,'widgets'|'groups'|'dashboardLayout'>,target:Workspace,mode:'append'|'replace',canvasWidth=20000,canvasHeight=20000):Workspace{
  const widgetIds=new Map(layout.widgets.map(widget=>[widget.id,crypto.randomUUID()])),groupIds=new Map(layout.groups.map(group=>[group.id,crypto.randomUUID()])),noteIds=new Map<string,string>();
  const sources=[...layout.widgets,...layout.groups.flatMap(group=>group.widgets.flatMap(entry=>entry.instance?[entry.instance]:[]))];
  for(const widget of sources)for(const note of widget.noteDocuments)noteIds.set(note.id,crypto.randomUUID());
@@ -233,8 +233,15 @@ export function cloneGlobalWorkspaceLayout(layout:Pick<GlobalWorkspaceLayout,'wi
  const mergedGroups=target.role==='dashboard'?[...target.groups,...groups]:mode==='replace'?groups:[...target.groups,...groups];
  if(target.role==='dashboard'){
   const prior=mode==='append'?(target.dashboardLayout?.order??[]):[],order=[...prior,...widgets.map(widget=>widget.id)],sizes=mode==='append'?{...(target.dashboardLayout?.sizes??{})}:{},placements=mode==='append'?{...(target.dashboardLayout?.placements??{})}:{};
-  for(const widget of widgets){sizes[widget.id]={width:widget.placement.width,height:widget.placement.height};placements[widget.id]=widget.placement}
-  return{...target,widgets:[...target.widgets,...widgets],groups:mergedGroups,dashboardLayout:{order,sizes,placements}};
+  const positioned=mode==='append'?!!target.dashboardLayout?.positioned:!!layout.dashboardLayout?.positioned;
+  const appendY=positioned&&mode==='append'&&prior.length
+   ?Math.max(0,...prior.map(id=>placements[id]?placements[id].y+placements[id].height:0))+28:0;
+  for(const [index,widget] of widgets.entries()){
+   const source=layout.widgets[index],sourceBox=layout.dashboardLayout?.placements?.[source.id]??source.placement;
+   const box=positioned?{...sourceBox,y:sourceBox.y+appendY}:widget.placement;
+   sizes[widget.id]={width:box.width,height:box.height};placements[widget.id]=box;
+  }
+  return{...target,widgets:[...target.widgets,...widgets],groups:mergedGroups,dashboardLayout:{order,sizes,placements,...(positioned?{positioned:true}:{})}};
  }
  return{...target,widgets:mode==='replace'?widgets:[...target.widgets,...widgets],groups:mergedGroups};
 }
@@ -332,7 +339,7 @@ export function createGlobalWorkspaceLayout(name:string,source:Workspace,state:P
  const layout=capture.dashboardLayout??source.dashboardLayout,visibleIds=capture.widgetIds??(source.role==='dashboard'?layout?.order??source.widgets.filter(widget=>['calendar','focus','timetable','files'].includes(widget.type)).map(widget=>widget.id):undefined),captureWidgets=capture.widgets??source.widgets,sourceWidgets=visibleIds?visibleIds.map(id=>captureWidgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget):captureWidgets;
  const widgets=sourceWidgets.map(widget=>{const saved=persistentLayoutWidgetSnapshot({...widget,placement:capture.placements?.[widget.id]??layout?.placements?.[widget.id]??{...widget.placement,...(layout?.sizes[widget.id]??{})}});if(saved.end!==null){saved.remaining=Math.max(0,Math.ceil((saved.end-Date.now())/1000));saved.end=null}return saved});
  const groups=source.groups.map(group=>({...structuredClone(group),widgets:group.widgets.map(entry=>{if(entry.kind!=='collected'||!entry.instance)return structuredClone(entry);return{...structuredClone(entry),instance:persistentLayoutWidgetSnapshot(entry.instance)}})}));
- const dashboardLayout=source.role==='dashboard'?{order:visibleIds??widgets.map(widget=>widget.id),sizes:Object.fromEntries(widgets.map(widget=>[widget.id,{width:widget.placement.width,height:widget.placement.height}])),placements:Object.fromEntries(widgets.map(widget=>[widget.id,widget.placement]))}:undefined;
+ const dashboardLayout=source.role==='dashboard'?{...(layout?.positioned?{positioned:true}:{}),order:visibleIds??widgets.map(widget=>widget.id),sizes:Object.fromEntries(widgets.map(widget=>[widget.id,{width:widget.placement.width,height:widget.placement.height}])),placements:Object.fromEntries(widgets.map(widget=>[widget.id,widget.placement]))}:undefined;
  return{id:crypto.randomUUID(),name:clean,createdAt:capture.createdAt??Date.now(),widgets,groups,...(dashboardLayout?{dashboardLayout}:{}),settings:{theme:state.theme,density:state.density,background:state.background,appearance:state.appearance,glass:structuredClone(state.glass)}};
 }
 function checkedDashboardLayout(value:unknown,widgets:WidgetInstance[]):DashboardLayoutSnapshot|undefined{
@@ -340,7 +347,7 @@ function checkedDashboardLayout(value:unknown,widgets:WidgetInstance[]):Dashboar
  const order=[...new Set(raw.order.filter((id):id is string=>typeof id==='string'&&widgetIds.has(id)))].slice(0,100),sizes:DashboardLayoutSnapshot['sizes']={},placements:NonNullable<DashboardLayoutSnapshot['placements']>={};
  if(raw.sizes&&typeof raw.sizes==='object')for(const [id,value] of Object.entries(raw.sizes))if(widgetIds.has(id)&&value&&typeof value==='object'&&Number.isFinite(value.width)&&Number.isFinite(value.height)){const width=Math.max(220,Math.min(2000,Math.round(value.width))),height=Math.max(180,Math.min(1600,Math.round(value.height)));sizes[id]={width,height}}
  if(raw.placements&&typeof raw.placements==='object')for(const [id,value] of Object.entries(raw.placements))if(widgetIds.has(id)&&value&&typeof value==='object'&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&Number.isFinite(value.width)&&Number.isFinite(value.height)){placements[id]={x:Math.max(0,Math.round(value.x)),y:Math.max(0,Math.round(value.y)),width:Math.max(220,Math.min(2000,Math.round(value.width))),height:Math.max(180,Math.min(1600,Math.round(value.height)))}}
- return{order,sizes,placements};
+ return{order,sizes,placements,...(raw.positioned===true?{positioned:true}:{})};
 }
 export function parseGlobalWorkspaceLayouts(value:unknown):GlobalWorkspaceLayout[]{
  if(!Array.isArray(value))return[];const ids=new Set<string>(),result:GlobalWorkspaceLayout[]=[];

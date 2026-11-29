@@ -131,24 +131,28 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    if(action.operation==='dashboard.module.add'){
     const order=dashboardOrder(dashboard).filter(id=>dashboard.widgets.some(widget=>widget.id===id));const hidden=dashboard.widgets.find(widget=>widget.type===action.widgetType&&!order.includes(widget.id)),widget=hidden??createWidget(action.widgetType);if(!hidden){widget.instanceNumber=nextInstanceNumber(widget.type,dashboard.widgets);widget.placement=nextPlacement(widget.type,dashboard.widgets)}
     const nextOrder=[...order,widget.id],sizes={...(dashboard.dashboardLayout?.sizes??{}),[widget.id]:{width:widget.placement.width,height:widget.placement.height}},placements={...(dashboard.dashboardLayout?.placements??{}),[widget.id]:widget.placement};
-    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,widgets:hidden?owner.widgets:[...owner.widgets,widget],dashboardLayout:{order:nextOrder,sizes,placements}}:owner)});
+    if(dashboard.dashboardLayout?.positioned){
+     const bottom=Math.max(0,...order.map(id=>placements[id]?placements[id].y+placements[id].height:0));
+     placements[widget.id]={...widget.placement,x:0,y:bottom?bottom+28:0};
+    }
+    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,widgets:hidden?owner.widgets:[...owner.widgets,widget],dashboardLayout:{...owner.dashboardLayout,order:nextOrder,sizes,placements}}:owner)});
     return{operation:action.operation,status:'succeeded',summary:`Added ${widget.title||widget.type} to Dashboard.`,data:{widgetId:widget.id,type:widget.type},changed:true};
    }
    const order=dashboardOrder(dashboard).filter(id=>dashboard.widgets.some(widget=>widget.id===id)),sizes={...(dashboard.dashboardLayout?.sizes??{})},placements={...(dashboard.dashboardLayout?.placements??{})};
    if(action.operation==='dashboard.module.remove'){
     if(!dashboard.widgets.some(widget=>widget.id===action.widgetId)||!order.includes(action.widgetId))return clarification(action,'That module is not visible on the Dashboard.');
-    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{order:order.filter(id=>id!==action.widgetId),sizes,placements}}:owner)});
+    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{...owner.dashboardLayout,order:order.filter(id=>id!==action.widgetId),sizes,placements}}:owner)});
     return{operation:action.operation,status:'succeeded',summary:'Removed the module from Dashboard. Its saved widget data remains in the workspace.',changed:true};
    }
    const widget=dashboard.widgets.find(item=>item.id===action.widgetId);if(!widget||!order.includes(widget.id))return clarification(action,'That module is not visible on the Dashboard.');
    if(action.operation==='dashboard.module.reorder'){
     if(!order.includes(action.targetWidgetId))return clarification(action,'The target Dashboard module is no longer visible.');const next=order.filter(id=>id!==action.widgetId),target=next.indexOf(action.targetWidgetId);next.splice(target+(action.position==='after'?1:0),0,action.widgetId);
-    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{order:next,sizes,placements}}:owner)});
+    await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{...owner.dashboardLayout,order:next,sizes,placements}}:owner)});
     return{operation:action.operation,status:'succeeded',summary:`Moved ${widget.title||widget.type} ${action.position} ${dashboard.widgets.find(item=>item.id===action.targetWidgetId)?.title||'the selected module'}.`,changed:true};
    }
    const bounds=widgetCatalog[widget.type];if(action.width<bounds.minWidth||action.height<bounds.minHeight)return clarification(action,`That module needs to be at least ${bounds.minWidth} × ${bounds.minHeight} pixels.`);
    const size={width:action.width,height:action.height},oldPlacement=placements[widget.id]??widget.placement; sizes[widget.id]=size;placements[widget.id]={...oldPlacement,...size};
-   await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{order,sizes,placements}}:owner)});
+   await options.commitState({...options.getState(),workspaces:options.getState().workspaces.map(owner=>owner.id===dashboard.id?{...owner,dashboardLayout:{...owner.dashboardLayout,order,sizes,placements}}:owner)});
    return{operation:action.operation,status:'succeeded',summary:`Resized ${widget.title||widget.type} to ${size.width} × ${size.height}.`,changed:true};
   }
   if(action.operation==='group.list'){
