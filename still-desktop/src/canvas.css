@@ -119,14 +119,14 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .liquid-glass .widget-clock-popover{backdrop-filter:blur(18px);background:#111312f2;border-color:#ffffff33}
 
 .timer-widget{display:flex;flex-direction:column;align-items:center;gap:7px;min-height:0;overflow:auto;padding:9px 11px 11px;color:#f5f5f3;background:radial-gradient(ellipse at 50% 35%,#1b1b1b 0%,#101111 62%,#090a0a 100%)}
-.canvas-card .timer-widget{width:min(100%,760px);flex:1;align-self:center;justify-content:center;gap:clamp(12px,2vh,22px);padding:clamp(16px,3vh,32px) clamp(14px,3vw,32px)}
+.canvas-card .timer-widget{display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;align-items:stretch;width:100%;height:100%;flex:1;align-self:stretch;gap:clamp(10px,2vh,20px);padding:clamp(16px,3vh,28px) clamp(14px,3vw,32px) clamp(22px,4vh,36px)}
 .timer-widget-top{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:10px;color:#c9cbca;letter-spacing:.04em}
 .timer-widget-top span:last-child{font-size:8px;letter-spacing:.12em;color:#8d9291}
 .timer-mode-switch{display:flex;width:min(180px,72%);padding:2px;border:1px solid #454747;border-radius:13px;background:#151616}
 .timer-mode-switch button{flex:1;min-height:27px;padding:4px 9px;border:0;border-radius:10px;background:transparent;color:#f2f2f0;font-size:11px;transition:background-color .1s,color .1s}
 .timer-mode-switch button[aria-pressed=true]{background:#f5f5f3;color:#111212;box-shadow:none}
 .timer-duration-editor{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(64px,.75fr));grid-template-rows:1fr auto;align-items:center;column-gap:10px;row-gap:4px;width:min(100%,360px);min-height:150px;padding:9px 15px;border:1px solid #414444;border-radius:16px;background:linear-gradient(145deg,#1c1e1e,#101111 70%);}
-.canvas-card .timer-duration-editor{width:min(100%,440px);min-height:176px;padding:14px 20px}
+.canvas-card .timer-duration-editor{align-self:center;width:min(100%,440px);min-height:176px;padding:14px 20px}
 .timer-duration-readout{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;text-shadow:0 1px 2px #000}
 .timer-duration-readout strong{font-size:clamp(27px,8vw,43px);font-weight:500;letter-spacing:-.055em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:font-size .14s ease}
 .timer-duration-readout span{min-height:1em;color:#aeb1b0;font-size:9px;letter-spacing:.1em;text-align:center}
@@ -142,7 +142,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .timer-value-option:disabled{cursor:default}
 .timer-wheel-hint{grid-column:1/-1;color:#929897;font-size:8px;letter-spacing:.04em;text-align:center}
 .timer-widget-actions{display:grid;grid-template-columns:1fr 1.2fr 1fr .8fr;gap:4px;width:100%}
-.canvas-card .timer-widget-actions{width:min(100%,560px);gap:8px}
+.canvas-card .timer-widget-actions{align-self:end;width:min(100%,560px);gap:8px}
 .canvas-card .timer-widget-actions button{min-height:36px;padding:6px 10px;font-size:10px}
 .timer-widget-actions button{min-width:0;min-height:28px;padding:4px 5px;border:1px solid #5b5e5d;border-radius:9px;background:transparent;color:#f3f4f2;font-size:9px;white-space:nowrap;box-shadow:none;transition:background-color .1s}
 .timer-widget-actions button:hover:not(:disabled){background:#ffffff15}
