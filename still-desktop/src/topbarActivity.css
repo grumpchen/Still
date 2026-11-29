@@ -2,5 +2,6 @@
 .topbar-activity button{padding:5px 8px;font-size:11px;white-space:nowrap}
 .topbar-next-class{min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:190px}
 .topbar-timer{position:relative;flex:none}
-.topbar-timer-options{position:absolute;z-index:40;right:0;top:calc(100% + 6px);display:grid;gap:4px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);backdrop-filter:blur(20px)}
+.topbar-timer-options{position:fixed;inset:50px 10px auto auto;margin:0;gap:4px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);backdrop-filter:blur(20px)}
+.topbar-timer-options:popover-open{display:grid}
 @media(max-width:650px){.topbar-next-class{max-width:85px}}

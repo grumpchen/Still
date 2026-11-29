@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {resolveLocalClassStart} from './domain/courseEnvironments.ts';
 import type {WidgetInstance,WorkspaceState} from './domain/workspaces.ts';
 import {useLocale} from './localization.tsx';
@@ -16,7 +16,8 @@ export default function TopbarActivity({workspaces,saveStatus,openWorkspace,upda
   const zh=useLocale()==='zh-CN';
   const [now,setNow]=useState(Date.now);
   const [pausedId,setPausedId]=useState<string|null>(null);
-  const [timerOpen,setTimerOpen]=useState(false);
+  const timerPopover=useRef<HTMLDivElement>(null);
+  const timerPopupId=useId();
   const widgets=workspaces.flatMap(workspace=>workspace.widgets
     .filter(widget=>widget.type==='focus'||widget.clockPluginEnabled)
     .map(widget=>({workspace,widget})));
@@ -70,12 +71,11 @@ export default function TopbarActivity({workspaces,saveStatus,openWorkspace,upda
 
   return <div className="topbar-activity">
     {timer&&<div className="topbar-timer">
-      <button type="button" aria-expanded={timerOpen} aria-label={(zh?'计时器 ':'Timer ')+countdown}
-        onClick={()=>setTimerOpen(value=>!value)}>{countdown}{!timer.widget.end?' ⏸':''}</button>
-      {timerOpen&&<div className="topbar-timer-options" onKeyDown={event=>{if(event.key==='Escape')setTimerOpen(false)}}>
+      <button type="button" popoverTarget={timerPopupId} aria-label={(zh?'计时器 ':'Timer ')+countdown}>{countdown}{!timer.widget.end?' ⏸':''}</button>
+      <div id={timerPopupId} ref={timerPopover} popover="auto" className="topbar-timer-options">
         <button type="button" onClick={toggleTimer}>{timer.widget.end?(zh?'暂停':'Pause'):(zh?'继续':'Resume')}</button>
-        <button type="button" onClick={()=>{setTimerOpen(false);openWorkspace(timer.workspace.id)}}>{zh?'打开工作区':'Open workspace'}</button>
-      </div>}
+        <button type="button" onClick={()=>{timerPopover.current?.hidePopover();openWorkspace(timer.workspace.id)}}>{zh?'打开工作区':'Open workspace'}</button>
+      </div>
     </div>}
     {upcoming&&<button type="button" className="topbar-next-class" title={upcoming.title}
       onClick={()=>openWorkspace(upcoming.id)}>

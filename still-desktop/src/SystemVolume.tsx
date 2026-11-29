@@ -11,6 +11,7 @@ export default function SystemVolume(){
   const [state,setState]=useState<VolumeState|null>(null);
   const [draft,setDraft]=useState<number|null>(null);
   const [error,setError]=useState(false);
+  const [writeBusy,setWriteBusy]=useState(false);
   const pending=useRef(0);
   const writes=useRef(Promise.resolve());
   const wanted=useRef<number|null>(null);
@@ -37,6 +38,7 @@ export default function SystemVolume(){
 
   function apply(patch:Partial<VolumeState>){
     pending.current++;
+    setWriteBusy(true);
     writes.current=writes.current.then(async()=>{
       try{
         const current=await invoke<VolumeState>('system_volume',patch);
@@ -45,7 +47,10 @@ export default function SystemVolume(){
         if(alive.current)setError(true);
       }finally{
         pending.current--;
-        if(alive.current&&!pending.current&&wanted.current===null)setDraft(null);
+        if(alive.current&&!pending.current){
+          setWriteBusy(false);
+          if(wanted.current===null)setDraft(null);
+        }
       }
     });
   }
@@ -61,7 +66,7 @@ export default function SystemVolume(){
   const muteLabel=state?.muted?(zh?'取消静音':'Unmute'):(zh?'静音':'Mute');
   const volumeLabel=zh?'系统音量':'System volume';
   return <div className="system-volume" role="group" aria-label={volumeLabel}>
-    <button type="button" disabled={!state} aria-label={muteLabel} title={muteLabel}
+    <button type="button" disabled={!state||writeBusy} aria-label={muteLabel} title={muteLabel}
       aria-pressed={state?.muted??false} onClick={()=>state&&apply({muted:!state.muted})}>
       {state?.muted?'🔇':'🔊'}
     </button>
