@@ -99,12 +99,20 @@ jobs:
         working-directory: still-desktop
         run: node scripts/windows-workbench-smoke.mjs --exe src-tauri/target/release/still-desktop.exe --artifact-dir ../artifacts/windows-smoke
 
+      - name: Native Windows tray automation smoke
+        if: ${{ !cancelled() && steps.executable.conclusion == 'success' }}
+        timeout-minutes: 4
+        working-directory: still-desktop
+        run: node scripts/windows-workbench-smoke.mjs --exe src-tauri/target/release/still-desktop.exe --artifact-dir ../artifacts/windows-automation --automation-only
+
       - name: Upload native smoke evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: still-native-smoke-${{ github.sha }}
-          path: artifacts/windows-smoke
+          path: |
+            artifacts/windows-smoke
+            artifacts/windows-automation
           if-no-files-found: warn
           retention-days: 14
 

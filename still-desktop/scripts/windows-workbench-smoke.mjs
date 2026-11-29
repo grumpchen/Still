@@ -19,6 +19,7 @@ const MAX_CAPTURED_PROCESS_LOG=6_000;
 function parseArgs(argv){
  const args={};
  for(let i=0;i<argv.length;i++){
+  if(argv[i]==='--automation-only'){args.automationOnly=true;continue}
   if(argv[i]==='--exe'||argv[i]==='--artifact-dir'||argv[i]==='--port'){
    const key=argv[i].slice(2).replaceAll('-','');const value=argv[++i];
    if(!value)throw new Error(`Missing value for ${argv[i-1]}`);args[key]=value;
@@ -28,7 +29,7 @@ function parseArgs(argv){
  if(!args.artifactdir)throw new Error('Pass the artifact output directory with --artifact-dir <path>.');
  args.port=args.port?Number(args.port):DEFAULT_PORT;
  if(!Number.isSafeInteger(args.port)||args.port<1024||args.port>65535)throw new Error('--port must be an integer from 1024 through 65535.');
- return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port};
+ return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port,automationOnly:!!args.automationOnly};
 }
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function withTimeout(label,operation,timeoutMs){
@@ -159,12 +160,12 @@ async function main(){
    const state=await page.evaluate(()=>{
     const stored=localStorage.getItem('still-workspace-v2');
     let workspace=null;try{workspace=stored?JSON.parse(stored):null}catch{}
-    const dashboard=workspace?.workspaces?.find(item=>item.role==='dashboard');
+    const dashboard=workspace?.workspaces?.find(item=>item.role==='library')??workspace?.workspaces?.find(item=>item.role==='dashboard');
     const activeWorkspace=document.querySelector('.nav button[aria-current="page"]')?.getAttribute('aria-label')??'';
     const dashboardSurface=document.querySelector('.dashboard-home')?.closest('.workspace-surface');
     return{version:workspace?.version??null,activeId:workspace?.activeId??null,dashboardId:dashboard?.id??null,activeWorkspace,dashboardElement:!!document.querySelector('.dashboard-home'),dashboardSurfaceVisible:!!dashboardSurface&&!dashboardSurface.hidden,title:document.title};
    });
-   const activeDashboard=state.dashboardId?state.activeId===state.dashboardId:/dashboard/i.test(state.activeWorkspace);
+   const activeDashboard=state.dashboardId?state.activeId===state.dashboardId:/dashboard|library/i.test(state.activeWorkspace);
    if(!activeDashboard||!state.dashboardElement||!state.dashboardSurfaceVisible)throw new Error(`Dashboard was not the active rendered workspace. Observed app state: ${JSON.stringify(state)}`);
    const fullscreen=await pollUntil('native fullscreen startup',async()=>await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('plugin:window|is_fullscreen',{label:'main'})),10_000);
    if(fullscreen!==true)throw new Error(`Dashboard startup did not result in a fullscreen native window. is_fullscreen=${JSON.stringify(fullscreen)}`);
@@ -177,6 +178,7 @@ async function main(){
    return status;
   });
 
+  if(!options.automationOnly){
   await check('current-files-ai-create-rename',async()=>{
    const inbox=await page.evaluate(()=>window.__TAURI_INTERNALS__.invoke('files_still_inbox',{id:'smoke-files-context'}));
    const sample=await mkdtemp(path.join(inbox.path,'workbench-smoke-'));
@@ -300,6 +302,8 @@ async function main(){
     if(program)await rm(program,{force:true}).catch(()=>{});
    }
   });
+
+  }
 
   await check('create-tray-layout-rule-through-ui',async()=>{
    await page.evaluate(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
