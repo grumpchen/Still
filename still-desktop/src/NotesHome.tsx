@@ -1,8 +1,10 @@
-import {useRef,useState} from 'react';
+import {createContext,useRef,useState,type ReactNode} from 'react';
 import {noteHistoryIdentity,noteHistoryKey,type NoteHistoryEntry,type NoteHistoryIdentity} from './domain/noteHistory.ts';
 import {createNoteDocument,NOTE_DOCUMENT_TEXT_LIMIT,type NoteDocument} from './domain/noteDocuments.ts';
 import {useT} from './localization.tsx';
 import {notesLibrary} from './platform/notesLibrary.ts';
+
+export const NotesHomeContent = createContext<(() => ReactNode) | null>(null);
 
 function markdownFile(entry:NoteHistoryEntry){
  return entry.markdownName??(/\.(?:md|markdown)$/i.test(entry.document.sourcePath??'')?entry.document.sourcePath:undefined);

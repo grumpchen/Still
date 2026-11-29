@@ -407,3 +407,7 @@ dialog:has(.shared-notes-home){width:min(870px,calc(100vw - 36px));max-width:non
 .flashcards-widget-footer details{position:relative}
 .flashcards-widget-footer details>button{position:absolute;z-index:2;bottom:calc(100% + 5px);left:0;white-space:nowrap}
 @media(max-width:560px){.flashcards-widget-tools{grid-template-columns:minmax(0,1fr) auto}.flashcards-widget-tools .flashcard-deck-select:first-child{grid-column:1/-1}}
+
+.note-home-tab-content{container-type:inline-size;flex:1;min-height:0;overflow:auto;background:var(--surface);color:var(--text)}
+.note-storage .note-home-toggle{margin-inline-end:8px}
+@container (max-width:560px){.note-home-tab-content .shared-notes-layout.has-note{grid-template-columns:minmax(0,1fr)}}
