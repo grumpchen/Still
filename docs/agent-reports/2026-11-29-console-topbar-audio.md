@@ -22,7 +22,9 @@
 
 - 22 automation tests passed, including one execution per due 15-second interval and simulated native tray ticks.
 - The reported bounded chat request parses into four scheduled intervals.
-- TypeScript passed on the audio branch before final integration. Windows compilation and live audio or tray verification are tracked separately.
+- Five focused Chromium flows passed: repeated chat with stop, click/open trigger with chat closed, capture filing once, scheduled layout application without workspace switching, and Run due now through Settings.
+- TypeScript passed on the audio branch before final integration. Windows Actions run 46278341686 built the audio branch's first candidate. Run 46278747972 includes the dedicated native tray smoke and audio ACL.
+- The current Windows workflow still reports failures in the broader frontend regression suite.
 
 ## Handoff
 
