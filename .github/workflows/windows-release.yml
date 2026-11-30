@@ -73,12 +73,9 @@ jobs:
           prerelease: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
+          body_path: docs/release-notes/workbench-preview-13.md
+          append_body: true
           body: |
-            Still ${{ steps.release-asset.outputs.tag }} includes the latest workbench updates from the tested source branch.
-
-            - Rules are now available in Settings; the top bar no longer has a separate Rules button.
-            - AI actions that open Rules and AI requests to create a rule open the Rules page in Settings.
-            - The existing automation runner and system tray option are preserved.
 
             Windows x64 SHA-256: `${{ steps.release-asset.outputs.sha256 }}`
 
