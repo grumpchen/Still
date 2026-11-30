@@ -779,6 +779,7 @@ export function assistantResizeClarification(text:string,workspace:Workspace,sel
   return assistantResizeTargets(text,workspace,selectedIds).length===1?null:'Which expanded widget should I resize? Name or select one widget.';
 }
 export function validateAssistantLayoutIntent(text:string,workspace:Workspace,items:LayoutItem[],selectedIds:string[]):void{
+  if(assistantFillWorkspaceRequested(text))return;
   if(!assistantResizeRequested(text)){
     if(items.some(item=>{const original=workspace.widgets.find(widget=>widget.id===item.id);return original&&(item.width!==original.placement.width||item.height!==original.placement.height)}))throw new Error('The arrangement changed widget sizes without a resize request. Nothing was changed.');
     return;
@@ -796,7 +797,65 @@ export function assistantLayoutRequested(text:string):boolean{
   if(isQuestionOrExplanation(text)||unsupportedAssistantRequest(text)||assistantActionRequest(text).length)return false;
   // Managing a saved layout needs template IDs, not a proposal of canvas coordinates.
   if(/\b(?:save|apply|append|replace|delete|remove|rename|duplicate|find|list|load|show|restore|use)\b[^.!?]*\blayouts?\b/i.test(text))return false;
-  return assistantResizeRequested(text)||/\b(?:arrange|layout|rearrange|organize|organise|snap|tile|reposition)\b/i.test(text)||/\b(?:move|place|position)\b[\s\S]{0,100}\b(?:widget|widgets|card|cards|next to|above|below|left of|right of)\b/i.test(text);
+  return assistantResizeRequested(text)||assistantFillWorkspaceRequested(text)||/\b(?:arrange|layout|rearrange|organize|organise|snap|tile|reposition)\b/i.test(text)||/\b(?:move|place|position)\b[\s\S]{0,100}\b(?:widget|widgets|card|cards|next to|above|below|left of|right of)\b/i.test(text);
+}
+export function assistantFillWorkspaceRequested(text:string):boolean{
+  if(isQuestionOrExplanation(text))return false;
+  const fullArea=/\b(?:all|entire|whole|full|available|remaining)\b[\s\S]{0,24}\b(?:space|workspace|canvas|area)\b/i;
+  const takingSpace=/\b(?:fill|use|occupy|tak(?:e|es|en|ing)(?:\s+up)?)\b[\s\S]{0,64}/i;
+  return takingSpace.test(text)&&fullArea.test(text)
+    ||/\bmake\b[\s\S]{0,48}\b(?:fill|use|occupy|tak(?:e|es|en|ing)(?:\s+up)?)\b[\s\S]{0,48}/i.test(text)&&fullArea.test(text);
+}
+
+/** Tile every expanded widget across the usable canvas with balanced sizes and clear gutters. */
+export function fillWorkspaceLayout(workspace:Workspace,width:number,height:number):LayoutItem[]{
+  const widgets=workspace.widgets.filter(widget=>!widget.minimized);
+  if(!widgets.length)throw new Error('There are no expanded widgets to arrange. Nothing was changed.');
+  if(workspace.widgets.some(widget=>widget.minimized))throw new Error('Restore minimized widgets before filling the whole workspace. Nothing was changed.');
+  const locked=widgets.filter(widget=>widget.lockPluginEnabled&&widget.locked);
+  if(locked.length){
+    const names=locked.slice(0,4).map(widgetLabel).join(', '),more=locked.length>4?` and ${locked.length-4} more`:'';
+    throw new Error(`Unlock ${names}${more} before filling the workspace. Nothing was changed.`);
+  }
+  const margin=20,gap=16,targetAspect=1.55,availableWidth=width-margin*2,availableHeight=height-margin*2;
+  if(availableWidth<=0||availableHeight<=0)throw new Error('The workspace is too small to arrange widgets. Nothing was changed.');
+  const requirements=widgets.map(widget=>({widget,
+    minimumWidth:Math.max(widgetCatalog[widget.type].minWidth,widget.appPanelOpen?widget.appMinWidth??0:0),
+    minimumHeight:Math.max(widgetCatalog[widget.type].minHeight,widget.appPanelOpen?widget.appMinHeight??0:0),
+  })).sort((a,b)=>b.minimumWidth*b.minimumHeight-a.minimumWidth*a.minimumHeight||b.minimumWidth-a.minimumWidth||b.minimumHeight-a.minimumHeight);
+  const maxColumns=Math.min(widgets.length,Math.max(8,Math.ceil(Math.sqrt(widgets.length*width/height)*2)));
+  let best:LayoutItem[]|null=null,bestScore=Number.POSITIVE_INFINITY;
+  for(let columns=1;columns<=maxColumns;columns++){
+    const rowCounts=Array.from({length:Math.floor(widgets.length/columns)},()=>columns);
+    if(widgets.length%columns)rowCounts.push(widgets.length%columns);
+    const rawHeights=rowCounts.map(count=>((availableWidth-gap*(count-1))/count)/targetAspect);
+    const usableHeight=availableHeight-gap*(rowCounts.length-1),rawTotal=rawHeights.reduce((sum,item)=>sum+item,0);
+    if(usableHeight<=0||rawTotal<=0)continue;
+    const rowHeights=rawHeights.map(item=>Math.floor(item/rawTotal*usableHeight));
+    rowHeights[rowHeights.length-1]+=usableHeight-rowHeights.reduce((sum,item)=>sum+item,0);
+    let y=margin;const slots:Array<{x:number;y:number;width:number;height:number;score:number}>=[];
+    rowCounts.forEach((count,row)=>{
+      const cellWidth=Math.floor((availableWidth-gap*(count-1))/count),cellHeight=rowHeights[row];
+      for(let column=0;column<count;column++){
+        const x=margin+column*(cellWidth+gap),aspect=cellWidth/cellHeight;
+        slots.push({x,y,width:cellWidth,height:cellHeight,score:Math.abs(Math.log(aspect/targetAspect))});
+      }
+      y+=cellHeight+gap;
+    });
+    if(slots.length<widgets.length)continue;
+    const free=[...slots],items:LayoutItem[]=[];let fits=true;
+    for(const requirement of requirements){
+      const eligible=free.map((slot,index)=>({slot,index})).filter(({slot})=>slot.width>=requirement.minimumWidth&&slot.height>=requirement.minimumHeight)
+        .sort((a,b)=>(a.slot.width*a.slot.height-b.slot.width*b.slot.height)||a.slot.score-b.slot.score);
+      const choice=eligible[0];if(!choice){fits=false;break}
+      const [slot]=free.splice(choice.index,1);items.push({id:requirement.widget.id,x:slot.x,y:slot.y,width:slot.width,height:slot.height});
+    }
+    if(!fits)continue;
+    const score=rowHeights.reduce((sum,item,index)=>sum+Math.abs(Math.log(((availableWidth-gap*(rowCounts[index]-1))/rowCounts[index])/item/targetAspect)),0);
+    if(score<bestScore){best=items;bestScore=score;}
+  }
+  if(!best)throw new Error('The current canvas cannot fit every widget at its minimum size. Enlarge the workspace or reduce the number of widgets, then try again. Nothing was changed.');
+  return best;
 }
 export function unsupportedAssistantRequest(text:string):'clear_tray'|'delete_widgets'|'delete_workspace'|null{
   if(isQuestionOrExplanation(text)||isAssistantBulkExclusionRequest(text))return null;

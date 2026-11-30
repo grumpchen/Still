@@ -78,6 +78,48 @@ test('assistant refines a layout across turns, applies it, and saves the real wo
  })).toBe(40);
 });
 
+test('Still AI tiles widgets to fill the canvas and previews it without a provider request',async({page})=>{
+ const state=createInitialState(),workspace=state.workspaces.find(item=>item.name==='Design')!;
+ workspace.widgets=workspace.widgets.filter(widget=>['notes','files','focus'].includes(widget.type)).slice(0,3);
+ for(const widget of workspace.widgets){widget.lockPluginEnabled=false;widget.locked=false;widget.minimized=false}
+ await mockAssistant(page);
+ await page.addInitScript(state=>{
+  localStorage.setItem('still-workspace-v2',JSON.stringify(state));
+  localStorage.setItem('still-first-run-tutorial-v1','done');
+  localStorage.setItem('still-assistant-share-workspace-image','false');
+ },state);
+ await page.setViewportSize({width:1440,height:1000});
+ await page.goto('/design-preview.html');
+ await openDesignWorkspace(page);
+ await page.evaluate(()=>{
+  const ipc=(window as any).__TAURI_INTERNALS__,original=ipc.invoke;
+  (window as any).assistantProviderCalls=0;
+  ipc.invoke=(command:string,args:any)=>{
+   if(command==='assistant_chat')(window as any).assistantProviderCalls++;
+   return original(command,args);
+  };
+ });
+ await page.evaluate(()=>window.dispatchEvent(new Event('still-open-assistant')));
+ const assistant=page.locator('#ai-sidebar'),input=assistant.getByLabel('Message Still AI');
+ await input.fill('Make them take all the space');
+ await input.press('Enter');
+ const preview=assistant.getByLabel('Proposed layout');
+ await expect(preview).toBeVisible();
+ const rects=await preview.locator('svg rect').evaluateAll(nodes=>nodes.slice(1).map(node=>({
+  x:Number(node.getAttribute('x')),y:Number(node.getAttribute('y')),
+  width:Number(node.getAttribute('width')),height:Number(node.getAttribute('height')),
+ })));
+ const [canvasWidth,canvasHeight]=((await preview.locator('svg').getAttribute('viewBox'))??'0 0 0 0').split(' ').map(Number).slice(2);
+ expect(rects).toHaveLength(workspace.widgets.length);
+ expect(Math.min(...rects.map(item=>item.x))).toBe(20);
+ expect(Math.min(...rects.map(item=>item.y))).toBe(20);
+ expect(Math.max(...rects.map(item=>item.x+item.width))).toBeGreaterThanOrEqual(canvasWidth-21);
+ expect(Math.max(...rects.map(item=>item.y+item.height))).toBe(canvasHeight-20);
+ await preview.getByRole('button',{name:'Apply layout',exact:true}).click();
+ await expect(assistant).toContainText('Applied this workspace layout.');
+ expect(await page.evaluate(()=>(window as any).assistantProviderCalls)).toBe(0);
+});
+
 test('Still AI repeats a general request with fresh workspace context and can stop',async({page})=>{
  const state=createInitialState(),workspace=state.workspaces.find(item=>item.name==='Design')!;
  const note=workspace.widgets.find(widget=>widget.type==='notes')!;
