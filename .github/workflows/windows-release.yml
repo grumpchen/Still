@@ -73,7 +73,7 @@ jobs:
           prerelease: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
-          body_path: docs/release-notes/workbench-preview-13.md
+          body_path: docs/release-notes/workbench-preview-14.md
           append_body: true
           body: |
 

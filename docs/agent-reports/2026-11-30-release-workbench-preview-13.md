@@ -1,20 +1,20 @@
-# Task: Release workbench preview 13
+# Task: Prepare workbench preview 13 release
 
 - Agent: Codex
 - Time: 2026-11-30T16:19:00+08:00
 
 ## Done
 - Prepared release notes covering every accumulated change since Preview 12.
-- Updated the Windows prerelease workflow to publish those notes with the executable and checksum.
+- Preview 13 CI failed during Windows Rust test compilation because a popup-scan vector type was unspecified; no executable was published.
 
 ## Files
 - `.github/workflows/windows-release.yml`
-- `docs/release-notes/workbench-preview-13.md`
+- `docs/release-notes/workbench-preview-14.md`
 
 ## Checks
 - `pnpm check` passed.
 - The release workflow's 103 focused frontend tests passed locally.
-- Release CI will run TypeScript, focused frontend, Rust, and Windows build checks.
+- TypeScript and all 103 focused frontend tests passed locally and in Preview 13 CI.
 
 ## Handoff
-- Publish from the exact task branch tip after committing these release notes. Report the CI result and direct/proxy executable links.
+- The Rust compile issue is fixed for Preview 14; report its CI result and direct/proxy executable links.

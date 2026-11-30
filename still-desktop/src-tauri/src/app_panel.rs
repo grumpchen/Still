@@ -524,7 +524,7 @@ pub(crate) fn ordered_windows(app:&AppHandle)->Option<Vec<usize>>{
   }
   windows::core::BOOL(1)
  }
- let mut popup_scan=(chrome,Vec::new());
+ let mut popup_scan=(chrome,Vec::<usize>::new());
  unsafe{let _=EnumWindows(Some(collect),LPARAM(&mut popup_scan as *mut _ as isize));}
  // Reapply the popup stack last, preserving its existing order.
  order.extend(popup_scan.1.into_iter().rev());
