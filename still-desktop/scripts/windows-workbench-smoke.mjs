@@ -7,6 +7,7 @@ import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {chromium} from '@playwright/test';
 
 const execFileAsync=promisify(execFile);
@@ -30,6 +31,11 @@ function parseArgs(argv){
  args.port=args.port?Number(args.port):DEFAULT_PORT;
  if(!Number.isSafeInteger(args.port)||args.port<1024||args.port>65535)throw new Error('--port must be an integer from 1024 through 65535.');
  return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port,automationOnly:!!args.automationOnly};
+}
+async function verifyAttachedChromeDownloads(hwnd){
+ const script=fileURLToPath(new URL('./windows-chrome-downloads-smoke.ps1',import.meta.url));
+ const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-Hwnd',String(hwnd)],{timeout:20_000,windowsHide:true});
+ return stdout.trim();
 }
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function withTimeout(label,operation,timeoutMs){
@@ -61,7 +67,7 @@ function summarizeSmokeCheck(check){
   case'native-runtime-status':return{name:check.name,status:check.status,details:{runtimeId:boundedText(details.runtimeId),latestSequence:details.latestSequence,tickIntervalMs:details.tickIntervalMs,trayAvailable:details.trayAvailable,trayError:boundedText(details.trayError),mainWindowVisible:details.mainWindowVisible,hiddenToTray:details.hiddenToTray}};
   case'console-controls':return{name:check.name,status:check.status,details:{defaultTab:details.defaultTab,taskStatusToggle:details.taskStatusToggle,workspaceSwitch:details.workspaceSwitch}};
   case'current-files-ai-create-rename':return{name:check.name,status:check.status,details:{created:details.created,renamed:details.renamed,clarified:details.clarified,pdfPreview:details.pdfPreview}};
-  case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceName:boundedText(details.workspaceName),embedded:details.embedded}};
+  case'ai-open-installed-chrome':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle),workspaceName:boundedText(details.workspaceName),embedded:details.embedded,downloadsTitle:boundedText(details.downloadsTitle)}};
   case'ai-open-downloaded-app':return{name:check.name,status:check.status,details:{windowTitle:boundedText(details.windowTitle)}};
   case'create-tray-layout-rule-through-ui':return{name:check.name,status:check.status,details:{ruleId:boundedText(details.ruleId),trigger:details.trigger,action:details.action,targetName:boundedText(details.targetName),beforeWidgetIds:boundedIds(details.beforeWidgetIds),savedLayout:details.savedLayout?{id:boundedText(details.savedLayout.id),name:boundedText(details.savedLayout.name),widgetTypes:boundedIds(details.savedLayout.widgetTypes)}:null,receiptCountBeforeHide:details.receiptCountBeforeHide,hiddenExecutionNotYetDue:details.hiddenExecutionNotYetDue,createdThrough:details.createdThrough}};
   case'hidden-window-native-tick-delivery':{
@@ -293,8 +299,12 @@ async function main(){
    const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
    if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();
+   const downloadsTitle=await verifyAttachedChromeDownloads(identity.hwnd);
+   const current=await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id);
+   if(current.hwnd!==identity.hwnd||current.pid!==identity.pid)throw new Error('Chrome changed window identity when opening Downloads.');
+   await chromeHost.waitFor({timeout:10_000});
    await switchUsingConsole('Library');
-   return{windowTitle:'Google Chrome',workspaceName:workspace.name,embedded:true};
+   return{windowTitle:'Google Chrome',workspaceName:workspace.name,embedded:true,downloadsTitle};
   });
 
   await check('ai-open-downloaded-app',async()=>{

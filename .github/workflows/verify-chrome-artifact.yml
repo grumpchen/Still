@@ -1,0 +1,41 @@
+name: Verify Chrome Downloads on Windows
+on:
+  push:
+    branches: [agent/codex/chrome-downloads]
+    paths: [.github/workflows/verify-chrome-artifact.yml, still-desktop/scripts/windows-workbench-smoke.mjs]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install smoke dependencies
+        working-directory: still-desktop
+        run: pnpm install --frozen-lockfile
+      - name: Download and verify the built executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/grumpchen/Still/actions/artifacts/15328991804/zip > candidate.zip
+
+          if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne '80d06e5eb1ece9fa452da349d15f8fea03ab0a45a892ce1b0da20d394f589dec') { throw 'Unexpected released executable checksum.' }
+          $expected = (Get-Content candidate/still-desktop.exe.sha256).Split(' ')[0]
+          if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne $expected) { throw 'Unexpected executable checksum.' }
+      - name: Native Windows workbench smoke
+        timeout-minutes: 5
+        working-directory: still-desktop
+        run: node scripts/windows-workbench-smoke.mjs --exe ../candidate/still-desktop.exe --artifact-dir ../artifacts/windows-smoke
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: native-chrome-verification
+          path: artifacts/windows-smoke
