@@ -32,9 +32,9 @@ function parseArgs(argv){
  if(!Number.isSafeInteger(args.port)||args.port<1024||args.port>65535)throw new Error('--port must be an integer from 1024 through 65535.');
  return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port,automationOnly:!!args.automationOnly};
 }
-async function verifyAttachedChromeDownloads(hwnd){
+async function verifyAttachedChromeDownloads(hwnd,artifactDir){
  const script=fileURLToPath(new URL('./windows-chrome-downloads-smoke.ps1',import.meta.url));
- const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-Hwnd',String(hwnd)],{timeout:20_000,windowsHide:true});
+ const {stdout}=await execFileAsync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-Hwnd',String(hwnd),'-Screenshot',path.join(artifactDir,'chrome-downloads')],{timeout:20_000,windowsHide:true});
  return stdout.trim();
 }
 function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
@@ -299,7 +299,7 @@ async function main(){
    const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
    if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();
-   const downloadsTitle=await verifyAttachedChromeDownloads(identity.hwnd);
+   const downloadsTitle=await verifyAttachedChromeDownloads(identity.hwnd,options.artifactDir);
    const current=await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id);
    if(current.hwnd!==identity.hwnd||current.pid!==identity.pid)throw new Error('Chrome changed window identity when opening Downloads.');
    await chromeHost.waitFor({timeout:10_000});
