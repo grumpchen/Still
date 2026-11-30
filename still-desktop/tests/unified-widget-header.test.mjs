@@ -32,16 +32,14 @@ test('Apps omits its PNG context action and header resize controls while keeping
  assert.match(canvas,/className="widget-resize"/);
 });
 
-test('Group uses the shared header and places its expand control last inside the header controls',()=>{
+test('Group uses one rounded minimize control to collapse and expand its canvas card',()=>{
  const canvas=source('../src/WorkspaceCanvas.tsx');
  const styles=source('../src/canvas.css');
  assert.doesNotMatch(canvas,/group-collapsed-head/);
  assert.match(canvas,/group-widget-count/);
- const controls=canvas.indexOf('className="widget-controls"');
- const expand=canvas.indexOf('className="group-collapse-toggle"');
- const close=canvas.indexOf('</div>',expand);
- assert.ok(controls>=0&&expand>controls&&close>expand,'Group expand control belongs inside shared controls');
- assert.doesNotMatch(canvas,/widget-controls[\s\S]{0,800}<\/div>\}\{w\.type==='group'&&/);
+ assert.match(canvas,/w\.type==='group'&&w\.groupId\?<button type="button" data-capture-ignore aria-label=\{groupCollapsed\?t\('expandGroup'\):t\('collapseGroup'\)\}/);
+ assert.doesNotMatch(canvas,/group-collapse-toggle/,'the duplicate chevron control is removed');
+ assert.match(styles,/\.canvas-card\.group-collapsed\{border-radius:22px\}/);
  assert.match(styles,/\.canvas-card\.group-collapsed::before/);
  assert.match(styles,/\.canvas-card\.group-collapsed \.widget-content/);
  assert.doesNotMatch(styles,/group-collapsed-head/);

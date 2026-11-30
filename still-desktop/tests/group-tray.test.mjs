@@ -244,7 +244,7 @@ test('canvas widgets can target Group cards while ordinary tray buttons remain n
  assert.match(canvas,/function canvasGroupTarget\(/);
  assert.match(canvas,/saveToGroup\(moved,canvasTarget,true\)/);
  assert.match(canvas,/trayDropDecision\(\{source:'widget',widgetType:g\.type,\.\.\.target\}\)/);
- assert.match(canvas,/group-collapse-toggle/);assert.match(canvas,/collectedWidgetCount\(group\)/);
+ assert.doesNotMatch(canvas,/group-collapse-toggle/);assert.match(canvas,/collectedWidgetCount\(group\)/);
  assert.match(canvas,/aria-expanded=\{!groupCollapsed\}/);assert.match(styles,/\.canvas-card\.group-collapsed::before/);assert.match(styles,/\.canvas-card\.group-collapsed \.widget-content/);
 });
 

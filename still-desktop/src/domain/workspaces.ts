@@ -477,9 +477,10 @@ function checkedWidget(value: unknown): WidgetInstance {
   const checkedAppMinSize=(size:unknown,minimum:number):number|undefined=>item.type==='apps'&&checkedAppKey&&typeof size==='number'&&Number.isFinite(size)&&size>=minimum&&size<=3000?Math.ceil(size):undefined;
   const appMinWidth=checkedAppMinSize(item.appMinWidth,widgetCatalog.apps.minWidth),appMinHeight=checkedAppMinSize(item.appMinHeight,widgetCatalog.apps.minHeight);
   const restorePlacement=item.minimized===true?checkedRestorePlacement(item.type as WidgetType,item.restorePlacement):null;
-  const minimized=item.minimized===true&&restorePlacement!==null;
-  const groupCollapsed=item.type==='group'&&item.groupCollapsed===true;
-  const groupExpandedPlacement=item.type==='group'?(checkedRestorePlacement('group',item.groupExpandedPlacement)??(groupCollapsed?placement('group',{x:(item.placement as Placement|undefined)?.x,y:(item.placement as Placement|undefined)?.y}):null)):null;
+  const legacyMinimizedGroup=item.type==='group'&&item.minimized===true&&restorePlacement!==null;
+  const minimized=item.minimized===true&&restorePlacement!==null&&!legacyMinimizedGroup;
+  const groupCollapsed=item.type==='group'&&(item.groupCollapsed===true||legacyMinimizedGroup);
+  const groupExpandedPlacement=item.type==='group'?(checkedRestorePlacement('group',legacyMinimizedGroup?restorePlacement:item.groupExpandedPlacement)??(groupCollapsed?placement('group',{x:(item.placement as Placement|undefined)?.x,y:(item.placement as Placement|undefined)?.y}):null)):null;
   const checkedPlacement=minimized?compactPlacement(item.placement):groupCollapsed?constrainGroupCollapsedPlacement(item.placement as Placement,20000,20000):placement(item.type as WidgetType,item.placement);
   if(checkedAppPanelOpen&&!minimized){if(appMinWidth!==undefined)checkedPlacement.width=Math.max(checkedPlacement.width,appMinWidth);if(appMinHeight!==undefined)checkedPlacement.height=Math.max(checkedPlacement.height,appMinHeight)}
   if (item.text !== undefined && typeof item.text !== 'string') throw new Error('Invalid note');
