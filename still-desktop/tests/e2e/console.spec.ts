@@ -144,3 +144,32 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
   await expect.poll(async()=> (await saved()).workspaces.flatMap((workspace:any)=>workspace.widgets)
     .filter((widget:any)=>widget.type==='notes').every((widget:any)=>!widget.clockPluginEnabled)).toBe(true);
 });
+
+test('Console drag follows the grab point and can reverse and regrab',async({page})=>{
+  await page.setViewportSize({width:1280,height:900});
+  await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+  await page.goto('/design-preview.html');
+  await page.getByRole('button',{name:'Open Console',exact:true}).click();
+  const panel=page.getByRole('dialog',{name:'Console',exact:true});
+  const start=(await panel.boundingBox())!;
+  const grab={x:start.x+100,y:start.y+16};
+  await page.mouse.move(grab.x,grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x-110,grab.y+35,{steps:5});
+  await expect.poll(async()=>Math.round((await panel.boundingBox())!.x)).toBe(Math.round(start.x-110));
+  await page.mouse.move(grab.x-35,grab.y+12,{steps:4});
+  await page.mouse.up();
+  const released=(await panel.boundingBox())!;
+  expect(released.x).toBeCloseTo(start.x-35,0);
+  expect(released.y).toBeCloseTo(start.y+12,0);
+
+  await page.mouse.move(released.x+100,released.y+16);
+  await page.mouse.down();
+  await page.mouse.move(0,0,{steps:4});
+  await page.mouse.up();
+  const clamped=(await panel.boundingBox())!;
+  expect(clamped.x).toBeCloseTo(0,0);
+  expect(clamped.y).toBeCloseTo(0,0);
+  await panel.getByRole('tab',{name:'Plugins',exact:true}).click();
+  await expect(panel.getByRole('checkbox',{name:'Clock Timer enabled',exact:true})).toBeChecked();
+});

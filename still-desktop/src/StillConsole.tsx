@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {useLocale,useT} from './localization.tsx';
 import {Icon} from './Icon.tsx';
 import type {AssistantActivity} from './AssistantPanel.tsx';
@@ -41,32 +41,52 @@ export default function StillConsole(props:Props){
  const [widgetPage,setWidgetPage]=useState<'instances'|'types'>('instances');
  const [instructionDrafts,setInstructionDrafts]=useState<Record<string,string|undefined>>({});
  const panel=useRef<HTMLElement>(null);
- const drag=useRef<{x:number;y:number;left:number;top:number}|null>(null);
- const [position,setPosition]=useState<{left:number;top:number}|null>(null);
+ const drag=useRef<{pointerId:number;x:number;y:number;left:number;top:number;width:number;height:number;dx:number;dy:number}|null>(null);
+ const dragFrame=useRef(0);
+ useEffect(()=>()=>cancelAnimationFrame(dragFrame.current),[]);
+
+ function trackDrag(event:PointerEvent<HTMLElement>){
+  const gesture=drag.current;
+  if(!gesture||gesture.pointerId!==event.pointerId)return;
+  const maxLeft=Math.max(0,window.innerWidth-gesture.width);
+  const maxTop=Math.max(0,window.innerHeight-gesture.height);
+  gesture.dx=Math.min(maxLeft,Math.max(0,gesture.left+event.clientX-gesture.x))-gesture.left;
+  gesture.dy=Math.min(maxTop,Math.max(0,gesture.top+event.clientY-gesture.y))-gesture.top;
+  if(!dragFrame.current)dragFrame.current=requestAnimationFrame(()=>{
+   dragFrame.current=0;
+   if(panel.current)panel.current.style.translate=`${gesture.dx}px ${gesture.dy}px`;
+  });
+ }
+
+ function finishDrag(event:PointerEvent<HTMLElement>){
+  const gesture=drag.current,element=panel.current;
+  if(!gesture||gesture.pointerId!==event.pointerId||!element)return;
+  if(event.type==='pointerup')trackDrag(event);
+  cancelAnimationFrame(dragFrame.current);
+  dragFrame.current=0;
+  drag.current=null;
+  if(gesture.dx||gesture.dy){
+   element.style.left=`${gesture.left+gesture.dx}px`;
+   element.style.top=`${gesture.top+gesture.dy}px`;
+   element.style.right='auto';
+  }
+  element.style.translate='';
+ }
  if(!props.open)return null;
  const enabled=props.state.globalPluginEnabled??{};
  const visibleWidgets=props.workspace.widgets.filter(item=>!taggedOnly||!!item.tagColor);
  const selectedWidget=visibleWidgets.find(item=>item.id===selectedWidgetId)??visibleWidgets[0];
  const tabs:[Tab,string,string][]=[['widgets','Widgets','组件'],['ai','AI','AI'],['workspaces','Workspaces','工作区'],['plugins','Plugins','插件']];
  return <section ref={panel} className="still-console" role="dialog" aria-label="Console"
-   style={position?{left:position.left,top:position.top,right:'auto'}:undefined}
    onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.stopPropagation();props.close()}}}>
   <header className="still-console-head"
     onPointerDown={event=>{
-      if(event.button!==0||(event.target as Element).closest('button')||!panel.current)return;
-      const {left,top}=panel.current.getBoundingClientRect();
-      drag.current={left,top,x:event.clientX,y:event.clientY};
+      if(event.button!==0||!event.isPrimary||drag.current||(event.target as Element).closest('button')||!panel.current)return;
+      const {left,top,width,height}=panel.current.getBoundingClientRect();
+      drag.current={pointerId:event.pointerId,left,top,width,height,x:event.clientX,y:event.clientY,dx:0,dy:0};
       event.currentTarget.setPointerCapture(event.pointerId);
     }}
-    onPointerMove={event=>{
-      if(!drag.current||!panel.current)return;
-      const {left,top,x,y}=drag.current;
-      const {width,height}=panel.current.getBoundingClientRect();
-      setPosition({
-        left:Math.max(0,Math.min(window.innerWidth-width,left+event.clientX-x)),
-        top:Math.max(0,Math.min(window.innerHeight-height,top+event.clientY-y)),
-      });
-    }} onLostPointerCapture={()=>{drag.current=null}}>
+    onPointerMove={trackDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}>
     <h2>{words(locale,'Console','控制台')}</h2>
     <button type="button" className="still-console-close" aria-label={t('closeDialog')} onClick={props.close}>×</button>
   </header>
