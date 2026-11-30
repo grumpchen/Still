@@ -1,3 +1,4 @@
+import {expandedCanvasDimensions,widgetPlacementIsFree} from './domain/widgetOverlap.ts';
 import {useCallback,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type DragEvent,type MouseEvent as ReactMouseEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {registerCanvas} from './platform/canvasCommands.ts';
@@ -36,12 +37,12 @@ import WorkspaceDock from './WorkspaceDock.tsx';
 import {useT} from './localization.tsx';
 interface DropProps {savePresets:(presets:WidgetPreset[],preserveUndo?:boolean)=>void;openDropped:(presets:WidgetPreset[],at:{x:number;y:number},width:number)=>void}
 interface AppPickerProps {pickApp:(id?:string,at?:{x:number;y:number},width?:number)=>void;saveApp:(id:string)=>void;appAttachments:Record<string,import('./platform/appPanel.ts').AppAttachment>;appAttachmentHandled:(id:string,attachment:import('./platform/appPanel.ts').AppAttachment)=>void}
-interface Props {workspaceId:string;modeContext?:string;saveDirectory?:string;modeDownloadDirectoryId?:string;canvasFrameRate?:CanvasFrameRate;minimizeModifiers?:{ctrl:boolean;alt:boolean;shift:boolean};transferWidget:(sourceWorkspaceId:string,widgetId:string,destinationId:string,placement?:Placement,restorePlacement?:Placement|null)=>void;setWorkspaceDropTarget:(id:string|null)=>void;openAppsDialog:()=>void;editTray:()=>void;openInstalledApp:(app:import('./domain/appPicker.ts').InstalledAppChoice,source:DroppedResource)=>void;widgetTrayVisible:boolean;toggleWidgetTray:()=>void;presets:WidgetPreset[];openPreset:(preset:WidgetPreset,at?:{x:number;y:number},width?:number)=>void;editPreset:(type:PresetType,preset?:WidgetPreset)=>void;removePreset:(id:string)=>void;renamePreset:(id:string)=>void;renameGroup:(id:string)=>void;widgets:WidgetInstance[];groups:SavedGroup[];updateGroup:(id:string,patch:Partial<Omit<SavedGroup,'id'>>)=>void;saveToGroup:(widget:WidgetInstance,groupId?:string,preserveUndo?:boolean)=>void;openGroup:(id:string,at?:{x:number;y:number},width?:number)=>void;editGroup:(id:string,mode:GroupEditMode)=>void;removeGroup:(id:string)=>void;openGroupWidget:(entry:GroupWidgetEntry,at?:{x:number;y:number},width?:number)=>void; update:(id:string,patch:Partial<WidgetInstance>)=>void; add:(type:WidgetType,at?:{x:number;y:number},width?:number)=>void; remove:(id:string,preserveUndo?:boolean)=>void; begin:()=>void; bringToFront:(id:string)=>void; notify:(s:string)=>void;appOpenResult?:(id:string,success:boolean,error?:string)=>void;obscured:boolean; workspaceActive?:boolean; openResource:(link:WebShortcut,at:{x:number;y:number})=>void;startupDeferredIds?:ReadonlySet<string>;startupRelaunch?:(id:string)=>void;widgetRelaunchPluginStatus?:WidgetRelaunchPluginStatus;screenshotPluginMode?:ScreenshotPluginMode;screenshotPluginColors?:WidgetTagColor[];screenshotPluginColorOverrides?:Partial<Record<WidgetTagColor,boolean>>;clockPluginMode?:ClockPluginMode;clockPluginColors?:WidgetTagColor[];clockPluginColorOverrides?:Partial<Record<WidgetTagColor,boolean>>;showAppAttachAction?:boolean;showAppDetachAction?:boolean;showAppSaveAction?:boolean;showWidgetExportPngAction?:boolean;globalPluginEnabled?:Record<string,boolean>}
+interface Props {workspaceId:string;preventWidgetOverlap?:boolean;extendedCanvas?:boolean;modeContext?:string;saveDirectory?:string;modeDownloadDirectoryId?:string;canvasFrameRate?:CanvasFrameRate;minimizeModifiers?:{ctrl:boolean;alt:boolean;shift:boolean};transferWidget:(sourceWorkspaceId:string,widgetId:string,destinationId:string,placement?:Placement,restorePlacement?:Placement|null)=>void;setWorkspaceDropTarget:(id:string|null)=>void;openAppsDialog:()=>void;editTray:()=>void;openInstalledApp:(app:import('./domain/appPicker.ts').InstalledAppChoice,source:DroppedResource)=>void;widgetTrayVisible:boolean;toggleWidgetTray:()=>void;presets:WidgetPreset[];openPreset:(preset:WidgetPreset,at?:{x:number;y:number},width?:number)=>void;editPreset:(type:PresetType,preset?:WidgetPreset)=>void;removePreset:(id:string)=>void;renamePreset:(id:string)=>void;renameGroup:(id:string)=>void;widgets:WidgetInstance[];groups:SavedGroup[];updateGroup:(id:string,patch:Partial<Omit<SavedGroup,'id'>>)=>void;saveToGroup:(widget:WidgetInstance,groupId?:string,preserveUndo?:boolean)=>void;openGroup:(id:string,at?:{x:number;y:number},width?:number)=>void;editGroup:(id:string,mode:GroupEditMode)=>void;removeGroup:(id:string)=>void;openGroupWidget:(entry:GroupWidgetEntry,at?:{x:number;y:number},width?:number)=>void; update:(id:string,patch:Partial<WidgetInstance>)=>void; add:(type:WidgetType,at?:{x:number;y:number},width?:number)=>void; remove:(id:string,preserveUndo?:boolean)=>void; begin:()=>void; bringToFront:(id:string)=>void; notify:(s:string)=>void;appOpenResult?:(id:string,success:boolean,error?:string)=>void;obscured:boolean; workspaceActive?:boolean; openResource:(link:WebShortcut,at:{x:number;y:number})=>void;startupDeferredIds?:ReadonlySet<string>;startupRelaunch?:(id:string)=>void;widgetRelaunchPluginStatus?:WidgetRelaunchPluginStatus;screenshotPluginMode?:ScreenshotPluginMode;screenshotPluginColors?:WidgetTagColor[];screenshotPluginColorOverrides?:Partial<Record<WidgetTagColor,boolean>>;clockPluginMode?:ClockPluginMode;clockPluginColors?:WidgetTagColor[];clockPluginColorOverrides?:Partial<Record<WidgetTagColor,boolean>>;showAppAttachAction?:boolean;showAppDetachAction?:boolean;showAppSaveAction?:boolean;showWidgetExportPngAction?:boolean;globalPluginEnabled?:Record<string,boolean>}
 type Gesture={id:string;type:WidgetType;mode:'move'|'resize';startX:number;startY:number;p:Placement;current:Placement;restorePlacement?:Placement|null;currentRestorePlacement?:Placement|null;scrollX:number;scrollY:number};
 type SaveCue={kind:'saved'}|{kind:'widget';type:WidgetType}|{kind:'group-create'}|{kind:'group';id:string};
 type SnapProps={layoutMode?:'picker'|SnapLayoutId|null;setLayoutMode?:(mode:'picker'|SnapLayoutId|null)=>void};
 interface WorkspaceEnvironmentProps {workspaceChoices?:{id:string;name:string}[];openWorkspace?:(id:string)=>void}
-export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirectory='',modeDownloadDirectoryId='',canvasFrameRate='display',minimizeModifiers={ctrl:true,alt:false,shift:true},transferWidget,setWorkspaceDropTarget,openAppsDialog,editTray,openInstalledApp,widgetTrayVisible,toggleWidgetTray,presets,openPreset,editPreset,removePreset,renamePreset,savePresets,openDropped,renameGroup,widgets,groups,updateGroup,saveToGroup,openGroup,editGroup,removeGroup,openGroupWidget,update,add,remove,begin,bringToFront,notify,appOpenResult,obscured,workspaceActive=true,openResource,pickApp,saveApp,appAttachments,appAttachmentHandled,startupDeferredIds=new Set(),startupRelaunch=()=>{},widgetRelaunchPluginStatus='enabled',screenshotPluginMode='global',screenshotPluginColors=[],screenshotPluginColorOverrides={},clockPluginMode='global',clockPluginColors=[],clockPluginColorOverrides={},showAppAttachAction=false,showAppDetachAction=false,showAppSaveAction=false,showWidgetExportPngAction=true,globalPluginEnabled={},layoutMode=null,setLayoutMode=()=>{},workspaceChoices=[],openWorkspace}:Props&DropProps&AppPickerProps&SnapProps&WorkspaceEnvironmentProps){
+export default function WorkspaceCanvas({workspaceId,preventWidgetOverlap=false,extendedCanvas=false,modeContext='',saveDirectory='',modeDownloadDirectoryId='',canvasFrameRate='display',minimizeModifiers={ctrl:true,alt:false,shift:true},transferWidget,setWorkspaceDropTarget,openAppsDialog,editTray,openInstalledApp,widgetTrayVisible,toggleWidgetTray,presets,openPreset,editPreset,removePreset,renamePreset,savePresets,openDropped,renameGroup,widgets,groups,updateGroup,saveToGroup,openGroup,editGroup,removeGroup,openGroupWidget,update,add,remove,begin,bringToFront,notify,appOpenResult,obscured,workspaceActive=true,openResource,pickApp,saveApp,appAttachments,appAttachmentHandled,startupDeferredIds=new Set(),startupRelaunch=()=>{},widgetRelaunchPluginStatus='enabled',screenshotPluginMode='global',screenshotPluginColors=[],screenshotPluginColorOverrides={},clockPluginMode='global',clockPluginColors=[],clockPluginColorOverrides={},showAppAttachAction=false,showAppDetachAction=false,showAppSaveAction=false,showWidgetExportPngAction=true,globalPluginEnabled={},layoutMode=null,setLayoutMode=()=>{},workspaceChoices=[],openWorkspace}:Props&DropProps&AppPickerProps&SnapProps&WorkspaceEnvironmentProps){
   const t=useT();
   const viewport=useRef<HTMLDivElement>(null),tray=useRef<HTMLDivElement>(null),gesture=useRef<Gesture|null>(null),gestureEndListeners=useRef<(()=>void)|null>(null);
   const latestWidgets=useRef(widgets),latestUpdate=useRef(update);latestWidgets.current=widgets;latestUpdate.current=update;
@@ -175,8 +176,9 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   };
   useEffect(()=>{if(!resourceDrop.available)return;let disposed=false,stop:(()=>void)|undefined;void resourceDrop.subscribe(event=>{if(!disposed)nativeHandler.current(event)}).then(unlisten=>{if(disposed)unlisten();else stop=unlisten}).catch(()=>notify(t('fileDropUnavailable')));return()=>{disposed=true;stop?.()}},[]);
   useEffect(()=>{if(!workspaceActive||obscured)clearDrop()},[workspaceActive,obscured]);
-  const extent=canvasExtent(viewportWidth,widgets);
-  const height=canvasHeight(viewportHeight,widgets);
+  const baseWidth=canvasExtent(viewportWidth,widgets),baseHeight=canvasHeight(viewportHeight,widgets);
+  const {width:extent,height}=extendedCanvas||preventWidgetOverlap
+   ?expandedCanvasDimensions(baseWidth,baseHeight,widgets):{width:baseWidth,height:baseHeight};
   const activeSnapLayout=layoutMode&&layoutMode!=='picker'?snapLayout(layoutMode):null;
   useEffect(()=>{setSnapAssignments({});setHoveredSnapZone(null)},[layoutMode]);
   function snapZoneAtClient(x:number,y:number){const node=viewport.current,layout=activeSnapLayout;if(!node||!layout)return null;const rect=node.getBoundingClientRect();if(!rect.width||!rect.height)return null;const index=snapZoneAtPoint(layout,{x:(x-rect.left)*node.clientWidth/rect.width,y:(y-rect.top)*node.clientHeight/rect.height},{width:node.clientWidth,height:node.clientHeight});return index===null||index<0?null:index}
@@ -226,7 +228,21 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
   function applyMove(x:number,y:number){const g=gesture.current;if(!g)return;
     const scroll=viewport.current!, dx=x-g.startX+scroll.scrollLeft-g.scrollX,dy=y-g.startY+scroll.scrollTop-g.scrollY;
     const row=g.mode==='move'?document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-workspace-drop-target]'):null;
-    const w=widgets.find(item=>item.id===g.id);if(w&&!row){if(w.minimized&&g.mode==='move'){const moved=moveMinimizedWidgetInstance(w,{x:g.p.x+dx,y:g.p.y+dy},extent,height);g.current=moved.placement;g.currentRestorePlacement=moved.restorePlacement}else g.current=bounded(w,g.mode==='move'?translate(g.type,g.p,dx,dy):resize(g.type,g.p,dx,dy));const card=document.getElementById('widget-'+g.id);if(card){if(g.mode==='move')card.style.transform=`translate3d(${g.current.x-g.p.x}px,${g.current.y-g.p.y}px,0)`;else{card.style.width=`${g.current.width}px`;card.style.height=`${g.current.height}px`;card.style.transform=''}}}
+    const w=widgets.find(item=>item.id===g.id);
+    if(w&&!row){
+     const moved=w.minimized&&g.mode==='move'
+      ?moveMinimizedWidgetInstance(w,{x:g.p.x+dx,y:g.p.y+dy},extent,height):null;
+     const candidate=moved?.placement??bounded(w,g.mode==='move'?translate(g.type,g.p,dx,dy):resize(g.type,g.p,dx,dy));
+     if(!preventWidgetOverlap||widgetPlacementIsFree(candidate,widgets,w.id)){
+      g.current=candidate;
+      if(moved)g.currentRestorePlacement=moved.restorePlacement;
+     }
+     const card=document.getElementById('widget-'+g.id);
+     if(card){
+      if(g.mode==='move')card.style.transform=`translate3d(${g.current.x-g.p.x}px,${g.current.y-g.p.y}px,0)`;
+      else{card.style.width=`${g.current.width}px`;card.style.height=`${g.current.height}px`;card.style.transform=''}
+     }
+    }
     if(g.mode==='move'){const target=row?.dataset.workspaceDropTarget??null;setWorkspaceDropTarget(target&&target!==workspaceId?target:null);const targetGroup=canvasGroupTarget(x,y,w);setHoveredSnapZone(!target&&!targetGroup?snapZoneAtClient(x,y):null);if(targetGroup){setCanvasGroupDropId(targetGroup);setSaveTarget(null);setOverTray(false)}else{setCanvasGroupDropId(null);widgetFeedback(x,y,g.type)}}
     const r=tray.current!.getBoundingClientRect();
     const v=scroll.getBoundingClientRect();if(!row&&!activeSnapLayout){if(y>v.bottom-32)scroll.scrollTop+=10;if(y<v.top+32&&y>r.bottom)scroll.scrollTop-=10;
@@ -262,8 +278,16 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
     const delta:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if(mode==='move'&&!canMoveWidget(w))return;
     if(mode==='move'&&w.lockPluginEnabled&&w.locked)return;
-    if(e.target!==e.currentTarget||!delta[e.key])return;e.preventDefault();begin();const [x,y]=delta[e.key],step=e.shiftKey?1:10;
-      update(w.id,{placement:bounded(w,mode==='move'?translate(w.type,w.placement,x*step,y*step):resize(w.type,w.placement,x*step,y*step))});
+    if(e.target!==e.currentTarget||!delta[e.key])return;
+    e.preventDefault();
+    const [x,y]=delta[e.key],step=e.shiftKey?1:10;
+    const moved=w.minimized&&mode==='move'
+     ?moveMinimizedWidgetInstance(w,{x:w.placement.x+x*step,y:w.placement.y+y*step},extent,height):null;
+    const candidate=moved?.placement??bounded(w,mode==='move'?translate(w.type,w.placement,x*step,y*step):resize(w.type,w.placement,x*step,y*step));
+    if(preventWidgetOverlap&&!widgetPlacementIsFree(candidate,widgets,w.id))return;
+    begin();
+    update(w.id,{placement:candidate,...(moved?{restorePlacement:moved.restorePlacement}:{})});
+
   }
   function minimize(w:WidgetInstance){const {minimized,placement,restorePlacement}=minimizeWidgetInstance(w,extent,height);update(w.id,{minimized,placement,restorePlacement});bringToFront(w.id)}
   function restore(w:WidgetInstance){const {minimized,placement,restorePlacement}=restoreWidgetInstance(w,extent,height);update(w.id,{minimized,placement,restorePlacement});bringToFront(w.id)}

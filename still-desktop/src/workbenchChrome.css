@@ -220,3 +220,15 @@
 @media (hover:none) {
   .canvas-app .nav .workspace-nav-remove { opacity:1; }
 }
+
+.canvas-app .topbar .workbench-shortcuts .widget-overlap-toggle {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  white-space:nowrap;
+}
+.widget-overlap-toggle svg { width:14px; height:14px; }
+.canvas-app .topbar .workbench-shortcuts .widget-overlap-toggle[aria-pressed=true] {
+  background:color-mix(in srgb,currentColor 16%,transparent);
+  border-color:color-mix(in srgb,currentColor 35%,transparent);
+}
