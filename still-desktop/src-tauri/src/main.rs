@@ -17,6 +17,7 @@ mod credential_store;
 mod startup;
 mod automation_runtime;
 mod system_volume;
+mod media_controls;
 #[cfg(windows)] mod app_panel;
 #[cfg(windows)] mod native_panels;
 #[cfg(windows)] mod native_resize;
@@ -53,8 +54,9 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            system_volume::system_volume,
             automation_runtime::automation_ticks_since, automation_runtime::automation_runtime_status, automation_runtime::window_minimize_to_tray,
+            media_controls::media_current,media_controls::media_next,media_controls::media_previous,media_controls::media_toggle,
+            system_volume::system_volume,
             assistant::assistant_configured, assistant::assistant_models, assistant::assistant_set_key, assistant::assistant_chat, assistant::assistant_agent_turn, assistant::assistant_key_setup,
             chatgpt_plan::chatgpt_plan_status, chatgpt_plan::chatgpt_plan_connect, chatgpt_plan::chatgpt_plan_disconnect, chatgpt_plan::chatgpt_plan_models, chatgpt_plan::chatgpt_plan_agent_turn,
             chrome::chrome_open, capture::widget_capture, capture::widget_export,
