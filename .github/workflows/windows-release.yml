@@ -64,7 +64,7 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "name=$name" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
-          $notesPath = 'docs/release-notes/workbench-preview-14.md'
+          $notesPath = 'docs/release-notes/workbench-preview-15.md'
           $notes = Get-Content $notesPath -Raw
           $notes += "`r`nWindows x64 SHA-256: ``$hash```n"
           Set-Content $notesPath -Value $notes -NoNewline
@@ -77,4 +77,4 @@ jobs:
           prerelease: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
-          body_path: docs/release-notes/workbench-preview-14.md
+          body_path: docs/release-notes/workbench-preview-15.md
