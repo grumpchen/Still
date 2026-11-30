@@ -58,3 +58,42 @@ test('the compact volume slider writes through keyboard input and retains one-cl
   await expect(page.getByRole('button',{name:'Unmute',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(volume).toHaveValue('41');
 });
+
+test('the glass sidebar toggle stays outside the open sidebar',async({page})=>{
+  const initial=createInitialState();
+  initial.appearance='liquid-glass';
+  initial.sidebarAutoCollapse=false;
+  await page.setViewportSize({width:760,height:860});
+  await page.addInitScript(state=>{
+    localStorage.setItem('still-workspace-v2',JSON.stringify(state));
+    localStorage.setItem('still-first-run-tutorial-v1','done');
+  },initial);
+  await page.goto('/design-preview.html');
+  const sidebar=page.locator('#workspace-sidebar');
+  const toggle=page.locator('.workspace-sidebar-toggle');
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await expect.poll(async()=>{
+    const [button,rail]=await Promise.all([toggle.boundingBox(),sidebar.boundingBox()]);
+    return !!button&&!!rail&&button.x>=rail.x+rail.width;
+  }).toBe(true);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(sidebar).toBeHidden();
+  await page.getByRole('button',{name:'Open Console',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Console',exact:true})).toBeVisible();
+});
+
+test('hovering the edge hands off to the sidebar and leaving closes it',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+  await page.goto('/design-preview.html');
+  const app=page.locator('.canvas-app');
+  const sidebar=page.locator('#workspace-sidebar');
+  await page.mouse.move(1,120);
+  await expect(app).toHaveClass(/sidebar-peek-open/);
+  await expect(sidebar.getByRole('button',{name:'Library workspace',exact:true})).toBeVisible();
+  await page.mouse.move(75,125,{steps:8});
+  await expect.poll(()=>sidebar.evaluate(element=>element.getBoundingClientRect().x)).toBeGreaterThanOrEqual(7);
+  await page.mouse.move(370,260);
+  await expect(app).not.toHaveClass(/sidebar-peek-open/);
+});
