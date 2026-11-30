@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - v0.*
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to update with this branch's build
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -54,8 +60,11 @@ jobs:
       - name: Prepare release asset and checksum
         id: release-asset
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $tag = $env:GITHUB_REF_NAME
+          if ($env:RELEASE_TAG) { $tag = $env:RELEASE_TAG }
           $version = $tag -replace '^v', ''
           $source = 'still-desktop/src-tauri/target/release/still-desktop.exe'
           $name = "ver$version.exe"
@@ -64,10 +73,13 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "name=$name" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
-          $notesPath = 'docs/release-notes/workbench-preview-15.md'
+          $preview = $version -replace '^0\.2372-workbench\.', ''
+          $notesPath = "docs/release-notes/workbench-preview-$preview.md"
           $notes = Get-Content $notesPath -Raw
+          $notes = $notes -replace '(?m)\r?\nWindows x64 SHA-256:.*$', ''
           $notes += "`r`nWindows x64 SHA-256: ``$hash```n"
           Set-Content $notesPath -Value $notes -NoNewline
+          "notes=$notesPath" >> $env:GITHUB_OUTPUT
 
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
@@ -77,4 +89,5 @@ jobs:
           prerelease: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
-          body_path: docs/release-notes/workbench-preview-15.md
+          overwrite_files: true
+          body_path: ${{ steps.release-asset.outputs.notes }}

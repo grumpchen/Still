@@ -9,5 +9,7 @@ This preview includes all accumulated workbench changes since Preview 12:
 - Added workspace deletion from the sidebar and Console, with confirmation and recovery through Undo.
 - Removed the obsolete Tag Color Status widget while retaining supported color-tag and task-status add-ons.
 - Added the **No overlap** top-bar mode. When enabled, it separates existing cards and prevents future card moves, resizes, restores, and additions from overlapping. Turn it off to allow free stacking again.
+- Fixed **All widgets → Lock** so enabling it locks every existing widget across workspaces, including widgets that were individually unlocked. New widgets inherit the selected default, and mixed state is shown when some widgets differ.
+- Improved AI full-space layout requests such as “make them take all the space.” Still now prepares a balanced full-canvas layout preview for review before applying it, and explains when locked or minimized widgets prevent the layout.
 
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.
