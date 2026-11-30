@@ -3,7 +3,7 @@ import {widgetTypes,type WidgetType} from './widgetCatalog.ts';
 import type {WidgetInstance,WorkspaceState} from './workspaces.ts';
 
 export const widgetTypeAddonCatalog:readonly WidgetAddonDefinition[]=[
- ...widgetAddonCatalog.filter(addon=>addon.id==='clock-timer'||addon.id==='lock'||addon.id==='pin-to-front'),
+ ...widgetAddonCatalog,
  {id:'sticky-note',label:'notesStickyMode',addLabel:'notesStickyMode',removeLabel:'notesStickyMode',icon:'notes',
   availableFor:type=>type==='notes',isEnabled:widget=>widget.notesStickyMode===true,
   toggle:widget=>({notesStickyMode:!widget.notesStickyMode})},

@@ -98,9 +98,11 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
     await page.getByRole('button',{name:'Open Console',exact:true}).click();
     await panel.getByRole('button',{name:'By type',exact:true}).click();
   }
+  await openWidgetTypes();
+  await expect(panel.locator('.still-console-plugin-row').filter({hasText:'Tag color'})).toBeVisible();
+  await expect(panel.locator('.still-console-plugin-row').filter({hasText:'Task status'})).toBeVisible();
   const notesClock=panel.getByRole('checkbox',{name:/Clock add-on for all Notes widgets/i});
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')||'null'));
-  await openWidgetTypes();
   await expect(notesClock).not.toBeChecked();
   await notesClock.focus();
   await page.keyboard.press('Space');

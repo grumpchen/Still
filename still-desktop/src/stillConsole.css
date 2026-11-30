@@ -38,3 +38,5 @@
 .still-console-switch input:disabled + .still-console-switch-track{opacity:.55}
 .still-console-switch input:active:not(:disabled) + .still-console-switch-track{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--text) 20%,transparent)}
 .still-console-head:active{cursor:grabbing}
+.liquid-glass .still-console-layout-options{background:rgb(248 250 248 / .92);border-color:rgb(255 255 255 / .72);color:#26342b}
+.liquid-glass.dark .still-console-layout-options{background:rgb(23 31 26 / .94);border-color:rgb(255 255 255 / .2);color:#f2f6f3}

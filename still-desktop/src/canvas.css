@@ -59,6 +59,26 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .canvas-card .group-widget-count{flex:none;padding:2px 5px;border:1px solid var(--border);border-radius:999px;background:var(--tint);color:var(--muted);font-size:9px;line-height:1.2}
 .canvas-card .group-collapse-toggle{font-size:17px;line-height:1;color:var(--accent)}
 .canvas-card.widget-minimized{min-width:0;min-height:0;border-radius:12px;overflow:visible;box-shadow:0 3px 14px #14233224}.widget-minimized .widget-resize{display:none!important}.widget-minimized-button{position:absolute;inset:0;width:100%;height:100%;display:flex;align-items:center;gap:8px;padding:5px 36px 5px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 3px 14px #14233218;color:var(--text);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;cursor:grab;touch-action:none;user-select:none}.widget-minimized-button:active{cursor:grabbing}.widget-minimized-button svg{width:16px;height:16px;flex:none}.widget-minimized-button span{overflow:hidden;text-overflow:ellipsis}
+.liquid-glass .app .widget-minimized-button{
+ color:#242b28;
+ border-color:rgba(255,255,255,.55);
+ background:linear-gradient(90deg,rgba(255,255,255,.2),transparent 3%,transparent 97%,rgba(0,0,0,.1)),
+  linear-gradient(180deg,rgba(255,255,255,.16),transparent 30%,transparent 82%,rgba(0,0,0,.055)),
+  radial-gradient(ellipse 27% 145% at 46% 34%,rgba(255,255,255,.34),transparent 78%),
+  linear-gradient(180deg,#a3a2a0 0%,#92918f 54%,#888785 100%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.62),inset 1px 0 0 rgba(255,255,255,.18),inset -1px 0 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(25,27,26,.2),0 3px 14px rgba(20,35,50,.14);
+}
+.liquid-glass .app .widget-minimized-button::after{
+ content:"";
+ position:absolute;
+ inset:0;
+ border-radius:inherit;
+ pointer-events:none;
+ opacity:.075;
+ mix-blend-mode:soft-light;
+ background-image:repeating-linear-gradient(176deg,rgba(255,255,255,.14) 0 .35px,rgba(35,36,35,.035) .55px .85px,transparent 1.1px 9px),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.2'/%3E%3C/svg%3E");
+ background-size:auto,128px 128px;
+}
 .canvas-status{display:flex;justify-content:space-between;gap:10px;font-size:9px;color:var(--muted);flex-shrink:0;padding:0 3px}
 .canvas-empty{position:absolute;top:80px;left:0;width:100%;text-align:center;color:var(--muted);padding:30px}.canvas-empty svg{height:30px;width:30px;margin-bottom:15px}.canvas-empty h2{font-size:22px;font-weight:400}.canvas-empty p{margin-top:12px;font-size:12px}
 .canvas-drop{outline-color:var(--accent);background:var(--tint)}
@@ -612,7 +632,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
  box-shadow:0 14px 30px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.28),inset 1px 0 0 rgba(255,255,255,.16),inset -1px 0 0 rgba(0,0,0,.08),inset 0 -1px 0 rgba(0,0,0,.14);
 }
 .app.canvas-app{
- font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI Variable","Segoe UI",sans-serif;
+ font-family:"Segoe UI Variable","Segoe UI",sans-serif;
  text-rendering:optimizeLegibility;
 }
 .app.canvas-app button,.app.canvas-app input,.app.canvas-app textarea,.app.canvas-app select{border-radius:10px}
