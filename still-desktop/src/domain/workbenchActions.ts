@@ -1,3 +1,4 @@
+import {widgetTypeAddonCatalog,widgetTypesForAddon,type WidgetTypeAddonScope} from './widgetTypeAddons.ts';
 import type {StudyCalendarEventDraft} from './studyCalendar.ts';
 import {checkedStudyCalendarDrafts} from './studyCalendar.ts';
 
@@ -23,6 +24,8 @@ export type WorkbenchAction = InterfaceAction| WorkspaceCommand|FilesViewCommand
  | {operation:'layout.rename';layoutId:string;name:string}
  | {operation:'layout.duplicate';layoutId:string}
  | {operation:'layout.delete';layoutId:string}
+ | {operation:'widgetTypeAddon.list';widgetType?:WidgetTypeAddonScope}
+ | {operation:'widgetTypeAddon.set';widgetType:WidgetTypeAddonScope;addonId:string;enabled:boolean}
  | {operation:'dashboard.list'}
  | {operation:'dashboard.module.add';widgetType:Exclude<WidgetType,'group'>}
  | {operation:'dashboard.module.remove';widgetId:string}
@@ -156,6 +159,20 @@ function parseOne(raw:unknown):WorkbenchAction{
   case 'layout.rename':fields(raw,['operation','layoutId','name']);return{operation:raw.operation,layoutId:id(raw.layoutId),name:text(raw.name,1,60)};
   case 'layout.duplicate':fields(raw,['operation','layoutId']);return{operation:raw.operation,layoutId:id(raw.layoutId)};
   case 'layout.delete':fields(raw,['operation','layoutId']);return{operation:raw.operation,layoutId:id(raw.layoutId)};
+  case 'widgetTypeAddon.list':{
+   fields(raw,['operation'],['widgetType']);
+   if(raw.widgetType===undefined)return{operation:raw.operation};
+   const widgetType=raw.widgetType==='all'?'all':widgetTypes.find(type=>type===raw.widgetType);
+   if(!widgetType)return invalid();
+   return{operation:raw.operation,widgetType};
+  }
+  case 'widgetTypeAddon.set':{
+   fields(raw,['operation','widgetType','addonId','enabled']);
+   const widgetType=raw.widgetType==='all'?'all':widgetTypes.find(type=>type===raw.widgetType);
+   const addon=widgetTypeAddonCatalog.find(definition=>definition.id===raw.addonId);
+   if(!widgetType||!addon||!widgetTypesForAddon(widgetType,addon).length||typeof raw.enabled!=='boolean')return invalid();
+   return{operation:raw.operation,widgetType,addonId:addon.id,enabled:raw.enabled};
+  }
   case 'dashboard.list':fields(raw,['operation']);return{operation:raw.operation};
   case 'dashboard.module.add':fields(raw,['operation','widgetType']);if(typeof raw.widgetType!=='string'||!widgetTypes.includes(raw.widgetType as WidgetType)||raw.widgetType==='group')return invalid();return{operation:raw.operation,widgetType:raw.widgetType as Exclude<WidgetType,'group'>};
   case 'dashboard.module.remove':fields(raw,['operation','widgetId']);return{operation:raw.operation,widgetId:id(raw.widgetId)};
@@ -214,6 +231,6 @@ export function parseWorkbenchActions(value:unknown):WorkbenchAction[]{
 /** Mutations must be uniquely targeted; query-only workbench calls may batch. */
 export function validateWorkbenchActionBatch(actions:WorkbenchAction[]):void{
  if(actions.length>MAX_WORKBENCH_ACTIONS)return invalid();
- const mutations=actions.filter(action=>action.operation!=='layout.list'&&action.operation!=='layout.find'&&action.operation!=='resource.find'&&action.operation!=='note.find'&&action.operation!=='dashboard.list'&&action.operation!=='group.list'&&action.operation!=='rule.list');
+ const mutations=actions.filter(action=>action.operation!=='layout.list'&&action.operation!=='layout.find'&&action.operation!=='resource.find'&&action.operation!=='note.find'&&action.operation!=='widgetTypeAddon.list'&&action.operation!=='dashboard.list'&&action.operation!=='group.list'&&action.operation!=='rule.list');
  if(mutations.length&&actions.length!==1)return invalid();
 }

@@ -1,7 +1,8 @@
 import type {Page} from '@playwright/test';
+import type {AssistantReply} from '../../../src/domain/assistant.ts';
 
 /** Install a deterministic Tauri IPC mock for assistant provider UI tests. */
-export async function mockAssistant(page:Page,reply='Mock assistant reply'){
+export async function mockAssistant(page:Page,reply:string|AssistantReply='Mock assistant reply'){
  await page.addInitScript(({reply})=>{
   (window as any).isTauri=true;
   const listeners=new Map<string,Set<(event:any)=>void>>();
@@ -16,7 +17,7 @@ export async function mockAssistant(page:Page,reply='Mock assistant reply'){
    if(command==='plugin:event|unlisten'){listeners.get(args.event)?.clear();return true}
    if(command==='assistant_configured')return true;
    if(command==='assistant_models')return ['mock-model'];
-   if(command==='assistant_chat')return {reply,layout:[]};
+   if(command==='assistant_chat')return typeof reply==='string'?{reply,layout:[]}:reply;
    if(command==='chatgpt_plan_status')return {connected:false,email:null};
    if(command==='chatgpt_plan_models')return [];
    if(command==='plugin_store_list')return [];

@@ -658,9 +658,24 @@ function resolveBulkRemovalExclusion(text:string,workspace:Workspace){
   return workspace.widgets.filter(widget=>!keptIds.has(widget.id)&&!(widget.lockPluginEnabled&&widget.locked)).map(widget=>widget.id);
 }
 
+// Type scope belongs to the workbench operation. Legacy add-on actions target
+// widget IDs in the active canvas and cannot update the default for a type.
+export function isWidgetTypeAddonRequest(prompt:string):boolean{
+ const scope=/\b(?:widget types?|type of widget|per type|by type|defaults?|new widgets)\b|按类型|组件类型|默认|新建的?组件/i.test(prompt);
+ const addon=/\b(?:add[ -]?ons?|plug[ -]?ins?|pin to front|task status|colou?r tags?|sticky notes?)\b|插件|便签|颜色标签|任务状态/.test(prompt.toLowerCase());
+ const namedAddon=/\b(?:clock|timer|lock|pin)\b|计时器|锁定|置顶/i.test(prompt);
+ if(scope&&(addon||namedAddon))return true;
+ if(!addon&&!(namedAddon&&/\b(?:add|install|enable|disable|remove|turn on|turn off)\b|添加|安装|启用|关闭|移除/i.test(prompt)))return false;
+ if(/\b(?:this|current|active)\s+workspace\b|当前工作区/i.test(prompt))return false;
+ if(addon&&/\b(?:all|every)\s+widgets?\b|(?:所有|全部)组件/.test(prompt.toLowerCase()))return true;
+ const bulkTarget=prompt.match(/\b(?:all|every|each)\s+(?:of\s+the\s+|my\s+|the\s+)?([\w -]+?)(?=\s+(?:widgets?|cards?|across|in|to|from|should|must|need|have|with)\b|[.?!,]|$)/i)?.[1]?.trim();
+ return !!bulkTarget&&widgetTypes.some(type=>widgetNameMentioned(bulkTarget,type))
+  || /(?:所有|每个|每种|全部)[^，。！？]{0,20}(?:笔记|文件|组件)/.test(prompt);
+}
+
 export function assistantActionRequest(text:string,savedTrayItems:AssistantTrayItem[]=[],workspaces:AssistantWorkspaceChoice[]=[]):AssistantActionType[]{
   const prompt=text.trim();
-  if(isQuestionOrExplanation(prompt))return [];
+  if(isQuestionOrExplanation(prompt)||isWidgetTypeAddonRequest(prompt))return [];
   if(isAssistantBulkExclusionRequest(prompt))return ['remove_widget'];
   if(isFilesWidgetOpenCommand(prompt))return ['add_widget'];
   const requested:AssistantActionType[]=[];

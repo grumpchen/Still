@@ -206,9 +206,9 @@ test('the assistant can rename the current workspace and manage built-in sidebar
   assert.throws(()=>validateAssistantActionIntent('add Lock plugin to Notes 2',multiple,[{...second[0],ids:[another.id,workspace.widgets[1].id]}]),/did not match/);
   const selected=resolveDirectAssistantActions('add Lock plugin to Notes',multiple,[another.id]);assert.deepEqual(selected[0].ids,[another.id]);
   validateAssistantActionIntent('add Lock plugin to Notes',multiple,selected,[],[],[another.id]);
-  assert.equal(resolveDirectAssistantActions('add Lock plugin to all widgets',multiple,[])[0].ids.length,multiple.widgets.length);
-  const allNotes=resolveDirectAssistantActions('add Lock plugin to all Notes widgets',multiple,[]);assert.deepEqual(allNotes[0].ids,[workspace.widgets[0].id,another.id]);
-  validateAssistantActionIntent('add Lock plugin to all Notes widgets',multiple,allNotes);
+  assert.equal(resolveDirectAssistantActions('add Lock plugin to all widgets in this workspace',multiple,[])[0].ids.length,multiple.widgets.length);
+  const allNotes=resolveDirectAssistantActions('add Lock plugin to all Notes widgets in this workspace',multiple,[]);assert.deepEqual(allNotes[0].ids,[workspace.widgets[0].id,another.id]);
+  validateAssistantActionIntent('add Lock plugin to all Notes widgets in this workspace',multiple,allNotes);
   assert.equal(locked.lockPluginEnabled,true);assert.equal(locked.locked,true);
   const unlock=resolveDirectAssistantActions('unlock Notes widget',workspace,[]);
   assert.deepEqual(unlock,[{type:'set_widget_plugin',ids:[workspace.widgets[0].id],plugin:'lock',enabled:true,locked:false}]);

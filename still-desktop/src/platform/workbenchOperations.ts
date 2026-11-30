@@ -4,7 +4,9 @@ import type {CollectionOperationRequest,CollectionOperationResult} from '../doma
 import type {CaptureInboxEvent} from '../domain/captureInbox.ts';
 import {createWidget,deleteSavedGroup,nextInstanceNumber,saveGroupName,type GlobalWorkspaceLayout,type WorkspaceState} from '../domain/workspaces.ts';
 import {nextPlacement} from '../domain/layout.ts';
-import {widgetCatalog} from '../domain/widgetCatalog.ts';
+import {setTypeAddon,widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon} from '../domain/widgetTypeAddons.ts';
+import {translate} from '../localization.tsx';
+import {widgetCatalog,widgetTypes} from '../domain/widgetCatalog.ts';
 import type {AutomationRunSummary} from '../domain/automationRunner.ts';
 import {allSavedNotes,editSavedNote,noteHistoryIdentity,noteRevision} from '../domain/noteHistory.ts';
 import {NOTE_DOCUMENT_TEXT_LIMIT,NOTE_DOCUMENT_TOTAL_LIMIT} from '../domain/noteDocuments.ts';
@@ -44,7 +46,7 @@ export interface WorkbenchServiceOptions {
 const JOURNAL_KEY='still.workbench-automation-operations.v1',MAX_JOURNAL=5000;
 type JournalEntry={key:string;signature:string;state:'running'|'complete';result:AutomationOperationResult};
 function memoryStorage():AutomationStorage{return{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}};
-function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
+function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
  switch(action.operation){
   case'link.create':return{type:'link.create',workspaceId:action.workspaceId,...(action.groupId?{groupId:action.groupId}:{}),name:action.name,url:action.url};
   case'link.rename':return{type:'link.rename',origin:action.origin,linkId:action.linkId,name:action.name};
@@ -84,7 +86,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
  }
  async function executeWorkbenchActions(raw:WorkbenchAction[],prompt=''):Promise<WorkbenchReceipt[]>{
   const actions=parseWorkbenchActions(raw);validateWorkbenchActionBatch(actions);const receipts:WorkbenchReceipt[]=[];
-  for(const action of actions){try{receipts.push(await executeOne(action,prompt))}catch(error){const readOnly=action.operation==='layout.list'||action.operation==='layout.find'||action.operation==='resource.find'||action.operation==='note.find'||action.operation==='dashboard.list'||action.operation==='group.list'||action.operation==='rule.list';receipts.push({operation:action.operation,status:readOnly?'failed':'outcome_unknown',summary:error instanceof Error?error.message:String(error)})}}
+  for(const action of actions){try{receipts.push(await executeOne(action,prompt))}catch(error){const readOnly=action.operation==='widgetTypeAddon.list'||action.operation==='layout.list'||action.operation==='layout.find'||action.operation==='resource.find'||action.operation==='note.find'||action.operation==='dashboard.list'||action.operation==='group.list'||action.operation==='rule.list';receipts.push({operation:action.operation,status:readOnly?'failed':'outcome_unknown',summary:error instanceof Error?error.message:String(error)})}}
   return receipts;
  }
  async function executeOne(action:WorkbenchAction,prompt:string):Promise<WorkbenchReceipt>{
@@ -101,6 +103,50 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    return{operation:action.operation,status:'succeeded',summary,changed:true};
   }
   switch(action.operation){
+   case 'widgetTypeAddon.list': {
+    const state=options.getState();
+    const zh=state.locale==='zh-CN';
+    const types=action.widgetType&&action.widgetType!=='all'?[action.widgetType]:widgetTypes;
+    const rows=types.map(widgetType=>{
+     const widgets=widgetsOfType(state,widgetType);
+     return {
+      widgetType,name:translate(state.locale,'widget_'+widgetType),
+      addons:widgetTypeAddonCatalog.filter(addon=>addon.availableFor(widgetType)).map(addon=>({
+       id:addon.id,name:translate(state.locale,addon.label),globalEnabled:state.globalPluginEnabled?.[addon.id]!==false,
+       enabledCount:widgets.filter(addon.isEnabled).length,total:widgets.length,
+       defaultOn:state.widgetTypeAddonDefaults?.[widgetType]?.includes(addon.id)??false,
+      })),
+     };
+    });
+    const lines=rows.map(row=>row.name+' — '+row.addons.map(addon=>{
+     if(!addon.globalEnabled)return addon.name+(zh?'（全局关闭）':' (off globally)');
+     return `${addon.name} ${addon.enabledCount}/${addon.total}${zh?(addon.defaultOn?'，新组件开启':'，新组件关闭'):(addon.defaultOn?', new on':', new off')}`;
+    }).join(zh?'；':'; '));
+    return{operation:action.operation,status:'succeeded',summary:lines.join('\n'),data:{widgetTypes:rows},changed:false};
+   }
+   case 'widgetTypeAddon.set': {
+    const state=options.getState();
+    const addon=widgetTypeAddonCatalog.find(item=>item.id===action.addonId);
+    if(!addon)return{operation:action.operation,status:'failed',summary:'This add-on is unavailable for that widget type.'};
+    const types=widgetTypesForAddon(action.widgetType,addon);
+    const zh=state.locale==='zh-CN',addonName=translate(state.locale,addon.label);
+    const typeName=action.widgetType==='all'?'':translate(state.locale,'widget_'+action.widgetType);
+    const target=typeName
+     ?(zh?`${typeName} 组件`:`${typeName} widgets`)
+     :(zh?'支持此插件的组件':'supported widgets');
+    if(state.globalPluginEnabled?.[addon.id]===false)return{operation:action.operation,status:'failed',summary:zh
+     ?`「${addonName}」已在 Console → 插件中全局关闭。请先在那里开启。`
+     :`${addonName} is off globally. Enable it in Console → Plugins first.`};
+    const next=setTypeAddon(state,action.widgetType,addon,action.enabled);
+    if(next===state)return{operation:action.operation,status:'succeeded',summary:zh
+     ?`所有 ${target}和新组件的默认设置已${action.enabled?'启用':'关闭'}「${addonName}」。`
+     :`${addonName} is already ${action.enabled?'on':'off'} for all ${target} and their defaults.`,changed:false};
+    const count=widgetsOfType(state,action.widgetType).filter(widget=>types.includes(widget.type)&&addon.isEnabled(widget)!==action.enabled).length;
+    await options.commitState(next);
+    return{operation:action.operation,status:'succeeded',summary:zh
+     ?`已为 ${count} 个现有${target}${action.enabled?'启用':'关闭'}「${addonName}」，并为新组件保存了相同的默认设置。`
+     :`${action.enabled?'Enabled':'Disabled'} ${addonName} on ${count} existing ${target} across workspaces. New ${typeName?`widgets of this type`:`supported widgets`} will default to ${action.enabled?'on':'off'} for this add-on.`,changed:true};
+   }
    case 'view.open': {
     if(!options.interfaceAction)return {operation:action.operation,status:'failed',summary:'The workspace window is unavailable.'};
     return {operation:action.operation,status:'succeeded',summary:options.interfaceAction(action),changed:true};
@@ -240,7 +286,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
   if(action.operation==='rule.save'){
    const result=await options.saveRule(action.text);return result.kind==='rule'?{operation:action.operation,status:'succeeded',summary:'Automation saved.',data:result.rule,changed:true}:result.kind==='clarification'?clarification(action,result.message):{operation:action.operation,status:'failed',summary:result.message};
   }
-  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
+  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
   const result=await collection(request,{source:'assistant'});
   return{operation:action.operation,status:result.status==='failed'&&result.changed?'outcome_unknown':result.status,summary:result.summary,receiptId:result.receiptId,changed:result.changed,...(result.resource?{data:result.resource}:{})};
  }

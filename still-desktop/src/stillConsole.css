@@ -23,7 +23,9 @@
 /* New Console pages use the existing Still controls and tokens. */
 .still-console-segmented{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .still-console-segmented button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
-.still-console-type-picker{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.still-console-type-scope{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:14px}
+.still-console-type-picker{display:flex;flex:1;align-items:center;gap:8px;min-width:min(100%,240px)}
+.still-console-all-widget-scope{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
 .still-console-type-picker svg{width:18px;height:18px;color:var(--accent)}
 .still-console-type-picker select{margin-inline-start:auto;max-width:60%;min-height:30px}
 .still-console-plugin-copy{min-width:0;overflow-wrap:anywhere}

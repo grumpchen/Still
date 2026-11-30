@@ -1,6 +1,8 @@
+import {assistantActionRequest} from '../src/domain/assistant.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialState,createWorkspace} from '../src/domain/workspaces.ts';
+import {applyDefaultsToNewWidgets} from '../src/domain/widgetTypeAddons.ts';
+import {createInitialState,createWidget,createWorkspace,parseState} from '../src/domain/workspaces.ts';
 import {parseWorkbenchActions,validateWorkbenchActionBatch} from '../src/domain/workbenchActions.ts';
 import {createWorkbenchService} from '../src/platform/workbenchOperations.ts';
 const layoutHandlers={save:()=> 'Saved layout.',apply:()=> 'Applied layout.',rename:()=> 'Renamed layout.',duplicate:()=> 'Duplicated layout.',delete:()=> 'Deleted layout.'};
@@ -33,4 +35,54 @@ test('rule list and administration delegate to the persisted Rules runner callba
  let state=createInitialState(),runs=0;const rules=[{id:'rule-1',enabled:true,sourceText:'every day',trigger:{kind:'daily'},action:{kind:'prepareWorkspaceLayout'}}],admin={list:()=>rules,enable:(id,value)=>{assert.equal(id,'rule-1');rules[0].enabled=value;return value?'Enabled.':'Disabled.'},setLayoutMode:(id,mode)=>`Saved ${mode}.`,delete:id=>{rules.splice(0,1);return'Deleted.'},runDue:async()=>{runs++;return{ok:true,dueCount:1,succeededCount:1,attentionCount:0,notConfirmedCount:0}}};
  const service=createWorkbenchService({getState:()=>state,commitState:next=>{state=next},layoutHandlers,saveRule:async()=>({kind:'error',message:'unsupported'}),getCaptureEvent:async()=>null,ruleAdmin:admin});
  assert.equal((await service.executeWorkbenchActions([{operation:'rule.list'}]))[0].data[0].id,'rule-1');assert.match((await service.executeWorkbenchActions([{operation:'rule.enable',ruleId:'rule-1',enabled:false}]))[0].summary,/Disabled/);assert.equal(rules[0].enabled,false);assert.match((await service.executeWorkbenchActions([{operation:'rule.layoutMode',ruleId:'rule-1',mode:'append'}]))[0].summary,/append/);assert.equal((await service.executeWorkbenchActions([{operation:'rule.runDue'}]))[0].data.succeededCount,1);assert.equal(runs,1);assert.match((await service.executeWorkbenchActions([{operation:'rule.delete',ruleId:'rule-1'}]))[0].summary,/Deleted/);assert.equal(rules.length,0);
+});
+
+
+test('widget type add-ons report real settings and persist for existing and future widgets',async()=>{
+ assert.deepEqual(assistantActionRequest('Add the clock plugin to all Notes widgets'),[]);
+ assert.deepEqual(assistantActionRequest('Add the clock plugin to Notes 1'),['set_widget_plugin']);
+ let state=createInitialState(),commits=0;
+ const first=createWorkspace('First',['notes','files']),second=createWorkspace('Second',['notes']);
+ state.workspaces.push(first,second);
+ const service=createWorkbenchService({
+  getState:()=>state,commitState:next=>{state=next;commits++},layoutHandlers,
+  saveRule:async()=>({kind:'error',message:'unsupported'}),getCaptureEvent:async()=>null,
+ });
+ const run=async action=>(await service.executeWorkbenchActions([action]))[0];
+ const settings=()=>run({operation:'widgetTypeAddon.list',widgetType:'notes'});
+ const clock={operation:'widgetTypeAddon.set',widgetType:'notes',addonId:'clock-timer',enabled:true};
+ const before=await settings();
+ assert.equal(before.changed,false);
+ assert.equal(before.data.widgetTypes[0].addons.find(item=>item.id==='clock-timer').defaultOn,false);
+ assert.equal(commits,0);
+ const applied=await run(clock);
+ assert.equal(applied.changed,true);
+ state=parseState(JSON.stringify(state));
+ for(const original of [first,second]){
+  const workspace=state.workspaces.find(item=>item.id===original.id);
+  assert.equal(workspace.widgets.find(widget=>widget.type==='notes').clockPluginEnabled,true);
+ }
+ assert.equal(state.workspaces.find(item=>item.id===first.id).widgets.find(widget=>widget.type==='files').clockPluginEnabled,false);
+ const fresh=createWidget('notes');
+ const withNew=applyDefaultsToNewWidgets(state,{...state,workspaces:state.workspaces.map(item=>item.id===second.id?{...item,widgets:[...item.widgets,fresh]}:item)});
+ assert.equal(withNew.workspaces.find(item=>item.id===second.id).widgets.at(-1).clockPluginEnabled,true);
+ assert.equal((await run(clock)).changed,false);
+ assert.equal((await run({...clock,addonId:'task-status'})).status,'failed');
+ assert.equal(commits,1);
+ await assert.rejects(run({...clock,widgetType:'group'}));
+ assert.equal((await run({...clock,enabled:false})).changed,true);
+ assert.equal((await settings()).data.widgetTypes[0].addons.find(item=>item.id==='clock-timer').enabledCount,0);
+ const allClock={...clock,widgetType:'all'};
+ assert.equal((await run(allClock)).changed,true);
+ assert.equal((await run({...clock,enabled:false})).changed,true);
+ state=parseState(JSON.stringify(state));
+ assert.equal(state.widgetTypeAddonDefaults.notes,undefined);
+ assert.ok(state.widgetTypeAddonDefaults.files.includes('clock-timer'));
+ assert.equal(state.widgetTypeAddonDefaults.group,undefined);
+ assert.equal((await run(allClock)).changed,true);
+ assert.ok(state.widgetTypeAddonDefaults.notes.includes('clock-timer'));
+ assert.equal((await run({...allClock,enabled:false})).changed,true);
+ assert.equal(state.widgetTypeAddonDefaults.files,undefined);
+ assert.equal(state.widgetTypeAddonDefaults.notes,undefined);
+
 });

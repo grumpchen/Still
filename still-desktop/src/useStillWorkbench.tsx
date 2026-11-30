@@ -1,3 +1,5 @@
+import {widgetTypeAddonCatalog} from './domain/widgetTypeAddons.ts';
+import {widgetCatalog,widgetTypes} from './domain/widgetCatalog.ts';
 import {currentFileRequest,currentFilesView,currentWorkspaceWidget,isFilesLocationQuestion} from './platform/currentFilesView.ts';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceState} from './domain/workspaces.ts';
@@ -112,8 +114,17 @@ export function useStillWorkbench(host:StillWorkbenchHost){
   return{handled:true,message:result.message};
  };
  return{runner,catalog:getCatalog(),service,executeWorkbench,directWorkbenchRequest,resetDirectWorkbench:()=>{pendingRename.current=null},canHandleDirectWorkbenchRequest,workbenchContext:(prompt:string,selectedIds:string[])=>{
-  const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES};
   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);
+  const widgetTypeAddons=widgetTypeAddonCatalog.map(addon=>{
+   const supported=widgetTypes.filter(type=>addon.availableFor(type));
+   return {
+    id:addon.id,globalEnabled:state.globalPluginEnabled?.[addon.id]!==false,
+    supportedTypes:supported.length===widgetTypes.length?'all':supported,
+    defaultOnFor:supported.filter(type=>state.widgetTypeAddonDefaults?.[type]?.includes(addon.id)),
+   };
+  });
+  const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES,
+   widgetTypeAddons,widgetTypeNames:{all:'All widgets',...Object.fromEntries(widgetTypes.map(type=>[type,widgetCatalog[type].name]))}};
   const view=workspace&&currentFilesView(workspace,selectedIds);
   const active=workspace&&currentWorkspaceWidget(workspace);
   const focus=active?{focusedWidget:{id:active.id,type:active.type}}:{};

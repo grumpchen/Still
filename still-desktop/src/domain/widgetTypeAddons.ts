@@ -9,6 +9,7 @@ export const widgetTypeAddonCatalog:readonly WidgetAddonDefinition[]=[
   toggle:widget=>({notesStickyMode:!widget.notesStickyMode})},
 ];
 
+export type WidgetTypeAddonScope=WidgetType|'all';
 export type WidgetTypeAddonDefaults=Partial<Record<WidgetType,string[]>>;
 
 export function parseWidgetTypeAddonDefaults(value:unknown):WidgetTypeAddonDefaults{
@@ -23,14 +24,31 @@ export function parseWidgetTypeAddonDefaults(value:unknown):WidgetTypeAddonDefau
  return defaults;
 }
 
-export function setTypeAddon(state:WorkspaceState,type:WidgetType,addon:WidgetAddonDefinition,enabled:boolean):WorkspaceState{
- if(!addon.availableFor(type))return state;
+export function widgetsOfType(state:WorkspaceState,type:WidgetTypeAddonScope):WidgetInstance[]{
+ return state.workspaces.flatMap(workspace=>[
+  ...workspace.widgets,
+  ...workspace.groups.flatMap(group=>group.widgets.flatMap(entry=>entry.kind==='collected'&&entry.instance?[entry.instance]:[])),
+ ]).filter(widget=>type==='all'||widget.type===type);
+}
+
+export function widgetTypesForAddon(scope:WidgetTypeAddonScope,addon:WidgetAddonDefinition):WidgetType[]{
+ return (scope==='all'?widgetTypes:[scope]).filter(addon.availableFor);
+}
+
+export function setTypeAddon(state:WorkspaceState,scope:WidgetTypeAddonScope,addon:WidgetAddonDefinition,enabled:boolean):WorkspaceState{
+ const types=widgetTypesForAddon(scope,addon);
+ if(!types.length)return state;
+ const targets=new Set(types);
+ const needsDefault=types.some(type=>(state.widgetTypeAddonDefaults?.[type]?.includes(addon.id)??false)!==enabled);
+ const needsChange=(widget:WidgetInstance)=>targets.has(widget.type)&&addon.isEnabled(widget)!==enabled;
+ if(!needsDefault&&!widgetsOfType(state,scope).some(needsChange))return state;
  const defaults={...state.widgetTypeAddonDefaults};
- const ids=new Set(defaults[type]);
- if(enabled)ids.add(addon.id);else ids.delete(addon.id);
- if(ids.size)defaults[type]=[...ids];else delete defaults[type];
- const update=(widget:WidgetInstance)=>widget.type===type&&addon.isEnabled(widget)!==enabled
-  ? {...widget,...addon.toggle(widget)} : widget;
+ for(const type of types){
+  const ids=new Set(defaults[type]);
+  if(enabled)ids.add(addon.id);else ids.delete(addon.id);
+  if(ids.size)defaults[type]=[...ids];else delete defaults[type];
+ }
+ const update=(widget:WidgetInstance)=>needsChange(widget)?{...widget,...addon.toggle(widget)}:widget;
  return {...state,widgetTypeAddonDefaults:defaults,workspaces:state.workspaces.map(workspace=>{
   const widgets=workspace.widgets.map(update);
   const groups=workspace.groups.map(group=>{

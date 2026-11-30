@@ -90,8 +90,14 @@ test('Console saves instructions for the shared AI and stops its automation',asy
 });
 
 test('type-wide Clock affects Notes across workspaces and new Notes after reload',async({page})=>{
-  await mockAssistant(page);
-  await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+  await mockAssistant(page,{
+    intent:'workspace_action',reply:'Proposed a type setting.',layout:[],actions:[],
+    workbenchActions:[{operation:'widgetTypeAddon.set',widgetType:'notes',addonId:'clock-timer',enabled:true}],
+  });
+  await page.addInitScript(()=>{
+    localStorage.setItem('still-first-run-tutorial-v1','done');
+    localStorage.setItem('still-assistant-share-workspace-image','false');
+  });
   await page.goto('/design-preview.html');
   const panel=page.getByRole('dialog',{name:'Console',exact:true});
   async function openWidgetTypes(){
@@ -104,8 +110,14 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
   const notesClock=panel.getByRole('checkbox',{name:/Clock add-on for all Notes widgets/i});
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')||'null'));
   await expect(notesClock).not.toBeChecked();
-  await notesClock.focus();
-  await page.keyboard.press('Space');
+  await panel.getByRole('button',{name:'Close dialog',exact:true}).click();
+  await page.getByRole('button',{name:'Still AI',exact:true}).click();
+  const assistant=page.locator('#ai-sidebar');
+  await assistant.getByLabel('Message Still AI').fill('Add the clock plugin to all Notes widgets');
+  await assistant.getByLabel('Message Still AI').press('Enter');
+  await expect(assistant.getByText(/New widgets of this type will default to on/)).toBeVisible();
+  await assistant.getByRole('button',{name:'Close AI sidebar'}).click();
+  await openWidgetTypes();
   await expect(notesClock).toBeChecked();
   await expect.poll(async()=>{
     const state=await saved();
@@ -134,7 +146,6 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
   const design=async()=> (await saved()).workspaces.find((workspace:any)=>workspace.name==='Design');
   const knownIds=new Set((await design()).widgets.map((widget:any)=>widget.id));
   await page.getByRole('button',{name:'Still AI',exact:true}).click();
-  const assistant=page.locator('#ai-sidebar');
   await assistant.getByLabel('Message Still AI').fill('Add a Notes widget');
   await assistant.getByLabel('Message Still AI').press('Enter');
   await expect.poll(async()=> (await design()).widgets
@@ -145,6 +156,27 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
   await notesClock.uncheck();
   await expect.poll(async()=> (await saved()).workspaces.flatMap((workspace:any)=>workspace.widgets)
     .filter((widget:any)=>widget.type==='notes').every((widget:any)=>!widget.clockPluginEnabled)).toBe(true);
+
+  const scope=panel.getByRole('checkbox',{name:'All widgets',exact:true});
+  const types=panel.getByRole('combobox',{name:'Widget type',exact:true});
+  const allClock=panel.getByRole('checkbox',{name:'Clock add-on for all widgets',exact:true});
+  await scope.check();
+  await expect(types).toBeDisabled();
+  await allClock.check();
+  await scope.uncheck();
+  await expect(types).toBeEnabled();
+  await expect(notesClock).toBeChecked();
+  await notesClock.uncheck();
+  await types.selectOption('files');
+  await expect(panel.getByRole('checkbox',{name:'Clock add-on for all Files widgets',exact:true})).toBeChecked();
+  await scope.check();
+  await expect(allClock).toHaveJSProperty('indeterminate',true);
+  await allClock.click();
+  await expect(allClock).toBeChecked();
+  await scope.uncheck();
+  await types.selectOption('notes');
+  await expect(notesClock).toBeChecked();
+
 });
 
 test('Console drag follows the grab point and can reverse and regrab',async({page})=>{

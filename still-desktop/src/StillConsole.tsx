@@ -5,7 +5,7 @@ import type {AssistantActivity} from './AssistantPanel.tsx';
 import type {StudyModeProfile} from './domain/studyModes.ts';
 import {availableWidgetAddons,type WidgetAddonDefinition} from './domain/widgetAddons.ts';
 import {widgetTagColors,type GlobalWorkspaceLayout,type Workspace,type WorkspaceState,type WidgetInstance,type WidgetTagColor} from './domain/workspaces.ts';
-import {widgetTypeAddonCatalog} from './domain/widgetTypeAddons.ts';
+import {widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon,type WidgetTypeAddonScope} from './domain/widgetTypeAddons.ts';
 import {widgetCatalog,widgetTypes,type WidgetType} from './domain/widgetCatalog.ts';
 import type {WidgetRelaunchOverride} from './domain/widgetRelaunch.ts';
 import './stillConsole.css';
@@ -26,7 +26,7 @@ interface Props{
  activity:AssistantActivity;
  activeMode:StudyModeProfile;studyModes:StudyModeProfile[];selectMode:(id:string)=>void;manageModes:()=>void;
  saveInstructions:(id:string,instructions:string)=>void;assistantSettingsRef:(node:HTMLDivElement|null)=>void;
- updateTypeAddon:(type:WidgetType,addon:WidgetAddonDefinition,enabled:boolean)=>void;
+ updateTypeAddon:(type:WidgetTypeAddonScope,addon:WidgetAddonDefinition,enabled:boolean)=>void;
  locateWidget:(workspaceId:string,widgetId:string)=>void;updateWidget:(id:string,patch:Partial<WidgetInstance>)=>void;
  togglePlugin:(id:string)=>void;saveLayout:()=>void;applyLayout:(id:string,targetId:string,mode:'append'|'replace')=>void;
  renameLayout:(id:string,name:string)=>void;duplicateLayout:(id:string)=>void;deleteLayout:(id:string)=>void;
@@ -135,39 +135,50 @@ function ConsoleSwitch({checked,mixed=false,disabled=false,label,onChange}:{chec
 function WidgetTypeControls({state,update}:{state:WorkspaceState;update:Props['updateTypeAddon']}){
  const locale=useLocale(),t=useT();
  const [type,setType]=useState<WidgetType>('notes');
+ const [allWidgets,setAllWidgets]=useState(false);
+ const scope=allWidgets?'all':type;
  const name=t('widget_'+type);
- const widgets=state.workspaces.flatMap(workspace=>[
-  ...workspace.widgets,
-  ...workspace.groups.flatMap(group=>group.widgets.flatMap(entry=>entry.kind==='collected'&&entry.instance?[entry.instance]:[])),
- ]).filter(widget=>widget.type===type);
- const defaults=state.widgetTypeAddonDefaults?.[type]??[];
+ const widgets=widgetsOfType(state,scope);
+ const scopeLabel=words(locale,'All widgets','所有组件');
  return <section className="still-console-type-controls" aria-label={words(locale,'Type-wide add-ons','按类型设置插件')}>
   <div className="still-console-section-title">
    <div><h3>{words(locale,'Widget types','组件类型')}</h3>
     <p>{words(locale,'Apply add-ons to existing widgets across workspaces and set the default for new ones.','对所有工作区中已有的同类组件应用插件，并为新组件设置默认值。')}</p>
    </div>
   </div>
-  <label className="still-console-type-picker">
-   <Icon name={widgetCatalog[type].icon}/>
-   <span>{words(locale,'Widget type','组件类型')}</span>
-   <select value={type} onChange={event=>setType(event.target.value as WidgetType)}>
-    {[...widgetTypes].sort((a,b)=>t('widget_'+a).localeCompare(t('widget_'+b),locale)).map(item=><option key={item} value={item}>{t('widget_'+item)}</option>)}
-   </select>
-  </label>
+  <div className="still-console-type-scope">
+   <label className="still-console-type-picker">
+    <Icon name={widgetCatalog[type].icon}/>
+    <span>{words(locale,'Widget type','组件类型')}</span>
+    <select value={type} disabled={allWidgets} onChange={event=>setType(event.target.value as WidgetType)}>
+     {[...widgetTypes].sort((a,b)=>t('widget_'+a).localeCompare(t('widget_'+b),locale)).map(item=><option key={item} value={item}>{t('widget_'+item)}</option>)}
+    </select>
+   </label>
+   <label className="still-console-all-widget-scope">
+    <span>{scopeLabel}</span>
+    <ConsoleSwitch checked={allWidgets} label={scopeLabel} onChange={setAllWidgets}/>
+   </label>
+  </div>
   <div className="still-console-plugin-list">
-   {widgetTypeAddonCatalog.filter(addon=>addon.availableFor(type)).map(addon=>{
-    const count=widgets.filter(addon.isEnabled).length;
-    const defaultOn=defaults.includes(addon.id);
-    const allOn=defaultOn&&count===widgets.length;
+   {widgetTypeAddonCatalog.map(addon=>{
+    const supportedTypes=widgetTypesForAddon(scope,addon);
+    if(!supportedTypes.length)return null;
+    const eligible=widgets.filter(widget=>addon.availableFor(widget.type));
+    const count=eligible.filter(addon.isEnabled).length;
+    const defaultsOn=supportedTypes.filter(target=>state.widgetTypeAddonDefaults?.[target]?.includes(addon.id)).length;
+    const allDefaultsOn=defaultsOn===supportedTypes.length;
+    const allOn=allDefaultsOn&&count===eligible.length;
+    const newWidgets=allDefaultsOn?words(locale,'On','开'):defaultsOn?words(locale,'Mixed','部分开启'):words(locale,'Off','关');
     const unavailable=state.globalPluginEnabled?.[addon.id]===false;
     const status=unavailable?words(locale,'Disabled in Plugins','已在插件中关闭')
-     :words(locale,`${count} of ${widgets.length} enabled · New widgets: ${defaultOn?'On':'Off'}`,`已启用 ${count}/${widgets.length} 个 · 新组件：${defaultOn?'开':'关'}`);
+     :words(locale,`${count} of ${eligible.length} enabled · New widgets: ${newWidgets}`,`已启用 ${count}/${eligible.length} 个 · 新组件：${newWidgets}`);
     return <label className="still-console-plugin-row" key={addon.id}>
      <span className="still-console-plugin-icon"><Icon name={addon.icon}/></span>
      <span className="still-console-plugin-copy"><b>{t(addon.label)}</b><small>{status}</small></span>
-     <ConsoleSwitch checked={allOn} mixed={!allOn&&(count>0||defaultOn)} disabled={unavailable}
-      label={words(locale,`${t(addon.label)} for all ${name} widgets`,`${name}组件的${t(addon.label)}`)}
-      onChange={enabled=>update(type,addon,enabled)}/>
+     <ConsoleSwitch checked={allOn} mixed={!allOn&&(count>0||defaultsOn>0)} disabled={unavailable}
+      label={allWidgets?words(locale,`${t(addon.label)} for all widgets`,`所有组件的${t(addon.label)}`)
+       :words(locale,`${t(addon.label)} for all ${name} widgets`,`${name}组件的${t(addon.label)}`)}
+      onChange={enabled=>update(scope,addon,enabled)}/>
     </label>;
    })}
   </div>
