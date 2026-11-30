@@ -5,7 +5,7 @@ import type {AssistantActivity} from './AssistantPanel.tsx';
 import type {StudyModeProfile} from './domain/studyModes.ts';
 import {availableWidgetAddons,type WidgetAddonDefinition} from './domain/widgetAddons.ts';
 import {widgetTagColors,type GlobalWorkspaceLayout,type Workspace,type WorkspaceState,type WidgetInstance,type WidgetTagColor} from './domain/workspaces.ts';
-import {widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon,type WidgetTypeAddonScope} from './domain/widgetTypeAddons.ts';
+import {isWidgetAddonEnabled,widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon,type WidgetTypeAddonScope} from './domain/widgetTypeAddons.ts';
 import {widgetCatalog,widgetTypes,type WidgetType} from './domain/widgetCatalog.ts';
 import type {WidgetRelaunchOverride} from './domain/widgetRelaunch.ts';
 import './stillConsole.css';
@@ -181,7 +181,7 @@ function WidgetTypeControls({state,update}:{state:WorkspaceState;update:Props['u
     const supportedTypes=widgetTypesForAddon(scope,addon);
     if(!supportedTypes.length)return null;
     const eligible=widgets.filter(widget=>addon.availableFor(widget.type));
-    const count=eligible.filter(addon.isEnabled).length;
+    const count=eligible.filter(widget=>isWidgetAddonEnabled(widget,addon)).length;
     const defaultsOn=supportedTypes.filter(target=>state.widgetTypeAddonDefaults?.[target]?.includes(addon.id)).length;
     const allDefaultsOn=defaultsOn===supportedTypes.length;
     const allOn=allDefaultsOn&&count===eligible.length;

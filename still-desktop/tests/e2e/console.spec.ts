@@ -179,6 +179,43 @@ test('type-wide Clock affects Notes across workspaces and new Notes after reload
 
 });
 
+test('All widgets Lock locks every existing widget and relocks widgets unlocked individually',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+  await page.goto('/design-preview.html');
+  await page.getByRole('button',{name:'Open Console',exact:true}).click();
+  const panel=page.getByRole('dialog',{name:'Console',exact:true});
+  await panel.getByRole('tab',{name:'Workspaces',exact:true}).click();
+  await panel.locator('.still-console-workspace-row').filter({hasText:'Design'})
+    .getByRole('button',{name:'Switch',exact:true}).click();
+  await panel.getByRole('tab',{name:'Widgets',exact:true}).click();
+  await panel.getByRole('button',{name:'By type',exact:true}).click();
+  const allWidgets=panel.getByRole('checkbox',{name:'All widgets',exact:true});
+  await allWidgets.check();
+  const allLock=panel.getByRole('checkbox',{name:'Lock for all widgets',exact:true});
+  await allLock.check();
+  const readSavedState=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')||'null'));
+  await expect.poll(async()=>{
+    const state=await readSavedState();
+    return state?.workspaces.every((workspace:any)=>workspace.widgets.every((widget:any)=>widget.lockPluginEnabled&&widget.locked));
+  }).toBe(true);
+
+  await panel.getByRole('button',{name:'This workspace',exact:true}).click();
+  const firstWidget=panel.getByRole('listbox',{name:'Widgets'}).getByRole('option').first();
+  await firstWidget.click();
+  const inspectorLock=panel.getByRole('checkbox',{name:'Lock widget',exact:true});
+  await expect(inspectorLock).toBeChecked();
+  await inspectorLock.uncheck();
+  await panel.getByRole('button',{name:'By type',exact:true}).click();
+  await panel.getByRole('checkbox',{name:'All widgets',exact:true}).check();
+  await expect(allLock).not.toBeChecked();
+  await expect(allLock).toHaveJSProperty('indeterminate',true);
+  await allLock.check();
+  await expect.poll(async()=>{
+    const state=await readSavedState();
+    return state?.workspaces.every((workspace:any)=>workspace.widgets.every((widget:any)=>widget.lockPluginEnabled&&widget.locked));
+  }).toBe(true);
+});
+
 test('Console drag follows the grab point and can reverse and regrab',async({page})=>{
   await page.setViewportSize({width:1280,height:900});
   await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
