@@ -42,21 +42,50 @@ function SaveScreen($label) {
         $bmp.Save("$Screenshot-$label.png", [Drawing.Imaging.ImageFormat]::Png)
     } finally { $draw.Dispose(); $bmp.Dispose() }
 }
+function SendShortcut([byte]$modifier, [byte]$key) {
+    [SmokeInput]::keybd_event($modifier, 0, 0, [UIntPtr]::Zero)
+    [SmokeInput]::keybd_event($key, 0, 0, [UIntPtr]::Zero)
+    [SmokeInput]::keybd_event($key, 0, 2, [UIntPtr]::Zero)
+    [SmokeInput]::keybd_event($modifier, 0, 2, [UIntPtr]::Zero)
+}
+function WaitForDownloads($route) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(8)
+    do {
+        $title = New-Object System.Text.StringBuilder 1024
+        [void][SmokeInput]::GetWindowText($window, $title, $title.Capacity)
+        if ($title.ToString() -match '^(Downloads|Download history) - ') {
+            SaveScreen $route
+            return $title.ToString()
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    SaveScreen "$route-failed"
+    throw "$route did not open Downloads in attached Chrome. Last title: $title"
+}
+
 SaveScreen 'before'
-[SmokeInput]::keybd_event(17, 0, 0, [UIntPtr]::Zero)
-[SmokeInput]::keybd_event(74, 0, 0, [UIntPtr]::Zero)
-[SmokeInput]::keybd_event(74, 0, 2, [UIntPtr]::Zero)
-[SmokeInput]::keybd_event(17, 0, 2, [UIntPtr]::Zero)
-$deadline = [DateTime]::UtcNow.AddSeconds(8)
-do {
-    $title = New-Object System.Text.StringBuilder 1024
-    [void][SmokeInput]::GetWindowText($window, $title, $title.Capacity)
-    if ($title.ToString() -match '^(Downloads|Download history) - ') {
-        SaveScreen 'after'
-        Write-Output $title.ToString()
-        exit 0
-    }
-    Start-Sleep -Milliseconds 250
-} while ([DateTime]::UtcNow -lt $deadline)
-SaveScreen 'failed'
-throw "Ctrl+J did not open Downloads in attached Chrome. Last title: $title"
+SendShortcut 17 74
+[void](WaitForDownloads 'shortcut')
+SendShortcut 17 87
+Start-Sleep -Milliseconds 300
+SendShortcut 18 70
+Start-Sleep -Milliseconds 450
+SaveScreen 'menu'
+
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$chrome = [Windows.Automation.AutomationElement]::FromHandle($window)
+$condition = New-Object Windows.Automation.PropertyCondition(
+    [Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [Windows.Automation.ControlType]::MenuItem
+)
+$items = $chrome.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)
+$downloads = $items | Where-Object { $_.Current.Name -match '^Downloads(\s|$)' } | Select-Object -First 1
+if (!$downloads) {
+    throw "Could not locate the Downloads menu item. Chrome exposed: $($items | ForEach-Object { $_.Current.Name })"
+}
+$point = $downloads.GetClickablePoint()
+[void][SmokeInput]::SetCursorPos([int]$point.X, [int]$point.Y)
+[SmokeInput]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+[SmokeInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+$menuTitle = WaitForDownloads 'menu-downloads'
+Write-Output $menuTitle
