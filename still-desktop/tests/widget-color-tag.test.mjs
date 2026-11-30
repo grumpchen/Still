@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
 import {createInitialState,createWidget,parseState} from '../src/domain/workspaces.ts';
 
-test('canvas shows saved tags and filters by status while Console owns the editing controls',async()=>{
+test('canvas shows saved tags while Console owns the editing controls',async()=>{
  const {createServer}=await import('vite');
  const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true});
@@ -15,7 +15,7 @@ test('canvas shows saved tags and filters by status while Console owns the editi
  const setGlobal=(key,value)=>Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
  try{
   const {window}=dom;setGlobal('window',window);setGlobal('document',window.document);setGlobal('navigator',window.navigator);setGlobal('HTMLElement',window.HTMLElement);setGlobal('Element',window.Element);setGlobal('Node',window.Node);setGlobal('MutationObserver',window.MutationObserver);setGlobal('ResizeObserver',class{observe(){}disconnect(){}});setGlobal('requestAnimationFrame',window.requestAnimationFrame.bind(window));setGlobal('cancelAnimationFrame',window.cancelAnimationFrame.bind(window));setGlobal('getComputedStyle',window.getComputedStyle.bind(window));setGlobal('IS_REACT_ACT_ENVIRONMENT',true);
-  const state=createInitialState(),widget=createWidget('notes'),underlay=createWidget('files'),statusBoard=createWidget('tagStatus');widget.id='tagged-note';widget.title='Quick note';widget.tagColor='blue';widget.taskStatus='done';state.globalPluginEnabled['task-status']=true;underlay.id='underlay-file';underlay.title='Reference';statusBoard.id='status-board';state.workspaces[0].widgets=[widget,underlay,statusBoard];
+  const state=createInitialState(),widget=createWidget('notes'),underlay=createWidget('files');widget.id='tagged-note';widget.title='Quick note';widget.tagColor='blue';widget.taskStatus='done';state.globalPluginEnabled['task-status']=true;underlay.id='underlay-file';underlay.title='Reference';state.workspaces[0].widgets=[widget,underlay];
   const {default:WorkspaceCanvas}=await vite.ssrLoadModule('/src/WorkspaceCanvas.tsx');
   function Host(){const [current,setCurrent]=useState(state);currentState=current;return createElement(WorkspaceCanvas,{workspaceId:current.workspaces[0].id,transferWidget(){},setWorkspaceDropTarget(){},openAppsDialog(){},editTray(){},presets:current.presets,savePresets(){},openPreset(){},editPreset(){},removePreset(){},renamePreset(){},renameGroup(){},globalPluginEnabled:current.globalPluginEnabled,widgets:current.workspaces[0].widgets,groups:[],updateGroup(){},saveToGroup(){},openGroup(){},editGroup(){},removeGroup(){},openGroupWidget(){},update:(id,patch)=>setCurrent(s=>({...s,workspaces:s.workspaces.map(workspace=>({...workspace,widgets:workspace.widgets.map(item=>item.id===id?{...item,...patch}:item)}))})),add(){},remove(){},begin(){},bringToFront(){},notify(){},obscured:false,openResource(){},openDropped(){},pickApp(){},saveApp(){},appAttachments:{},appAttachmentHandled(){}})}
   root=createRoot(window.document.querySelector('#root'));await act(async()=>root.render(createElement(Host)));
@@ -29,11 +29,6 @@ test('canvas shows saved tags and filters by status while Console owns the editi
   assert.equal(window.document.querySelector('.widget-active-tag')?.getAttribute('data-tag-color'),'blue');
   assert.equal(window.document.querySelector('button.widget-active-tag'),null);
   await act(async()=>window.document.body.dispatchEvent(new window.MouseEvent('pointerdown',{bubbles:true})));
-  const doneFilter=[...window.document.querySelectorAll('#widget-status-board .task-status-filters button')].find(button=>button.textContent==='Done · 1');assert.ok(doneFilter,'Tag Color Status reports the Done count');
-  await act(async()=>doneFilter.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.ok(window.document.querySelector('#widget-tagged-note'),'a Done filter keeps matching widgets visible');assert.equal(window.document.querySelector('#widget-underlay-file'),null,'a Done filter hides non-matching widgets without changing workspace data');
-  const allFilter=[...window.document.querySelectorAll('#widget-status-board .task-status-filters button')].find(button=>button.textContent==='All · 2');await act(async()=>allFilter.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
-  assert.ok(window.document.querySelector('#widget-underlay-file'),'All restores the other widget');
   customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');
   await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
   const addPin=window.document.querySelector('[aria-label="Add Pin to Front plugin"]');assert.ok(addPin,'Pin to Front is offered as a widget add-on');

@@ -28,7 +28,7 @@ export const widgetAddonCatalog:readonly WidgetAddonDefinition[]=[
   toggle:widget=>({tagColor:widget.tagColor===null?'blue':null}),
  },
  {
-  id:'task-status',label:'taskStatusAddon',addLabel:'addTaskStatusAddon',removeLabel:'removeTaskStatusAddon',icon:'study',availableFor:type=>type!=='tagStatus',
+  id:'task-status',label:'taskStatusAddon',addLabel:'addTaskStatusAddon',removeLabel:'removeTaskStatusAddon',icon:'study',availableFor:allWidgets,
   isEnabled:widget=>widget.taskStatus!==null,
   toggle:widget=>({taskStatus:widget.taskStatus===null?'todo':null as WidgetTaskStatus|null}),
  },

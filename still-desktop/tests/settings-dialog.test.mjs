@@ -7,7 +7,6 @@ const general=readFileSync(new URL('../src/GeneralSettings.tsx',import.meta.url)
 const relaunchScope=readFileSync(new URL('../src/WidgetRelaunchScope.tsx',import.meta.url),'utf8');
 const shortcuts=readFileSync(new URL('../src/ShortcutSettings.tsx',import.meta.url),'utf8');
 const appearance=readFileSync(new URL('../src/AppearanceSettings.tsx',import.meta.url),'utf8');
-const tagStatus=readFileSync(new URL('../src/TagColorStatusWidget.tsx',import.meta.url),'utf8');
 const widgetPlugins=readFileSync(new URL('../src/WidgetPluginsSettings.tsx',import.meta.url),'utf8');
 const widgetPluginCatalog=readFileSync(new URL('../src/domain/widgetPlugins.ts',import.meta.url),'utf8');
 const canvasStyles=readFileSync(new URL('../src/canvas.css',import.meta.url),'utf8');
@@ -39,7 +38,6 @@ test('sidebar Settings opens a tabbed dialog with General, Appearance, and Plugi
  assert.match(widgetPlugins,/plugin\.id==='color-tag'[\s\S]*?t\('tagHelp'\)/);
  const sidebarPluginSettings=app.slice(app.indexOf("translate(state.locale,'sidebarPlugins')"),app.indexOf('<WidgetPluginsSettings'));
  assert.doesNotMatch(sidebarPluginSettings,/tag color|Apply by tag/);
- assert.doesNotMatch(tagStatus,/screenshotPluginMode/);
  assert.match(widgetPlugins,/t\('disable'\)[\s\S]*?t\('remove'\)[\s\S]*?t\('enable'\)/);
  assert.match(relaunchScope,/aria-label=\{t\('widgetRelaunch'\)\}/);
  assert.match(relaunchScope,/applyModeToAll&&<button/);

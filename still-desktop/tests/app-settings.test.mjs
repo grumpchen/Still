@@ -85,12 +85,9 @@ test('app behavior settings persist and invalid shutdown values safely fall back
  assert.equal(restored.showWidgetRelaunchAction,true);assert.equal(restored.showWidgetExportPngAction,true,'older saved layouts keep the existing buttons visible');
 });
 
-test('Tag Color Status persists stacked plugin settings for each color',()=>{
- const state=createInitialState(),status=createWidget('tagStatus');
- status.pluginControls.push('widget-color-rule.red','widget-color-setting.red.relaunch','widget-color-setting.red.screenshot');
- state.workspaces[0].widgets.push(status);state.screenshotPluginColorOverrides={red:false,blue:true};
+test('per-color screenshot settings persist',()=>{
+ const state=createInitialState();state.screenshotPluginColorOverrides={red:false,blue:true};
  const restored=parseState(JSON.stringify(state));
- assert.deepEqual(restored.workspaces[0].widgets.at(-1).pluginControls,status.pluginControls);
  assert.deepEqual(restored.screenshotPluginColorOverrides,{red:false,blue:true});
 });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createInitialState,createWidget,createWorkspace,collectWidgetIntoGroup,restoreCollectedWidget,parseState} from '../src/domain/workspaces.ts';
+import {createGlobalWorkspaceLayout,createInitialState,createWidget,createWorkspace,collectWidgetIntoGroup,restoreCollectedWidget,parseState} from '../src/domain/workspaces.ts';
 import {setNoteText} from './fixtures.mjs';
 
 test('new workspace state defaults relaunch to automatic with the built-in plugin enabled',()=>{
@@ -50,8 +50,35 @@ test('removed Widget Relaunch keeps its preferences for re-enabling later',()=>{
  const restored=parseState(JSON.stringify(state));assert.equal(restored.widgetRelaunchPluginStatus,'removed');assert.equal(restored.widgetRelaunchMode,'manual');assert.deepEqual(restored.widgetRelaunchColors,{green:'automatic'});
 });
 
-test('removing the optional Tag Color Status card preserves independent relaunch settings',()=>{
- const state=createInitialState(),workspace=createWorkspace('Plugin test',[]),status=createWidget('tagStatus');status.id='status';state.workspaces=[workspace];state.activeId=workspace.id;workspace.widgets=[status];state.widgetRelaunchColors={red:'automatic',blue:'manual'};
- const afterRemovingCard={...state,workspaces:state.workspaces.map(workspace=>({...workspace,widgets:workspace.widgets.filter(widget=>widget.id!=='status')}))};
- const restored=parseState(JSON.stringify(afterRemovingCard));assert.equal(restored.workspaces.find(item=>item.id===workspace.id).widgets.length,0);assert.deepEqual(restored.widgetRelaunchColors,{red:'automatic',blue:'manual'});
+test('loading old workspaces and layouts retires Tag Color Status without losing other cards or plugin settings',()=>{
+ const state=createInitialState(),workspace=createWorkspace('Plugin test',['notes']);
+ const note=workspace.widgets[0];
+ note.tagColor='blue';
+ note.taskStatus='done';
+ const board={...createWidget('notes'),id:'status',type:'tagStatus'};
+ const oldGroup={id:'group-1',name:'Old group',shortcuts:[],widgets:[
+  {id:'old-shortcut',type:'tagStatus',name:'Old board'},
+  {id:'keep-shortcut',type:'notes',name:'Keep notes'},
+  {id:board.id,type:'tagStatus',kind:'collected',name:'Old board',instance:board},
+ ]};
+ const layout=createGlobalWorkspaceLayout('Keep this layout',workspace,state);
+ layout.widgets.push(board);
+ layout.groups=[oldGroup];
+ state.workspaces.push(workspace);
+ state.activeId=workspace.id;
+ workspace.widgets.push(board);
+ workspace.groups=[oldGroup];
+ state.globalLayouts=[layout];
+ state.widgetRelaunchColors={red:'automatic',blue:'manual'};
+
+ const restored=parseState(JSON.stringify(state));
+ const active=restored.workspaces.find(item=>item.id===workspace.id);
+ assert.deepEqual(active.widgets.map(widget=>widget.id),[note.id]);
+ assert.equal(active.widgets[0].tagColor,'blue');
+ assert.equal(active.widgets[0].taskStatus,'done');
+ assert.deepEqual(active.groups[0].widgets.map(widget=>widget.id),['keep-shortcut']);
+ assert.equal(restored.globalLayouts.length,1);
+ assert.deepEqual(restored.globalLayouts[0].widgets.map(widget=>widget.id),[note.id]);
+ assert.deepEqual(restored.globalLayouts[0].groups[0].widgets.map(widget=>widget.id),['keep-shortcut']);
+ assert.deepEqual(restored.widgetRelaunchColors,{red:'automatic',blue:'manual'});
 });

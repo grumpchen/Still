@@ -9,7 +9,7 @@ import {createServer} from 'vite';
 import {setNoteText} from './fixtures.mjs';
 import {noteEditorHtmlToMarkdown} from '../src/domain/noteFormatting.ts';
 
-const types=['group','desmos','notes','focus','ai','files','apps','timetable','tagStatus'];
+const types=['group','desmos','notes','focus','ai','files','apps','timetable'];
 const rect=(left,top,width,height)=>({x:left,y:top,left,top,right:left+width,bottom:top+height,width,height,toJSON(){return this}});
 const info=(args)=>({hwnd:args.id==='app-one'?451:452,pid:args.id==='app-one'?902:903,minWidth:0,minHeight:0,requiredWidth:null,requiredHeight:null,measured:false,probing:false,shown:args.visible??true});
 const setGlobal=(key,value)=>Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
@@ -62,22 +62,6 @@ async function openWidgetMenu(app,widget){
  await act(async()=>card.dispatchEvent(new app.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2})));
  const label=widget.title||(widget.type==='notes'?'Notes 1':widget.type);
  return app.window.document.querySelector(`[role="menu"][aria-label="${label}"]`);
-}
-
-async function setupStatusCard(widget,{screenshotPluginMode='global',screenshotPluginColors=[],screenshotPluginColorOverrides={}}={}){
- const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),oldGlobals=new Map(),{window}=dom;
- for(const key of ['window','document','navigator','HTMLElement','Element','Node','IS_REACT_ACT_ENVIRONMENT'])oldGlobals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
- setGlobal('window',window);setGlobal('document',window.document);setGlobal('navigator',window.navigator);setGlobal('HTMLElement',window.HTMLElement);setGlobal('Element',window.Element);setGlobal('Node',window.Node);setGlobal('IS_REACT_ACT_ENVIRONMENT',true);
- const {default:TagColorStatusWidget}=await vite.ssrLoadModule('/src/TagColorStatusWidget.tsx');
- let currentWidget,currentState,root;
- function Host(){
-  const [current,setCurrent]=useState(widget),[settings,setSettings]=useState({relaunchPluginStatus:'enabled',globalMode:'automatic',colors:{},screenshotPluginMode,screenshotPluginColors,screenshotPluginColorOverrides,clockPluginMode:'global',clockPluginColors:[],clockPluginColorOverrides:{}});
-  currentWidget=current;currentState={widget:current,...settings};
-  const setColorMode=(color,mode)=>setSettings(value=>{const colors={...value.colors};if(mode)colors[color]=mode;else delete colors[color];return{...value,colors}});
-  return createElement(TagColorStatusWidget,{widget:current,update:patch=>setCurrent(value=>({...value,...patch})),widgetPluginContext:{relaunchPluginStatus:settings.relaunchPluginStatus,globalMode:settings.globalMode,colors:settings.colors,setGlobalMode:mode=>setSettings(value=>({...value,globalMode:mode})),setColorMode,screenshotMode:settings.screenshotPluginMode,screenshotColors:settings.screenshotPluginColors,screenshotColorOverrides:settings.screenshotPluginColorOverrides,setScreenshotColorOverride:(color,enabled)=>setSettings(value=>{const overrides={...value.screenshotPluginColorOverrides};if(enabled===null)delete overrides[color];else overrides[color]=enabled;return{...value,screenshotPluginColorOverrides:overrides}}),setScreenshotMode:mode=>setSettings(value=>({...value,screenshotPluginMode:mode})),setScreenshotColor:(color,enabled)=>setSettings(value=>({...value,screenshotPluginColors:enabled?[...new Set([...value.screenshotPluginColors,color])]:value.screenshotPluginColors.filter(item=>item!==color)})),clockMode:settings.clockPluginMode,clockColors:settings.clockPluginColors,clockColorOverrides:settings.clockPluginColorOverrides,setClockMode:mode=>setSettings(value=>({...value,clockPluginMode:mode})),setClockColor:(color,enabled)=>setSettings(value=>({...value,clockPluginColors:enabled?[...new Set([...value.clockPluginColors,color])]:value.clockPluginColors.filter(item=>item!==color)})),setClockColorOverride:(color,enabled)=>setSettings(value=>{const overrides={...value.clockPluginColorOverrides};if(enabled===null)delete overrides[color];else overrides[color]=enabled;return{...value,clockPluginColorOverrides:overrides}})}});
- }
- root=createRoot(window.document.querySelector('#root'));await act(async()=>root.render(createElement(Host)));
- return{dom,window,get currentWidget(){return currentWidget},get currentState(){return currentState},root,cleanup:async()=>{if(root)await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor]of oldGlobals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}}};
 }
 
 test('Apps header actions are hidden by default and can be enabled individually',async()=>{
@@ -347,85 +331,6 @@ test('manual startup delays native app creation until the user relaunches its ca
   await act(async()=>{for(let attempt=0;attempt<40&&!app.calls.some(call=>call.command==='app_panel_open');attempt++)await new Promise(resolve=>setTimeout(resolve,10))});
   assert.equal(app.calls.filter(call=>call.command==='app_panel_open').length,1);
  }finally{await app.cleanup()}
-});
-
-test('Tag Color Status stacks controls from multiple registered widget plugins',async()=>{
- const status=createWidget('tagStatus');status.id='status-card';status.title='Launch status';
- const app=await setupStatusCard(status);
- try{
-  await act(async()=>app.window.document.querySelector('[aria-label="Customize status controls"]').dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  const global=app.window.document.querySelector('input[type=checkbox]');assert.ok(global);assert.equal(global.checked,false,'global mode is an optional plugin control');
-  await act(async()=>global.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  const screenshotControl=app.window.document.querySelector('[aria-label="Show Screenshot settings"]');assert.ok(screenshotControl,'the registered Screenshot plugin adds a selectable status-card control');
-  await act(async()=>screenshotControl.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.deepEqual(app.currentWidget.pluginControls,['widget-relaunch.tag-colors','widget-relaunch.global-mode','screenshot.settings']);
-  assert.ok(app.window.document.querySelector('[aria-label="Status card global relaunch mode"]'));
-  const allGlobal=app.window.document.querySelector('[aria-label="All tag colors follow global mode"]');assert.ok(allGlobal);assert.equal(allGlobal.checked,true,'all colors follow global by default');
-  await act(async()=>allGlobal.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.equal(app.window.document.querySelector('[aria-label="All tag colors follow global mode"]').checked,false,'turning the switch off exposes color-specific rules');
-  const addColor=app.window.document.querySelector('[aria-label="Add tag color setting"]');assert.ok(addColor);
-  addColor.value='red';await act(async()=>addColor.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  let redSetting=app.window.document.querySelector('[aria-label="Add plugin setting for Red"]');assert.ok(redSetting,'a color rule can stack plugin settings through its dropdown');redSetting.value='relaunch';await act(async()=>redSetting.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  let redMode=app.window.document.querySelector('[aria-label="Relaunch mode Red"]');assert.ok(redMode,'selected color settings stack as separate rows');
-  redMode.value='manual';await act(async()=>redMode.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  assert.equal(app.window.document.querySelector('[aria-label="All tag colors follow global mode"]').checked,false,'a color-specific choice turns off the all-global switch');
-  const addSecondColor=app.window.document.querySelector('[aria-label="Add tag color setting"]');addSecondColor.value='purple';await act(async()=>addSecondColor.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  assert.ok(app.window.document.querySelector('[aria-label="Relaunch mode Red"]'));
-  const purpleSetting=app.window.document.querySelector('[aria-label="Add plugin setting for Purple"]');purpleSetting.value='relaunch';await act(async()=>purpleSetting.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  assert.ok(app.window.document.querySelector('[aria-label="Relaunch mode Purple"]'));
-  assert.match(app.window.document.querySelector('.tag-status-summary')?.textContent??'',/Manual: Red/);
-  redSetting=app.window.document.querySelector('[aria-label="Add plugin setting for Red"]');redSetting.value='screenshot';await act(async()=>redSetting.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  const redScreenshot=app.window.document.querySelector('[aria-label="Screenshot setting Red"]');assert.ok(redScreenshot,'Screenshot is available as another setting within Red');redScreenshot.value='disabled';await act(async()=>redScreenshot.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  const {showScreenshotControl}=await vite.ssrLoadModule('/src/domain/screenshotPlugin.ts');
-  assert.equal(showScreenshotControl('global',[],'red',app.currentState.screenshotPluginColorOverrides),false,'a red color override can hide its camera while global screenshot remains enabled');
-  assert.equal(showScreenshotControl('global',[],'blue',app.currentState.screenshotPluginColorOverrides),true,'the color override leaves other colors unchanged');
-  assert.ok(app.window.document.querySelector('[aria-label="Status card screenshot scope"]'),'the Screenshot settings appear alongside relaunch controls');
-  const scope=app.window.document.querySelector('[aria-label="Status card screenshot scope"]');scope.value='tag-colors';
-  await act(async()=>scope.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  const red=app.window.document.querySelector('[aria-label="Screenshot color for Red"]');assert.ok(red);
-  await act(async()=>red.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.equal(app.currentState.screenshotPluginMode,'tag-colors');assert.deepEqual(app.currentState.screenshotPluginColors,['red']);
-  const globalSwitch=app.window.document.querySelector('[aria-label="All tag colors follow global mode"]');await act(async()=>globalSwitch.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.equal(app.window.document.querySelector('[aria-label="All tag colors follow global mode"]').checked,true,'turning global mode back on removes stacked per-color overrides');
-  assert.deepEqual(app.currentState.screenshotPluginColorOverrides,{},'following global clears color-specific Screenshot overrides');
-  assert.equal(app.window.document.querySelector('[aria-label="Relaunch mode Red"]'),null);
- }finally{await app.cleanup()}
-});
-
-test('Tag Color Status exposes Clock timer globally and as a stacked tag-color setting',async()=>{
- const status=createWidget('tagStatus');status.id='clock-status-card';
- const app=await setupStatusCard(status);
- try{
-  await act(async()=>app.window.document.querySelector('[aria-label="Customize status controls"]').dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  const clockControl=app.window.document.querySelector('[aria-label="Show Clock timer settings"]');
-  assert.ok(clockControl,'Clock timer must be registered as a selectable widget-plugin control');
-  await act(async()=>clockControl.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.ok(app.window.document.querySelector('[aria-label="Status card clock timer scope"]'),'Clock timer global settings render on the status card');
-  const allGlobal=app.window.document.querySelector('[aria-label="All tag colors follow global mode"]');
-  await act(async()=>allGlobal.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  const color=app.window.document.querySelector('[aria-label="Add tag color setting"]');color.value='red';await act(async()=>color.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  const setting=app.window.document.querySelector('[aria-label="Add plugin setting for Red"]');assert.ok(setting);
-  setting.value='clock-timer';await act(async()=>setting.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  const redClock=app.window.document.querySelector('[aria-label="Clock timer setting Red"]');assert.ok(redClock,'Clock timer can be stacked under a tag color');
-  redClock.value='disabled';await act(async()=>redClock.dispatchEvent(new app.window.Event('change',{bubbles:true})));
-  assert.equal(app.currentState.clockPluginColorOverrides.red,false,'the color rule persists the disabled Clock override');
- }finally{await app.cleanup()}
-});
-
-test('Tag Color Status automatically exposes and stacks controls from a newly registered widget plugin',async()=>{
- const {widgetPluginCatalog}=await vite.ssrLoadModule('/src/domain/widgetPlugins.ts');
- const examplePlugin={id:'example-plugin',name:'Example plugin',description:'test extension point',controls:[{id:'example-plugin.status',pluginId:'example-plugin',label:'Example status',available:()=>true,StatusControl:()=>createElement('output',{'aria-label':'Example plugin status'},'Ready')}]};
- widgetPluginCatalog.push(examplePlugin);
- const status=createWidget('tagStatus');status.id='extensible-status-card';
- let app;
- try{
-  app=await setupStatusCard(status);
-  await act(async()=>app.window.document.querySelector('[aria-label="Customize status controls"]').dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  const choice=app.window.document.querySelector('[aria-label="Show statusControl_example-plugin.status"]');assert.ok(choice,'new plugin controls automatically appear in the status-card customizer through the current translation-key label');
-  await act(async()=>choice.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})));
-  assert.deepEqual(app.currentWidget.pluginControls,['widget-relaunch.tag-colors','example-plugin.status']);
-  assert.equal(app.window.document.querySelector('[aria-label="Example plugin status"]')?.textContent,'Ready','the plugin-provided renderer is stacked into the status card');
- }finally{if(app)await app.cleanup();widgetPluginCatalog.splice(widgetPluginCatalog.indexOf(examplePlugin),1)}
 });
 
 test('Relaunch re-presents an Apps widget without detaching or launching a second HWND',async()=>{

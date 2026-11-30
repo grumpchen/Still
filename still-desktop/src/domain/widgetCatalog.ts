@@ -14,7 +14,6 @@ export const widgetCatalog = {
   ai: {name:'Assistant', icon:'ai', description:'Gemini chat · read selected widgets · propose workspace layouts', width:380, height:300, minWidth:260, minHeight:220},
   aiCommand: {name:'AI Command', icon:'ai', description:'Save a reusable AI instruction and run it on demand', width:380, height:340, minWidth:280, minHeight:250},
   deeptutor: {name:'DeepTutor', icon:'study', description:'Connect to DeepTutor and study selected Files content', width:420, height:390, minWidth:300, minHeight:280},
-  tagStatus: {name:'Tag Color Status', icon:'stack', description:'Task status filters and quick controls for enabled widget plugins', width:400, height:300, minWidth:280, minHeight:200},
 } as const;
 export type WidgetType = keyof typeof widgetCatalog;
 export const widgetTypes:WidgetType[] = (Object.keys(widgetCatalog) as WidgetType[]).filter(type=>type!=='browser');

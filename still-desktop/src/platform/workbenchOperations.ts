@@ -97,7 +97,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    const targetCount=owner.widgets.filter(item=>item.type===widget.type).length;
    const clearIntent=widgetOperationMatchesPrompt(widgetAction,prompt,targetTitle,widget.type,targetCount);
    if(!clearIntent)return{operation:action.operation,status:'needs_clarification',summary:'Please state the exact widget operation and target clearly. Nothing was changed.'};
-   if(widgetAction.operation==='widget.aiCommand.edit'&&widget.type!=='aiCommand'||widgetAction.operation==='widget.taskStatus.set'&&widget.type==='tagStatus'||widgetAction.operation==='calendar.add'&&widget.type!=='calendar'||widgetAction.operation==='calendar.delete'&&widget.type!=='calendar')return{operation:action.operation,status:'needs_clarification',summary:'That operation does not match the selected widget type.'};
+   if(widgetAction.operation==='widget.aiCommand.edit'&&widget.type!=='aiCommand'||widgetAction.operation==='calendar.add'&&widget.type!=='calendar'||widgetAction.operation==='calendar.delete'&&widget.type!=='calendar')return{operation:action.operation,status:'needs_clarification',summary:'That operation does not match the selected widget type.'};
    if(!options.widgetAction)return{operation:action.operation,status:'failed',summary:'Still could not run this widget operation.'};
    const summary=await options.widgetAction(widgetAction,prompt);
    return{operation:action.operation,status:'succeeded',summary,changed:true};

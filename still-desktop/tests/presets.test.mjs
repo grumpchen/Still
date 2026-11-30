@@ -15,10 +15,11 @@ test('a saved Apps preset survives reopening and adds fresh independent instance
  first.appName='Other.exe';assert.equal(second.appName,'Editor.exe');assert.equal(saved.presets[0].appName,'Editor.exe');
 });
 
-test('a Tag Color Status saved button retains its selected plugin controls',()=>{
- const widget=workspaces.createWidget('tagStatus');widget.id='status-widget';widget.pluginControls=['widget-relaunch.tag-colors','widget-relaunch.global-mode'];
- const preset=presetFromWidget(widget),state=workspaces.createInitialState();state.presets=[preset];const restored=workspaces.parseState(JSON.stringify(state));
- const copy=workspaces.createWidgetFromPreset(restored.presets[0],[]);assert.deepEqual(copy.pluginControls,widget.pluginControls);
+test('retired Tag Color Status shortcuts are skipped during load',()=>{
+ const state=workspaces.createInitialState();
+ state.presets=[{id:'status-widget',type:'tagStatus',name:'Old status'},{id:'keep-notes',type:'notes',name:'Keep notes',text:'Preserved'}];
+ const restored=workspaces.parseState(JSON.stringify(state));
+ assert.deepEqual(restored.presets.map(preset=>preset.id),['keep-notes']);
 });
 
 test('a custom Files preset saves a selected-folder reference and creates separate Files instances',()=>{

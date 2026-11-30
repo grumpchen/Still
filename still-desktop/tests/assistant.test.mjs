@@ -136,7 +136,6 @@ test('workspace context exposes current widget data; @ only marks quick selectio
   assert.equal(JSON.stringify(context.widgetData).includes('private note'),true);
   assert.ok(JSON.stringify(context.widgetData).includes(String(timer.remaining)));
   assert.equal(context.capabilities.contentEditingRequiresWidgetSelection,false);
-  assert.ok(context.capabilities.plugins.tagStatus.includes('screenshot.settings'),'Still AI must be told about screenshot controls already supported by Tag Color Status');
   assert.equal(assistantWorkspaceContext(workspace,900,700,[note.id,note.id]).widgetData.filter(item=>item.quickSelected).length,1);
   assert.equal(assistantWorkspaceContext(workspace,900,700,workspace.widgets.map(widget=>widget.id)).widgetData.filter(item=>item.quickSelected).length,2);
 });
