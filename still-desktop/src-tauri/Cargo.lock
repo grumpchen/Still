@@ -3854,6 +3854,7 @@ dependencies = [
  "uuid",
  "webview2-com",
  "windows",
+ "windows-future",
  "winreg",
 ]
 
