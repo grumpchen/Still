@@ -88,3 +88,59 @@ test('Console saves instructions for the shared AI and stops its automation',asy
   await consolePanel.getByRole('button',{name:'Stop automation',exact:true}).click();
   await expect(consolePanel.getByRole('status')).toHaveText('Idle');
 });
+
+test('type-wide Clock affects Notes across workspaces and new Notes after reload',async({page})=>{
+  await mockAssistant(page);
+  await page.addInitScript(()=>localStorage.setItem('still-first-run-tutorial-v1','done'));
+  await page.goto('/design-preview.html');
+  const panel=page.getByRole('dialog',{name:'Console',exact:true});
+  async function openWidgetTypes(){
+    await page.getByRole('button',{name:'Open Console',exact:true}).click();
+    await panel.getByRole('button',{name:'By type',exact:true}).click();
+  }
+  const notesClock=panel.getByRole('checkbox',{name:/Clock add-on for all Notes widgets/i});
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')||'null'));
+  await openWidgetTypes();
+  await expect(notesClock).not.toBeChecked();
+  await notesClock.focus();
+  await page.keyboard.press('Space');
+  await expect(notesClock).toBeChecked();
+  await expect.poll(async()=>{
+    const state=await saved();
+    const owners=state?.workspaces.filter((workspace:any)=>workspace.widgets.some((widget:any)=>widget.type==='notes'))??[];
+    return owners.length>=2&&owners.every((workspace:any)=>workspace.widgets
+      .filter((widget:any)=>widget.type==='notes').every((widget:any)=>widget.clockPluginEnabled));
+  }).toBe(true);
+  expect((await saved()).workspaces.flatMap((workspace:any)=>workspace.widgets)
+    .filter((widget:any)=>widget.type==='files').every((widget:any)=>!widget.clockPluginEnabled)).toBe(true);
+
+  await page.reload();
+  const dashboard=page.locator('.dashboard-home');
+  await dashboard.getByRole('button',{name:'Edit Layout',exact:true}).click();
+  await dashboard.getByRole('combobox',{name:'Add module',exact:true}).selectOption('notes');
+  await dashboard.getByRole('button',{name:'Add module',exact:true}).click();
+  await dashboard.getByRole('button',{name:'Done',exact:true}).click();
+  await dashboard.locator('.dashboard-notes-module .dashboard-clock-control').first().click();
+  await expect(dashboard.locator('.dashboard-clock-popover:popover-open')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openWidgetTypes();
+  await expect(notesClock).toBeChecked();
+  await panel.getByRole('tab',{name:'Workspaces',exact:true}).click();
+  await panel.locator('.still-console-workspace-row').filter({has:page.getByText('Design',{exact:true})})
+    .getByRole('button',{name:'Switch',exact:true}).click();
+  await panel.getByRole('button',{name:'Close dialog',exact:true}).click();
+  const design=async()=> (await saved()).workspaces.find((workspace:any)=>workspace.name==='Design');
+  const knownIds=new Set((await design()).widgets.map((widget:any)=>widget.id));
+  await page.getByRole('button',{name:'Still AI',exact:true}).click();
+  const assistant=page.locator('#ai-sidebar');
+  await assistant.getByLabel('Message Still AI').fill('Add a Notes widget');
+  await assistant.getByLabel('Message Still AI').press('Enter');
+  await expect.poll(async()=> (await design()).widgets
+    .find((widget:any)=>widget.type==='notes'&&!knownIds.has(widget.id))?.clockPluginEnabled).toBe(true);
+  await assistant.getByRole('button',{name:'Close AI sidebar'}).click();
+
+  await openWidgetTypes();
+  await notesClock.uncheck();
+  await expect.poll(async()=> (await saved()).workspaces.flatMap((workspace:any)=>workspace.widgets)
+    .filter((widget:any)=>widget.type==='notes').every((widget:any)=>!widget.clockPluginEnabled)).toBe(true);
+});

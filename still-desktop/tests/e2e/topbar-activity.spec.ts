@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {mockAssistant} from './helpers/mock-assistant';
 import {createInitialState} from '../../src/domain/workspaces.ts';
 
 test('the top bar timer follows the global Clock switch and preserves the running countdown',async({page})=>{
@@ -27,4 +28,33 @@ test('the top bar timer follows the global Clock switch and preserves the runnin
   await expect(timer).toHaveCount(0);
   await clockSwitch.check();
   await expect(timer).toBeVisible();
+});
+
+test('the compact volume slider writes through keyboard input and retains one-click mute',async({page})=>{
+  await mockAssistant(page);
+  await page.addInitScript(()=>{
+    localStorage.setItem('still-first-run-tutorial-v1','done');
+    const install=()=>{
+      const ipc=(window as any).__TAURI_INTERNALS__;
+      if(!ipc){queueMicrotask(install);return}
+      const original=ipc.invoke;
+      let volume={percent:40,muted:false};
+      ipc.invoke=(command:string,args:any)=>{
+        if(command!=='system_volume')return original(command,args);
+        volume={...volume,...args};
+        return Promise.resolve(volume);
+      };
+    };
+    setTimeout(install,0);
+  });
+  await page.setViewportSize({width:680,height:760});
+  await page.goto('/design-preview.html');
+  const volume=page.getByRole('slider',{name:'System volume',exact:true});
+  await expect(volume).toHaveValue('40');
+  await volume.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(volume).toHaveAttribute('aria-valuetext','41%');
+  await page.getByRole('button',{name:'Mute',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Unmute',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(volume).toHaveValue('41');
 });
