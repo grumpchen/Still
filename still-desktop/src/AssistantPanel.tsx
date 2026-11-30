@@ -70,7 +70,7 @@ import {localizeOperationalMessage,translate,useLocale,useT} from './localizatio
 
 function formatAssistantText(template:string,values:Record<string,string>){return template.replace(/\{(\w+)\}/g,(_,key:string)=>values[key]??'')}
 
-export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces,canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,resetDirectWorkbench,undo}:Props){
+export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,resetDirectWorkbench,undo}:Props){
   const [libraryOrganisationContext,setLibraryOrganisationContext]=useState<LibraryOrganisationContext|null>(null),[libraryProposal,setLibraryProposal]=useState<LibraryProposal|null>(null),[libraryWorking,setLibraryWorking]=useState(false);
   const t=useT();
   const locale=useLocale();

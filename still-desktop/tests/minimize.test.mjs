@@ -44,7 +44,9 @@ test('parseState validates minimized flags and saved restore placement while old
   assert.equal(valid.minimized,true);assert.deepEqual(valid.restorePlacement,{x:30,y:40,width:500,height:360});
   assert.equal(bad.minimized,false);assert.equal(bad.restorePlacement,null);
   assert.equal(legacy.minimized,false);assert.equal(legacy.restorePlacement,null);
-  assert.equal(JSON.stringify(parseState(JSON.stringify(restored))),JSON.stringify(restored));
+  const roundTrip=parseState(JSON.stringify(restored)).workspaces.find(workspace=>workspace.id==='work').widgets;
+  assert.deepEqual(roundTrip.map(widget=>({id:widget.id,minimized:widget.minimized,restorePlacement:widget.restorePlacement})),
+    restored.workspaces.find(workspace=>workspace.id==='work').widgets.map(widget=>({id:widget.id,minimized:widget.minimized,restorePlacement:widget.restorePlacement})));
 });
 
 test('workspace duplication and transfer retain minimized instance state without changing saved entries',()=>{

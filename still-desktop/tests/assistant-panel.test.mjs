@@ -69,7 +69,7 @@ test('the single chat can use workspace widgets; @ is optional quick selection a
   assert.equal(geminiRequest.image,'/9j/AA==','the default workspace screenshot is attached to the current request');
   assert.deepEqual(calls.find(call=>call.command==='widget_capture').args.appRegions,[{id:app.id,x:110,y:130,width:280,height:160}], 'workspace screenshots include visible attached app content');
   assert.deepEqual(encodedImages[0],{width:2560,height:1440,type:'image/jpeg',quality:0.92},'workspace screenshots retain high-resolution, high-quality color detail');
-  assert.equal(window.localStorage.getItem('still-assistant-chat-v1:'+encodeURIComponent(workspace.id)).includes('/9j/AA=='),false,'the screenshot is excluded from saved chat history');
+  assert.equal(window.localStorage.getItem('still-assistant-chat-v1:'+encodeURIComponent('still-shared')).includes('/9j/AA=='),false,'the screenshot is excluded from the shared saved chat history');
   assert.equal(context.canvasAndWidgets.widgets.length,4,'layout requests always include all widget geometry');
   assert.equal(context.widgetData.length,4,'all current workspace widget data is available for assistant requests');
   assert.equal(context.widgetData.find(widget=>widget.type==='notes').text,'My private note');
