@@ -16,6 +16,7 @@ fn main() {
                 "shortcuts_configure",
                 "window_input_update_regions", "window_input_configure_toggle", "window_input_set_click_through",
                 "startup_status", "startup_set",
+                "media_current", "media_next",
             ]),
         ),
     ).expect("Tauri build configuration failed");

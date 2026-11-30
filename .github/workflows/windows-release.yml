@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - v0.*
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: Existing prerelease tag to update without changing the tag
+        required: true
+        default: v0.2372-workbench.14
 
 permissions:
   contents: write
@@ -53,9 +59,11 @@ jobs:
 
       - name: Prepare release asset and checksum
         id: release-asset
+        env:
+          TARGET_TAG: ${{ inputs.target_tag }}
         shell: pwsh
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $tag = if ($env:TARGET_TAG) { $env:TARGET_TAG } else { $env:GITHUB_REF_NAME }
           $version = $tag -replace '^v', ''
           $source = 'still-desktop/src-tauri/target/release/still-desktop.exe'
           $name = "ver$version.exe"
@@ -68,18 +76,28 @@ jobs:
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release-asset.outputs.tag }}
+          tag_name: ${{ inputs.target_tag || github.ref_name }}
           name: Still ${{ steps.release-asset.outputs.tag }}
           prerelease: true
+          overwrite_files: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
           body: |
-            Still ${{ steps.release-asset.outputs.tag }} includes the latest workbench updates from the tested source branch.
+            Still ${{ steps.release-asset.outputs.tag }} contains accumulated workbench updates from the tested source branch.
 
-            - Rules are now available in Settings; the top bar no longer has a separate Rules button.
-            - AI actions that open Rules and AI requests to create a rule open the Rules page in Settings.
-            - The existing automation runner and system tray option are preserved.
+            - Restored the Preview 9 glass appearance, transparent top bar and controls, slim consistent typography, and metal styling for minimized widgets.
+            - Moved Files search to one box at the top of the view, with Search, clear, Enter, and Escape behavior. Chrome-owned popups are raised above other app panels without stealing focus.
+            - Added an **All widgets** scope for add-on defaults in Console. Add-ons can be applied across existing and future widgets, while individual widget types can still be configured separately. Still AI can read and change the same settings.
+            - Improved Mode selection and editing, added per-mode delete buttons, and made the Mode editor and Focus/Clock timer dismiss reliably when another modal opens or the user clicks outside.
+            - Added workspace deletion from the sidebar and Console, with confirmation and recovery through Undo.
+            - Removed the obsolete Tag Color Status widget while retaining supported color-tag and task-status add-ons.
+            - Added the **No overlap** top-bar mode and fixed **All widgets → Lock** to lock every existing widget across workspaces.
+            - Improved AI full-space layout requests with a balanced layout preview and clearer reasons when locked or minimized widgets constrain the result.
+            - Simplified Group minimization to one rounded collapsed state; resizing the Group reveals more tiles in its responsive grid.
+            - Added a Windows **Now Playing** top-bar capsule with the current track and a next-track control when the active player supports it.
 
             Windows x64 SHA-256: `${{ steps.release-asset.outputs.sha256 }}`
+
+            Updated executable source commit: `${{ github.sha }}`. The existing release tag is retained.
 
             The Windows release workflow runs TypeScript checks, focused frontend tests, Rust tests, and a Windows x64 release build before publishing. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop window geometry. Live Windows GUI behavior was not tested.
