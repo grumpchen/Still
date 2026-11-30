@@ -1,4 +1,5 @@
 import {useEffect,useRef,type PointerEvent as ReactPointerEvent} from 'react';
+import {flushSync} from 'react-dom';
 import type {Placement} from './domain/layout.ts';
 
 export type DashboardDrop =
@@ -29,7 +30,12 @@ export function useDashboardDrag(enabled:boolean,placeCards:boolean,onDrop:(drop
   const others=cards.filter(item=>item!==source);
   let cursorX=startX,cursorY=startY,frame=0,moved=false,drop:DashboardDrop|undefined;
   let marker:HTMLElement|undefined;
-  function clearMarker(){if(marker){delete marker.dataset.dropEdge;marker=undefined}}
+  function setMarker(element?:HTMLElement,edge?:string){
+   if(marker===element&&marker?.dataset.dropEdge===edge)return;
+   if(marker)delete marker.dataset.dropEdge;
+   marker=element;
+   if(marker&&edge)marker.dataset.dropEdge=edge;
+  }
   function paint(){
    frame=0;
    const viewport=grid!.getBoundingClientRect();
@@ -38,7 +44,7 @@ export function useDashboardDrag(enabled:boolean,placeCards:boolean,onDrop:(drop
    moved ||= Math.hypot(cursorX-startX,cursorY-startY)>3;
    if(!moved)return;
    card!.style.translate=`${dx}px ${dy}px`;
-   clearMarker();
+   let nextMarker:HTMLElement|undefined,edge:string|undefined;
    drop=undefined;
    const x=cursorX-viewport.left,y=cursorY-viewport.top;
    if(x>=0&&x<=viewport.width&&y>=0&&y<=viewport.height){
@@ -46,8 +52,8 @@ export function useDashboardDrag(enabled:boolean,placeCards:boolean,onDrop:(drop
     if(target&&!placeCards){
      const row=cards.some(item=>item!==target&&Math.abs(item.box.y-target.box.y)<12);
      const after=row?x>target.box.x+target.box.width/2:y>target.box.y+target.box.height/2;
-     marker=target.element;
-     marker.dataset.dropEdge=row?(after?'right':'left'):(after?'bottom':'top');
+     nextMarker=target.element;
+     edge=row?(after?'right':'left'):(after?'bottom':'top');
      drop={kind:'reorder',id,targetId:target.id,after};
     }else{
      const original=source!.box;
@@ -61,8 +67,9 @@ export function useDashboardDrag(enabled:boolean,placeCards:boolean,onDrop:(drop
      }
     }
    }
-   if(drop)delete card!.dataset.invalidDrop;
-   else card!.dataset.invalidDrop='true';
+   setMarker(nextMarker,edge);
+   const invalid=!drop;
+   if(invalid!==card!.hasAttribute('data-invalid-drop'))card!.toggleAttribute('data-invalid-drop',invalid);
   }
   function queuePaint(){if(!frame)frame=requestAnimationFrame(paint)}
   function move(next:PointerEvent){if(next.pointerId===pointerId){cursorX=next.clientX;cursorY=next.clientY;queuePaint()}}
@@ -73,14 +80,21 @@ export function useDashboardDrag(enabled:boolean,placeCards:boolean,onDrop:(drop
     if(frame)cancelAnimationFrame(frame);
     paint();
    }
-   cleanup();
-   if(next.type==='pointerup'&&drop)onDrop(drop);
+   const result=next.type==='pointerup'?drop:undefined;
+   // Commit the new layout before clearing the in-flight translation.
+   // Both changes paint together, so the card never flashes at its old position.
+   try{if(result)flushSync(()=>onDrop(result));}finally{cleanup();}
   }
-  function key(next:KeyboardEvent){if(next.key==='Escape')cleanup()}
+  function key(next:KeyboardEvent){
+   if(next.key!=='Escape')return;
+   next.preventDefault();
+   next.stopPropagation();
+   cleanup();
+  }
   function cleanup(){
    cancel.current=null;
    if(frame)cancelAnimationFrame(frame);
-   clearMarker();
+   setMarker();
    delete card!.dataset.dragging;
    delete card!.dataset.invalidDrop;
    delete grid!.dataset.dragging;
