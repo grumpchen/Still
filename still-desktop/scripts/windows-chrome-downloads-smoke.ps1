@@ -66,7 +66,7 @@ function WaitForDownloads($route) {
 SaveScreen 'before'
 SendShortcut 17 74
 [void](WaitForDownloads 'shortcut')
-SendShortcut 17 87
+SendShortcut 17 84
 Start-Sleep -Milliseconds 300
 SendShortcut 18 70
 Start-Sleep -Milliseconds 450
