@@ -27,11 +27,14 @@
 - `pnpm build`: passed (Vite reported its usual large-chunk advisory).
 - Focused Playwright test for type-wide widget add-ons: passed.
 - Windows build workflow `46371176722`: TypeScript, Rust tests, geometry fixtures, Windows executable build, workbench smoke, and tray automation smoke passed. The broad frontend regression test step failed on sidebar markup assertions; this is recorded for follow-up.
-- Initial Windows prerelease workflow `46373361277`: focused tests caught stale assertions for inline Files search, shared AI history, and minimized persistence; these expectations are corrected and the 103 focused tests pass locally.
-- Windows prerelease rerun: pending.
+- Initial Windows prerelease workflow `46373361277`: focused tests caught stale assertions for inline Files search, shared AI history, and minimized persistence; these expectations were corrected.
+- Windows prerelease workflow `46374024122`: passed TypeScript, all 103 focused tests, Rust tests, Windows x64 executable build, and GitHub prerelease upload.
 
 ## Handoff
 - Source branch: `agent/codex/preview-nine-chrome`
 - Visual/UI source commit: `fea95fc0fa9b785c178f2ef9e3140e44b37411d0`
 - Release tag: `v0.2372-workbench.12`
-- Update this report with the final prerelease workflow result and download URL after publication.
+- Release asset: `ver0.2372-workbench.12.exe` (23,517,184 bytes)
+- Windows x64 SHA-256: `7e290cdfb3678580d2bc8ace5293bccb061d9c80d16a1892ee2ab88e4bb2cc2c`
+- Direct download: `https://github.com/grumpchen/Still/releases/download/v0.2372-workbench.12/ver0.2372-workbench.12.exe`
+- Proxy download: `https://gh-proxy.com/https://github.com/grumpchen/Still/releases/download/v0.2372-workbench.12/ver0.2372-workbench.12.exe`
