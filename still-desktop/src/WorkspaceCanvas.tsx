@@ -78,6 +78,26 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
    document.addEventListener('pointerdown',dismissOutside,true);
    return()=>document.removeEventListener('pointerdown',dismissOutside,true);
   },[openPluginWidgetId]);
+  useEffect(()=>{
+   if(!clockPicker)return;
+   if(obscured||!workspaceActive){setClockPicker(null);return}
+   function dismissClock(event:DocumentEventMap['pointerdown']){
+    if(event.target instanceof Element&&!event.target.closest('.widget-clock-popover,.widget-clock-control'))setClockPicker(null);
+   }
+   function escapeClock(event:DocumentEventMap['keydown']){
+    if(event.key!=='Escape'||event.defaultPrevented)return;
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelector<HTMLElement>(`[data-widget-id="${clockPicker?.id}"] .widget-clock-control`)?.focus();
+    setClockPicker(null);
+   }
+   document.addEventListener('pointerdown',dismissClock,true);
+   document.addEventListener('keydown',escapeClock,true);
+   return()=>{
+    document.removeEventListener('pointerdown',dismissClock,true);
+    document.removeEventListener('keydown',escapeClock,true);
+   };
+  },[clockPicker?.id,obscured,workspaceActive]);
   const popupKind=pluginPicker?'plugin':clockPicker?'clock':null,popupWidgetId=pluginPicker?.id??clockPicker?.id;
   useEffect(()=>{
    if(!popupKind||!popupWidgetId)return;
@@ -377,7 +397,7 @@ export default function WorkspaceCanvas({workspaceId,modeContext='',saveDirector
                 {pluginPicker?.id===w.id&&createPortal(<div ref={pluginMenuRef} className="widget-plugin-menu" style={{position:'fixed',top:pluginPicker.top,right:pluginPicker.right}} role="menu" aria-label={t('widgetAddonsFor').replace('{title}',title)}>
                   {availableWidgetAddons(w).filter(addon=>addon.id!=='color-tag'&&addon.id!=='task-status'&&globalPluginEnabled[addon.id]!==false).map(addon=>{const enabled=addon.isEnabled(w);return <button key={addon.id} type="button" className="widget-plugin-choice" role="menuitemcheckbox" aria-label={t(enabled?addon.removeLabel:addon.addLabel)} aria-checked={enabled} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();update(w.id,addon.toggle(w));if(addon.id==='clock-timer'&&enabled)setClockPicker(current=>current?.id===w.id?null:current);setPluginPicker(null)}}>{addon.id==='color-tag'?<span className="widget-plugin-dot" aria-hidden="true"/>:<Icon name={addon.icon}/>}<span>{t(addon.label)}</span><small>{t(enabled?'remove':'add')}</small></button>})}
                 </div>,document.body)}
-                {clockPicker?.id===w.id&&clockVisible&&workspaceActive&&createPortal(<div className="widget-clock-popover" role="dialog" aria-label={t('clockTimerForWidget').replace('{title}',title)} style={{position:'fixed',top:clockPicker.top,right:clockPicker.right,maxHeight:clockPicker.maxHeight}} onPointerDown={e=>e.stopPropagation()}><button type="button" className="widget-clock-close" aria-label={t('closeClockTimer')} onClick={()=>setClockPicker(null)}>×</button><TimerWidget widget={w} variant="clock" workspaceActive={workspaceActive} update={patch=>update(w.id,patch)} notify={notify}/></div>,document.body)}
+                {clockPicker?.id===w.id&&clockVisible&&workspaceActive&&!obscured&&createPortal(<div className="widget-clock-popover" role="dialog" aria-label={t('clockTimerForWidget').replace('{title}',title)} style={{position:'fixed',top:clockPicker.top,right:clockPicker.right,maxHeight:clockPicker.maxHeight}} onPointerDown={e=>e.stopPropagation()}><button type="button" className="widget-clock-close" aria-label={t('closeClockTimer')} onClick={()=>setClockPicker(null)}>×</button><TimerWidget widget={w} variant="clock" workspaceActive={workspaceActive} update={patch=>update(w.id,patch)} notify={notify}/></div>,document.body)}
               </div>
               {w.type==='notes'&&globalPluginEnabled['sticky-note']!==false&&<button type="button" data-capture-ignore
                 aria-label={t('notesStickyMode')} title={t('notesStickyMode')} aria-pressed={!!w.notesStickyMode}
