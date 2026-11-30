@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {invoke,isTauri} from '@tauri-apps/api/core';
 import {Icon} from './Icon.tsx';
 import {useLocale} from './localization.tsx';
@@ -66,13 +66,15 @@ export default function SystemVolume(){
   if(!native)return null;
   const muteLabel=state?.muted?(zh?'取消静音':'Unmute'):(zh?'静音':'Mute');
   const volumeLabel=zh?'系统音量':'System volume';
+  const volume=draft??state?.percent??0;
   return <div className="system-volume" role="group" aria-label={volumeLabel}>
-    <button type="button" disabled={!state||writeBusy} aria-label={muteLabel} title={muteLabel}
+    <button className="system-volume-mute" type="button" disabled={!state||writeBusy} aria-label={muteLabel} title={muteLabel}
       aria-pressed={state?.muted??false} onClick={()=>state&&apply({muted:!state.muted})}>
       <Icon name={state?.muted?'speakerMuted':'speaker'}/>
     </button>
-    <input type="range" min={0} max={100} step={1} value={draft??state?.percent??0} disabled={!state}
-      aria-label={volumeLabel} aria-valuetext={`${draft??state?.percent??0}%`}
+    <input className="system-volume-slider" type="range" min={0} max={100} step={1} value={volume} disabled={!state}
+      style={{'--system-volume-level':`${volume}%`} as CSSProperties}
+      aria-label={volumeLabel} aria-valuetext={`${volume}%`}
       onChange={event=>{wanted.current=event.currentTarget.valueAsNumber;setDraft(wanted.current)}}
       onBlur={commitVolume} onPointerUp={commitVolume} onPointerCancel={commitVolume} onKeyUp={commitVolume}/>
     {error&&<span role="status" title={zh?'无法读取或调整 Windows 音量':'Could not read or change Windows volume'}>!</span>}
