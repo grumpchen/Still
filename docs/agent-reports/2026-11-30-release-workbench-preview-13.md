@@ -17,4 +17,4 @@
 - TypeScript and all 103 focused frontend tests passed locally and in Preview 13 CI.
 
 ## Handoff
-- The Rust compile issue is fixed for Preview 14; report its CI result and direct/proxy executable links.
+- The Rust compile issue was fixed for Preview 14. That release passed CI and includes the Windows x64 executable; its SHA-256 is recorded in the GitHub release notes.

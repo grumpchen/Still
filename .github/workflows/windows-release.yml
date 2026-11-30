@@ -64,6 +64,10 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "name=$name" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
+          $notesPath = 'docs/release-notes/workbench-preview-14.md'
+          $notes = Get-Content $notesPath -Raw
+          $notes += "`r`nWindows x64 SHA-256: ``$hash```n"
+          Set-Content $notesPath -Value $notes -NoNewline
 
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
@@ -74,9 +78,3 @@ jobs:
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true
           body_path: docs/release-notes/workbench-preview-14.md
-          append_body: true
-          body: |
-
-            Windows x64 SHA-256: `${{ steps.release-asset.outputs.sha256 }}`
-
-            The Windows release workflow runs TypeScript checks, focused frontend tests, Rust tests, and a Windows x64 release build before publishing. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop window geometry. Live Windows GUI behavior was not tested.

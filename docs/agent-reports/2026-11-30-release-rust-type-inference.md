@@ -13,7 +13,9 @@
 
 ## Checks
 - The failed Windows workflow passed TypeScript and all 103 focused frontend tests; Rust test compilation failed at `app_panel.rs` due to an unspecified `Vec` element type.
-- The local environment is Linux and cannot directly verify this Windows-only Rust target; Preview 14 CI will compile and test it.
+- `pnpm check` passed locally after the type annotation.
+- Preview 14 Windows CI passed TypeScript, all 103 focused frontend tests, Rust tests, Windows executable build, checksum preparation, and prerelease upload.
+- Downloaded the published executable and independently verified SHA-256 `394569a0b131c5018f008b0d5e1051d98961fc3fda0ca76b4f6841bde949e136`.
 
 ## Handoff
-- Preview 13 tag remains recorded with a failed CI run and no release asset. Preview 14 is the corrected release candidate.
+- Preview 13 tag remains recorded with a failed CI run and no release asset. Preview 14 is published as the corrected release.
