@@ -19,9 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify the candidate build and native checks
+        timeout-minutes: 12
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh run watch 46338529193 --repo grumpchen/Still --interval 15
           gh api repos/grumpchen/Still/actions/runs/46338529193/jobs | jq -e '
             any(.jobs[];
               .head_sha == "c3b1a30ac0bfe1e46edccb1ab37e68c5105c4d81"
