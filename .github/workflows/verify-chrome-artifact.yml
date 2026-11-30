@@ -2,7 +2,10 @@ name: Verify Chrome Downloads on Windows
 on:
   push:
     branches: [agent/codex/chrome-downloads]
-    paths: [.github/workflows/verify-chrome-artifact.yml, still-desktop/scripts/windows-workbench-smoke.mjs]
+    paths:
+      - .github/workflows/verify-chrome-artifact.yml
+      - still-desktop/scripts/windows-workbench-smoke.mjs
+      - still-desktop/scripts/windows-chrome-downloads-smoke.ps1
 permissions:
   contents: read
   actions: read
