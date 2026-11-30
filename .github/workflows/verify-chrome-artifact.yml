@@ -31,6 +31,12 @@ jobs:
           if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne '80d06e5eb1ece9fa452da349d15f8fea03ab0a45a892ce1b0da20d394f589dec') { throw 'Unexpected released executable checksum.' }
           $expected = (Get-Content candidate/still-desktop.exe.sha256).Split(' ')[0]
           if ((Get-FileHash candidate/still-desktop.exe).Hash.ToLowerInvariant() -ne $expected) { throw 'Unexpected executable checksum.' }
+      - name: Prepare a Chrome profile past first-run onboarding
+        shell: pwsh
+        run: |
+          $profileRoot = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
+          New-Item -ItemType Directory -Force $profileRoot | Out-Null
+          New-Item -ItemType File -Force (Join-Path $profileRoot 'First Run') | Out-Null
       - name: Native Windows workbench smoke
         timeout-minutes: 5
         working-directory: still-desktop
