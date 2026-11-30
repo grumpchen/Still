@@ -1,45 +1,54 @@
-name: Publish verified workbench preview
+name: Publish workbench preview 9
 on:
   push:
-    branches: [agent/codex/workbench-feedback]
+    branches: [agent/codex/publish-workbench-nine]
     paths: [.github/workflows/publish-workbench-preview.yml]
   workflow_dispatch:
+
 permissions:
   contents: write
   actions: read
+
 concurrency:
-  group: publish-still-workbench-preview-2
+  group: publish-still-workbench-preview-9
   cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify successful candidate run
+      - name: Verify the candidate build and native checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/grumpchen/Still/actions/runs/45959822577 > /tmp/candidate-run.json
-          jq -e '.conclusion == "success" and .head_sha == "07289270349854b7edd305d02174070b9dc9438d"' /tmp/candidate-run.json
+          gh api repos/grumpchen/Still/actions/runs/46307081721/jobs | jq -e '
+            any(.jobs[];
+              .head_sha == "e48906b2c53c08e095445e501a05bdbcae1abb98"
+              and .status == "completed"
+              and ([.steps[] | select(.conclusion == "success") | .name] as $passed
+                | ["Build Windows executable", "Native Windows workbench smoke", "Native Windows tray automation smoke", "Upload Windows executable"] - $passed == []))
+          '
       - uses: actions/download-artifact@v4
         with:
-          name: still-workbench-07289270349854b7edd305d02174070b9dc9438d-windows-x64
-          run-id: 45959822577
+          name: still-workbench-e48906b2c53c08e095445e501a05bdbcae1abb98-windows-x64
+          run-id: 46307081721
           github-token: ${{ github.token }}
           path: candidate
-      - name: Check exact executable identity
+      - name: Verify and name release assets
         working-directory: candidate
         run: |
-          echo '18cb86799b04a0fc2f211dcdeb95da5419765e5060d07503e2879a36dae76fcb  still-desktop.exe' | sha256sum -c -
-          sha256sum still-desktop.exe > still-desktop.exe.sha256
-      - name: Publish testing release
+          echo '80d06e5eb1ece9fa452da349d15f8fea03ab0a45a892ce1b0da20d394f589dec  still-desktop.exe' | sha256sum -c -
+          mv still-desktop.exe ver0.2372-workbench.9.exe
+          sha256sum ver0.2372-workbench.9.exe > ver0.2372-workbench.9.exe.sha256
+      - name: Publish Windows prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2372-workbench.2 \
+          gh release create v0.2372-workbench.9 \
             --repo grumpchen/Still \
-            --target 07289270349854b7edd305d02174070b9dc9438d \
-            --title 'Still Workbench 测试版 2' \
+            --target e48906b2c53c08e095445e501a05bdbcae1abb98 \
+            --title 'Still v0.2372-workbench.9' \
             --prerelease --latest=false \
-            --notes-file docs/release-notes/workbench-preview-2.md \
-            candidate/still-desktop.exe candidate/still-desktop.exe.sha256
+            --notes-file docs/release-notes/workbench-preview-9.md \
+            candidate/ver0.2372-workbench.9.exe candidate/ver0.2372-workbench.9.exe.sha256
