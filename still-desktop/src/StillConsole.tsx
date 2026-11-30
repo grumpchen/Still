@@ -22,7 +22,7 @@ const plugins:Plugin[]=[
 ];
 type Tab='widgets'|'ai'|'workspaces'|'plugins';
 interface Props{
- open:boolean;close:()=>void;state:WorkspaceState;workspace:Workspace;switchWorkspace:(id:string)=>void;createWorkspace:()=>void;renameWorkspace:()=>void;
+ open:boolean;close:()=>void;state:WorkspaceState;workspace:Workspace;switchWorkspace:(id:string)=>void;createWorkspace:()=>void;renameWorkspace:()=>void;deleteWorkspace:(id:string)=>void;
  activity:AssistantActivity;
  activeMode:StudyModeProfile;studyModes:StudyModeProfile[];selectMode:(id:string)=>void;manageModes:()=>void;
  saveInstructions:(id:string,instructions:string)=>void;assistantSettingsRef:(node:HTMLDivElement|null)=>void;
@@ -38,6 +38,9 @@ function pluginName(id:string,locale:string){const cn:Record<string,string>={'co
 export default function StillConsole(props:Props){
  const locale=useLocale(),t=useT();
  const [tab,setTab]=useState<Tab>('widgets'),[targetId,setTargetId]=useState(props.workspace.id),[layoutMode,setLayoutMode]=useState<'append'|'replace'>('append'),[renameId,setRenameId]=useState(''),[renameValue,setRenameValue]=useState(''),[selectedWidgetId,setSelectedWidgetId]=useState(''),[taggedOnly,setTaggedOnly]=useState(false);
+ const layoutTargets=props.state.workspaces.filter(item=>item.role!=='library');
+ const layoutTargetId=layoutTargets.some(item=>item.id===targetId)?targetId
+  :layoutTargets.find(item=>item.id===props.workspace.id)?.id??layoutTargets[0]?.id??'';
  const [widgetPage,setWidgetPage]=useState<'instances'|'types'>('instances');
  const [instructionDrafts,setInstructionDrafts]=useState<Record<string,string|undefined>>({});
  const panel=useRef<HTMLElement>(null);
@@ -111,10 +114,24 @@ export default function StillConsole(props:Props){
      setDraft={text=>setInstructionDrafts(current=>({...current,[props.activeMode.id]:text}))}/>}
     {tab==='workspaces'&&<section role="tabpanel" aria-label="Workspaces">
      <div className="still-console-section-title"><div><h3>{words(locale,'Workspaces','工作区')}</h3><p>{words(locale,'Switch spaces and reuse saved layouts.','切换工作区并复用已保存布局。')}</p></div><button type="button" onClick={props.createWorkspace}>＋ {words(locale,'New','新建')}</button></div>
-     <div className="still-console-workspaces">{props.state.workspaces.map(item=><div key={item.id} className="still-console-workspace-row"><span><b>{item.name}</b><small>{item.role==='dashboard'?words(locale,'Dashboard','仪表板'):item.role==='library'?words(locale,'Library','资料库'):words(locale,'Workspace','工作区')}</small></span><div>{item.id===props.workspace.id?<em>{words(locale,'Current','当前')}</em>:<button type="button" onClick={()=>props.switchWorkspace(item.id)}>{words(locale,'Switch','切换')}</button>}{item.role!=='dashboard'&&item.role!=='library'&&item.id===props.workspace.id&&<button type="button" onClick={props.renameWorkspace}>{words(locale,'Rename','重命名')}</button>}</div></div>)}</div>
+     <div className="still-console-workspaces">
+      {props.state.workspaces.map(item=>{
+       const builtin=item.role==='dashboard'||item.role==='library';
+       const current=item.id===props.workspace.id;
+       const deleteLabel=words(locale,`Delete workspace ${item.name}`,`删除工作区 ${item.name}`);
+       return <div key={item.id} className="still-console-workspace-row">
+        <span><b>{item.name}</b><small>{item.role==='dashboard'?words(locale,'Dashboard','仪表板'):item.role==='library'?words(locale,'Library','资料库'):words(locale,'Workspace','工作区')}</small></span>
+        <div>
+         {current?<em>{words(locale,'Current','当前')}</em>:<button type="button" onClick={()=>props.switchWorkspace(item.id)}>{words(locale,'Switch','切换')}</button>}
+         {!builtin&&current&&<button type="button" onClick={props.renameWorkspace}>{words(locale,'Rename','重命名')}</button>}
+         {!builtin&&<button type="button" aria-label={deleteLabel} title={deleteLabel} onClick={()=>props.deleteWorkspace(item.id)}><Icon name="trash"/></button>}
+        </div>
+       </div>;
+      })}
+     </div>
      <div className="still-console-layouts"><div className="still-console-section-title"><div><h3>{words(locale,'Saved layouts','已保存布局')}</h3><p>{words(locale,'Apply a layout as an addition or replace this workspace.','选择追加布局或替换当前工作区。')}</p></div><button type="button" disabled={props.workspace.role==='library'} onClick={props.saveLayout}>{words(locale,'Save current','保存当前布局')}</button></div>
-      <div className="still-console-layout-options"><label><input type="radio" name="console-layout-mode" checked={layoutMode==='append'} onChange={()=>setLayoutMode('append')}/>{words(locale,'Add to workspace','追加到工作区')}</label><label><input type="radio" name="console-layout-mode" checked={layoutMode==='replace'} onChange={()=>setLayoutMode('replace')}/>{words(locale,'Replace workspace','替换工作区')}</label><label>{words(locale,'Apply to','应用到')}<select value={targetId} onChange={event=>setTargetId(event.target.value)}>{props.state.workspaces.filter(item=>item.role!=='library').map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
-      {props.state.globalLayouts.map(layout=><LayoutRow key={layout.id} layout={layout} locale={locale} rename={renameId===layout.id} renameValue={renameValue} setRenameValue={setRenameValue} onStartRename={()=>{setRenameId(layout.id);setRenameValue(layout.name)}} onSaveRename={()=>{props.renameLayout(layout.id,renameValue);setRenameId('')}} onCancelRename={()=>setRenameId('')} onApply={()=>props.applyLayout(layout.id,targetId,layoutMode)} onDuplicate={()=>props.duplicateLayout(layout.id)} onDelete={()=>props.deleteLayout(layout.id)}/>)}
+      <div className="still-console-layout-options"><label><input type="radio" name="console-layout-mode" checked={layoutMode==='append'} onChange={()=>setLayoutMode('append')}/>{words(locale,'Add to workspace','追加到工作区')}</label><label><input type="radio" name="console-layout-mode" checked={layoutMode==='replace'} onChange={()=>setLayoutMode('replace')}/>{words(locale,'Replace workspace','替换工作区')}</label><label>{words(locale,'Apply to','应用到')}<select value={layoutTargetId} onChange={event=>setTargetId(event.target.value)}>{layoutTargets.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+      {props.state.globalLayouts.map(layout=><LayoutRow key={layout.id} layout={layout} locale={locale} rename={renameId===layout.id} renameValue={renameValue} setRenameValue={setRenameValue} onStartRename={()=>{setRenameId(layout.id);setRenameValue(layout.name)}} onSaveRename={()=>{props.renameLayout(layout.id,renameValue);setRenameId('')}} onCancelRename={()=>setRenameId('')} onApply={()=>props.applyLayout(layout.id,layoutTargetId,layoutMode)} onDuplicate={()=>props.duplicateLayout(layout.id)} onDelete={()=>props.deleteLayout(layout.id)}/>)}
       {!props.state.globalLayouts.length&&<div className="still-console-empty">{words(locale,'Save a layout from any workspace to reuse it here.','从任意工作区保存布局，即可在此重复使用。')}</div>}
      </div>
     </section>}

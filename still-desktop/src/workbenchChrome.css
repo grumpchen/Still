@@ -188,3 +188,35 @@
   .canvas-app .workbench-shortcuts { gap:4px; }
   .workbench-layout-tools,.workbench-utility-tools { gap:3px; }
 }
+
+.workspace-nav-row {
+  display:flex;
+  align-items:center;
+  gap:2px;
+  min-width:0;
+}
+.canvas-app .nav .workspace-nav-row > button:first-child {
+  flex:1;
+  min-width:0;
+}
+.workspace-nav-row .nav-name {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.canvas-app .nav .workspace-nav-remove {
+  flex:0 0 26px;
+  min-height:28px;
+  padding:0;
+  justify-content:center;
+  opacity:0;
+  border-radius:7px;
+  font-size:17px;
+}
+.workspace-nav-row:is(:hover,:focus-within) .workspace-nav-remove,
+.workspace-nav-remove:focus-visible {
+  opacity:1;
+}
+@media (hover:none) {
+  .canvas-app .nav .workspace-nav-remove { opacity:1; }
+}

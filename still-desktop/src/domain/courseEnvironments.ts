@@ -118,5 +118,9 @@ export function removeWorkspaceAndUnlinkCourseEnvironments(state:WorkspaceState,
   if(!state.workspaces.some(workspace=>workspace.id===removedWorkspaceId))return state;
   const unlinked=unlinkCourseEnvironments(state,removedWorkspaceId);
   const workspaces=unlinked.workspaces.filter(workspace=>workspace.id!==removedWorkspaceId);
-  return {...unlinked,workspaces,activeId:state.activeId===removedWorkspaceId?(workspaces[0]?.id??''):state.activeId};
+  const fallback=workspaces.find(workspace=>workspace.role!=='dashboard'&&workspace.role!=='library')
+    ??workspaces.find(workspace=>workspace.role==='library')??workspaces[0];
+  const courseStudyModeDefaults={...unlinked.courseStudyModeDefaults};
+  delete courseStudyModeDefaults[removedWorkspaceId];
+  return {...unlinked,workspaces,courseStudyModeDefaults,activeId:state.activeId===removedWorkspaceId?(fallback?.id??''):state.activeId};
 }

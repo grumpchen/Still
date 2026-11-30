@@ -44,16 +44,39 @@ test('global opt-out defers a due class until automatic opening is enabled again
  await expect(page.locator('.nav button.active .nav-name')).toHaveText('Chemistry');
 });
 
-test('normal workspace deletion clears timetable links and undo restores the course environment',async({page})=>{
- const now=new Date();now.setSeconds(0,0);const future=new Date(now.getTime()+60*60_000),{state,destinations}=scheduledState(['Chemistry'],future);
- state.activeId=destinations[0].id;
- await page.addInitScript(({data})=>{localStorage.setItem('still-first-run-tutorial-v1','done');localStorage.setItem('still-workspace-v2',data)}, {data:JSON.stringify(state)});
- await page.goto('/design-preview.html');
- await page.getByRole('button',{name:'Show sidebar'}).click();await page.locator('.nav button').filter({hasText:'Chemistry'}).click();
- await page.keyboard.press('Control+k');
- await page.getByRole('button',{name:'Arrange workspace'}).click();
- await page.getByRole('button',{name:'Remove workspace'}).click();
- await expect(page.locator('.nav button').filter({hasText:'Chemistry'})).toHaveCount(0);
+test('sidebar deletes a named workspace after confirmation and undo restores its course link',async({page})=>{
+ const now=new Date();now.setSeconds(0,0);
+ const future=new Date(now.getTime()+60*60_000),{state,destinations}=scheduledState(['Chemistry'],future);
+ const chemistryId=destinations[0].id;
+ state.sidebarAutoCollapse=false;
+ await startApp(page,state,now);
+ await page.getByRole('button',{name:'Show sidebar'}).click();
+
+ const sidebar=page.getByRole('navigation',{name:'Workspaces',exact:true});
+ const chemistry=sidebar.getByRole('button',{name:'Chemistry workspace',exact:true});
+ const remove=sidebar.getByRole('button',{name:'Delete workspace Chemistry',exact:true});
+ const dialog=page.getByRole('dialog',{name:'Delete “Chemistry”?'});
+ const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('still-workspace-v2')!));
+ const link=(snapshot:any)=>snapshot.workspaces.find((item:any)=>item.role==='dashboard')
+  .widgets.find((item:any)=>item.type==='timetable').schedule[0].workspaceId;
+ await expect(sidebar.getByRole('button',{name:'Delete workspace Library',exact:true})).toHaveCount(0);
+ await chemistry.hover();
+ await remove.click();
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(chemistry).toBeVisible();
+
+ await remove.click();
+ await dialog.getByRole('button',{name:'Delete workspace',exact:true}).click();
+ await expect(chemistry).toHaveCount(0);
+ await expect(page.locator('.topbar-workspace-name')).toHaveText('Library');
+ expect(link(await saved())).toBeUndefined();
+
  await page.keyboard.press('Control+z');
- await expect(page.locator('.nav button.active .nav-name')).toHaveText('Chemistry');
+ await expect(chemistry).toBeVisible();
+ await expect.poll(async()=>link(await saved())).toBe(chemistryId);
+
+ await chemistry.click();
+ await remove.click();
+ await dialog.getByRole('button',{name:'Delete workspace',exact:true}).click();
+ await expect(page.locator('.topbar-workspace-name')).toHaveText('Study');
 });
