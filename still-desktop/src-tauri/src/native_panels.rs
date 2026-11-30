@@ -56,7 +56,7 @@ pub(crate) fn refresh_clipped_child_region(parent: HWND, child: HWND) -> bool { 
     }
     true
 } }
-static LAST_ORDER: OnceLock<Mutex<Option<Vec<(i64, usize)>>>> = OnceLock::new();
+static LAST_ORDER: OnceLock<Mutex<Option<Vec<usize>>>> = OnceLock::new();
 static APPLY_LOCK: Mutex<()> = Mutex::new(());
 static REFRESH_QUEUED: AtomicBool = AtomicBool::new(false);
 
@@ -80,9 +80,7 @@ pub(crate) fn refresh_all(app: &AppHandle) {
 /// Native panels are independent top-level windows, so the DOM's card order
 /// must be reapplied after native app panels move or show a window.
 pub(crate) fn apply_order(app: &AppHandle) {
-    let Some(apps) = crate::app_panel::ordered_windows(app) else { return };
-    let mut windows = apps;
-    windows.sort_by_key(|(rank, hwnd)| (*rank, *hwnd));
+    let Some(windows) = crate::app_panel::ordered_windows(app) else { return };
     let _apply = match APPLY_LOCK.try_lock() { Ok(lock) => lock, Err(_) => return };
     let last_order = LAST_ORDER.get_or_init(|| Mutex::new(None));
     let mut last = match last_order.lock() { Ok(last) => last, Err(_) => return };
@@ -90,7 +88,7 @@ pub(crate) fn apply_order(app: &AppHandle) {
     *last = Some(windows.clone());
     drop(last);
     let mut applied = true;
-    for (_, raw) in &windows {
+    for raw in &windows {
         let hwnd = handle(*raw);
         unsafe {
             if IsWindow(Some(hwnd)).as_bool() {

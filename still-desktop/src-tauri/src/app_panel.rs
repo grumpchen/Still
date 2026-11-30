@@ -125,6 +125,7 @@ fn marker()->Vec<u16>{wide("StillManagedAppPanel")}
 fn collection_marker(id:&str)->Vec<u16>{wide(&format!("StillCollectedAppPanel:{id}"))}
 type Physical=(i32,i32,i32,i32);
 struct Entry {
+ chrome:bool,
  hwnd:usize,pid:u32,source_id:String,bounds:Bounds,clip:Bounds,grip:Option<Bounds>,occlusions:Vec<Bounds>,viewport_right:Option<f64>,visible:bool,shown:bool,edge_hidden:bool,preserve_focus:bool,collection_marker:Option<String>,collection_was_visible:Option<bool>,stacking_rank:i64,revision:u64,
  resize_guard:Option<crate::native_resize::NativeResizeGuard>,original_owner:usize,original_placement:WINDOWPLACEMENT,original_region:usize,original_visible:bool,
  // CSS-pixel minima; measured is a fallback for apps which refuse SetWindowPos
@@ -315,7 +316,9 @@ fn attach(window:&WindowInfo,source_id:String,bounds:Bounds,clip:Bounds,grip:Opt
  let region=CreateRectRgn(0,0,0,0);let original_region=if GetWindowRgn(hwnd,region)!=RGN_ERROR{region.0 as usize}else{let _=DeleteObject(HGDIOBJ(region.0));0};
   let original_visible=IsWindowVisible(hwnd).as_bool()||restore_hidden_as_visible;
   if restore_hidden_as_visible&&!IsWindowVisible(hwnd).as_bool()&&original_placement.showCmd==SW_HIDE.0 as u32{original_placement.showCmd=SW_SHOWNORMAL.0 as u32;}
-  let mut entry=Entry{hwnd:window.hwnd,pid:window.pid,source_id,bounds,clip,grip,occlusions:Vec::new(),viewport_right:None,visible:preserve_focus&&original_visible,shown:preserve_focus&&original_visible,edge_hidden:false,preserve_focus,collection_marker:None,collection_was_visible:None,stacking_rank:0,revision:0,resize_guard:None,original_owner,original_placement,original_region,original_visible,declared_width:None,declared_height:None,measured_width:None,measured_height:None,pending_width:None,pending_height:None,probing_width:false,probing_height:false,minimum_dpi:None,minimum_query_after:None,fresh:false,last:None,error:String::new()};
+  let chrome=window.executable.clone().or_else(||executable(window.pid))
+   .is_some_and(|path|is_chrome(Path::new(&path)));
+  let mut entry=Entry{chrome,hwnd:window.hwnd,pid:window.pid,source_id,bounds,clip,grip,occlusions:Vec::new(),viewport_right:None,visible:preserve_focus&&original_visible,shown:preserve_focus&&original_visible,edge_hidden:false,preserve_focus,collection_marker:None,collection_was_visible:None,stacking_rank:0,revision:0,resize_guard:None,original_owner,original_placement,original_region,original_visible,declared_width:None,declared_height:None,measured_width:None,measured_height:None,pending_width:None,pending_height:None,probing_width:false,probing_height:false,minimum_dpi:None,minimum_query_after:None,fresh:false,last:None,error:String::new()};
  // Top-level ownership, never SetParent/WS_CHILD. Restore it before Still closes.
  SetWindowLongPtrW(hwnd,GWLP_HWNDPARENT,main.0 as isize);
  if GetWindow(hwnd,GW_OWNER).ok()!=Some(main){SetWindowLongPtrW(hwnd,GWLP_HWNDPARENT,original_owner as isize);return Err("The app could not be attached. Still and the app must run at the same Windows permission level.".into())}
@@ -496,7 +499,37 @@ fn place(app:&AppHandle,panels:&mut Panels){
   }
  }
 }
-pub(crate) fn ordered_windows(app:&AppHandle)->Option<Vec<(i64,usize)>>{app.state::<AppPanelState>().0.try_lock().ok().map(|s|s.items.values().filter(|e|e.shown&&valid_window(e)).map(|e|(e.stacking_rank,e.hwnd)).collect())}
+fn is_chrome_popup(hwnd:HWND, panels:&[WindowIdentity])->bool{
+ if hwnd.0.is_null(){return false}
+ let process=pid(hwnd);
+ panels.iter().any(|panel|panel.pid==process
+  && panel.hwnd!=hwnd.0 as usize && belongs(hwnd,panel.hwnd,process))
+}
+
+pub(crate) fn ordered_windows(app:&AppHandle)->Option<Vec<usize>>{
+ let state=app.state::<AppPanelState>();
+ let panels=state.0.try_lock().ok()?;
+ let mut shown=panels.items.values().filter(|entry|entry.shown&&valid_window(entry)).collect::<Vec<_>>();
+ shown.sort_by_key(|entry|(entry.stacking_rank,entry.hwnd));
+ let mut order=shown.iter().map(|entry|entry.hwnd).collect::<Vec<_>>();
+ let chrome=shown.iter().filter(|entry|entry.chrome)
+  .map(|entry|WindowIdentity{hwnd:entry.hwnd,pid:entry.pid}).collect::<Vec<_>>();
+ drop(panels);
+ if chrome.is_empty(){return Some(order)}
+
+ unsafe extern "system" fn collect(hwnd:HWND,param:LPARAM)->windows::core::BOOL{
+  let (chrome,popups)=&mut *(param.0 as *mut (Vec<WindowIdentity>,Vec<usize>));
+  if IsWindowVisible(hwnd).as_bool()&&!IsIconic(hwnd).as_bool()&&is_chrome_popup(hwnd,chrome){
+   popups.push(hwnd.0 as usize);
+  }
+  windows::core::BOOL(1)
+ }
+ let mut popup_scan=(chrome,Vec::new());
+ unsafe{let _=EnumWindows(Some(collect),LPARAM(&mut popup_scan as *mut _ as isize));}
+ // Reapply the popup stack last, preserving its existing order.
+ order.extend(popup_scan.1.into_iter().rev());
+ Some(order)
+}
 pub(crate) fn refresh_state(app:&AppHandle){if let Ok(mut panels)=app.state::<AppPanelState>().0.try_lock(){place(app,&mut panels)}}
 fn refresh_clipped_child(app:&AppHandle,child:HWND)->bool{
  let root=unsafe{GetAncestor(child,GA_ROOT)};if root.0.is_null()||root==child{return false}
@@ -519,6 +552,11 @@ unsafe extern "system" fn event(_:HWINEVENTHOOK,event:u32,hwnd:HWND,object:i32,c
   else{let app=app.clone();tauri::async_runtime::spawn_blocking(move||{let state=app.state::<AppPanelState>();if let Ok(mut s)=state.0.lock(){remove_closed(&app,&mut s,Some(dead));};});}
  }
  if event==EVENT_SYSTEM_FOREGROUND{crate::shortcuts::refresh_editing(app.clone());crate::native_panels::invalidate_order();crate::native_panels::refresh_all(app);}
+ if matches!(event,EVENT_OBJECT_SHOW|EVENT_OBJECT_HIDE)&&object==0&&child==0
+  &&GetAncestor(hwnd,GA_ROOT)==hwnd
+  &&GetWindow(hwnd,GW_OWNER).ok().is_some_and(|owner|pid(owner)==pid(hwnd)&&is_managed_foreground(app,owner)){
+  crate::native_panels::refresh_all(app);
+ }
  if event==EVENT_OBJECT_LOCATIONCHANGE&&object==0&&child==0{
   let root=GetAncestor(hwnd,GA_ROOT);
   if owner().ok()==Some(hwnd)||is_managed_foreground(app,hwnd){crate::native_panels::refresh_all(app)}
@@ -923,7 +961,7 @@ pub fn capture(app:&AppHandle,id:&str)->Result<Vec<u8>,String>{
    drop(target);assert!(UnregisterClassW(PCWSTR(class.as_ptr()),Some(instance)).is_ok());
   }}
  // A fresh Entry wired to a fixture window, with the PHYSICAL floor storage.
-  fn test_entry(hwnd:usize,bounds:&Bounds)->Entry{Entry{hwnd,pid:std::process::id(),source_id:"test-app".into(),bounds:bounds.clone(),clip:bounds.clone(),grip:None,occlusions:Vec::new(),viewport_right:None,visible:true,shown:true,edge_hidden:false,preserve_focus:false,collection_marker:None,collection_was_visible:None,stacking_rank:0,revision:0,resize_guard:None,original_owner:0,original_placement:WINDOWPLACEMENT{length:std::mem::size_of::<WINDOWPLACEMENT>() as u32,..Default::default()},original_region:0,original_visible:false,declared_width:None,declared_height:None,measured_width:None,measured_height:None,pending_width:None,pending_height:None,probing_width:false,probing_height:false,minimum_dpi:None,minimum_query_after:None,fresh:false,last:None,error:String::new()}}
+  fn test_entry(hwnd:usize,bounds:&Bounds)->Entry{Entry{chrome:false,hwnd,pid:std::process::id(),source_id:"test-app".into(),bounds:bounds.clone(),clip:bounds.clone(),grip:None,occlusions:Vec::new(),viewport_right:None,visible:true,shown:true,edge_hidden:false,preserve_focus:false,collection_marker:None,collection_was_visible:None,stacking_rank:0,revision:0,resize_guard:None,original_owner:0,original_placement:WINDOWPLACEMENT{length:std::mem::size_of::<WINDOWPLACEMENT>() as u32,..Default::default()},original_region:0,original_visible:false,declared_width:None,declared_height:None,measured_width:None,measured_height:None,pending_width:None,pending_height:None,probing_width:false,probing_height:false,minimum_dpi:None,minimum_query_after:None,fresh:false,last:None,error:String::new()}}
  unsafe fn present_test_position(entry:&mut Entry,main:HWND,origin:POINT,scale:f64)->Result<bool,String>{
   let hwnd=handle(entry.hwnd);entry.shown=true;let _=ShowWindow(hwnd,SW_SHOWNOACTIVATE);
   let result=position(entry,main,origin,scale)?;

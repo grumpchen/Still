@@ -4,8 +4,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInitialState} from '../../src/domain/workspaces.ts';
 
-test('the Files search cross exits global search and restores the previous folder and filter',async({page})=>{
+test('the Files search cross exits global search and returns to the previous folder',async({page})=>{
  const state=createInitialState(),design=state.workspaces.find(workspace=>workspace.name==='Design')!;
+ state.sidebarAutoCollapse=false;
  const filesId=design.widgets.find(widget=>widget.type==='files')!.id;
  const folder=mkdtempSync(join(tmpdir(),'still-search-cancel-'));
  mkdirSync(join(folder,'Week 1'));
@@ -24,17 +25,19 @@ test('the Files search cross exits global search and restores the previous folde
   await files.locator('input[type=file]').setInputFiles(folder);
   await files.getByRole('button',{name:'Open folder Week 1',exact:true}).click();
   const input=files.getByRole('textbox',{name:'Search',exact:true});
-  const openSearch=files.getByRole('button',{name:'Search all folders',exact:true});
+  const openSearch=files.getByRole('button',{name:'Search',exact:true});
+  const searchBar=await input.boundingBox();
+  const toolbar=await files.locator('.files-toolbar').boundingBox();
+  expect(searchBar!.y).toBeLessThan(toolbar!.y);
   await input.fill('local');
   await openSearch.click();
-  await expect(input).toBeFocused();
-  await expect(input).toHaveValue('');
+  await expect(input).toHaveValue('local');
   await input.fill('exam');
-  await files.getByRole('button',{name:'Search',exact:true}).click();
+  await input.press('Enter');
   await expect(files.getByRole('button',{name:'Preview file exam-guide.txt'})).toBeVisible();
   await files.getByRole('button',{name:'Cancel folder search',exact:true}).click();
   await expect(files.locator('.files-location')).toContainText('Week 1');
-  await expect(input).toHaveValue('local');
+  await expect(input).toHaveValue('');
   await expect(files.getByRole('button',{name:'Preview file local-notes.txt'})).toBeVisible();
   await expect(files.getByRole('button',{name:'Preview file exam-guide.txt'})).toHaveCount(0);
   await openSearch.click();
