@@ -51,7 +51,7 @@ $deadline = [DateTime]::UtcNow.AddSeconds(8)
 do {
     $title = New-Object System.Text.StringBuilder 1024
     [void][SmokeInput]::GetWindowText($window, $title, $title.Capacity)
-    if ($title.ToString() -match 'Downloads') {
+    if ($title.ToString() -match '^(Downloads|Download history) - ') {
         SaveScreen 'after'
         Write-Output $title.ToString()
         exit 0

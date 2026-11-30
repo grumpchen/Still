@@ -40,7 +40,7 @@ jobs:
       - name: Native Windows workbench smoke
         timeout-minutes: 5
         working-directory: still-desktop
-        run: node scripts/windows-workbench-smoke.mjs --exe ../candidate/still-desktop.exe --artifact-dir ../artifacts/windows-smoke
+        run: node scripts/windows-workbench-smoke.mjs --exe ../candidate/still-desktop.exe --artifact-dir ../artifacts/windows-smoke --chrome-downloads
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

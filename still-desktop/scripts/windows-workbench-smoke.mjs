@@ -20,6 +20,7 @@ const MAX_CAPTURED_PROCESS_LOG=6_000;
 function parseArgs(argv){
  const args={};
  for(let i=0;i<argv.length;i++){
+  if(argv[i]==='--chrome-downloads'){args.chromeDownloads=true;continue}
   if(argv[i]==='--automation-only'){args.automationOnly=true;continue}
   if(argv[i]==='--exe'||argv[i]==='--artifact-dir'||argv[i]==='--port'){
    const key=argv[i].slice(2).replaceAll('-','');const value=argv[++i];
@@ -30,7 +31,7 @@ function parseArgs(argv){
  if(!args.artifactdir)throw new Error('Pass the artifact output directory with --artifact-dir <path>.');
  args.port=args.port?Number(args.port):DEFAULT_PORT;
  if(!Number.isSafeInteger(args.port)||args.port<1024||args.port>65535)throw new Error('--port must be an integer from 1024 through 65535.');
- return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port,automationOnly:!!args.automationOnly};
+ return{exe:path.resolve(args.exe),artifactDir:path.resolve(args.artifactdir),port:args.port,automationOnly:!!args.automationOnly,chromeDownloads:!!args.chromeDownloads};
 }
 async function verifyAttachedChromeDownloads(hwnd,artifactDir){
  const script=fileURLToPath(new URL('./windows-chrome-downloads-smoke.ps1',import.meta.url));
@@ -299,10 +300,13 @@ async function main(){
    const {stdout}=await execFileAsync('tasklist.exe',['/FI',`PID eq ${identity.pid}`,'/FO','CSV','/NH'],{timeout:8_000,windowsHide:true});
    if(!identity.hwnd||!/^"chrome\.exe",/im.test(stdout))throw new Error(`Still attached an unexpected process: ${JSON.stringify(identity)} ${stdout.trim()}`);
    await assistant.locator('.assistant-heading button').last().click();
-   const downloadsTitle=await verifyAttachedChromeDownloads(identity.hwnd,options.artifactDir);
-   const current=await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id);
-   if(current.hwnd!==identity.hwnd||current.pid!==identity.pid)throw new Error('Chrome changed window identity when opening Downloads.');
-   await chromeHost.waitFor({timeout:10_000});
+   let downloadsTitle;
+   if(options.chromeDownloads){
+    downloadsTitle=await verifyAttachedChromeDownloads(identity.hwnd,options.artifactDir);
+    const current=await page.evaluate(id=>window.__TAURI_INTERNALS__.invoke('app_panel_identity',{id}),widget.id);
+    if(current.hwnd!==identity.hwnd||current.pid!==identity.pid)throw new Error('Chrome changed window identity when opening Downloads.');
+    await chromeHost.waitFor({timeout:10_000});
+   }
    await switchUsingConsole('Library');
    return{windowTitle:'Google Chrome',workspaceName:workspace.name,embedded:true,downloadsTitle};
   });
