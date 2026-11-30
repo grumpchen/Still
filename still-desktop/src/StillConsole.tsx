@@ -1,6 +1,8 @@
 import {useRef,useState} from 'react';
 import {useLocale,useT} from './localization.tsx';
 import {Icon} from './Icon.tsx';
+import type {AssistantActivity} from './AssistantPanel.tsx';
+import type {StudyModeProfile} from './domain/studyModes.ts';
 import {availableWidgetAddons} from './domain/widgetAddons.ts';
 import {widgetTagColors,type GlobalWorkspaceLayout,type Workspace,type WorkspaceState,type WidgetInstance,type WidgetTagColor} from './domain/workspaces.ts';
 import type {WidgetRelaunchOverride} from './domain/widgetRelaunch.ts';
@@ -19,8 +21,10 @@ const plugins:Plugin[]=[
 type Tab='widgets'|'ai'|'workspaces'|'plugins';
 interface Props{
  open:boolean;close:()=>void;state:WorkspaceState;workspace:Workspace;switchWorkspace:(id:string)=>void;createWorkspace:()=>void;renameWorkspace:()=>void;
- activity:{busy:boolean;repeating:boolean;watching:boolean;stop:()=>void};
- openAi:()=>void;locateWidget:(workspaceId:string,widgetId:string)=>void;updateWidget:(id:string,patch:Partial<WidgetInstance>)=>void;
+ activity:AssistantActivity;
+ activeMode:StudyModeProfile;studyModes:StudyModeProfile[];selectMode:(id:string)=>void;manageModes:()=>void;
+ saveInstructions:(id:string,instructions:string)=>void;assistantSettingsRef:(node:HTMLDivElement|null)=>void;
+ locateWidget:(workspaceId:string,widgetId:string)=>void;updateWidget:(id:string,patch:Partial<WidgetInstance>)=>void;
  togglePlugin:(id:string)=>void;saveLayout:()=>void;applyLayout:(id:string,targetId:string,mode:'append'|'replace')=>void;
  renameLayout:(id:string,name:string)=>void;duplicateLayout:(id:string)=>void;deleteLayout:(id:string)=>void;
 }
@@ -31,6 +35,7 @@ function pluginName(id:string,locale:string){const cn:Record<string,string>={'co
 export default function StillConsole(props:Props){
  const locale=useLocale(),t=useT();
  const [tab,setTab]=useState<Tab>('widgets'),[targetId,setTargetId]=useState(props.workspace.id),[layoutMode,setLayoutMode]=useState<'append'|'replace'>('append'),[renameId,setRenameId]=useState(''),[renameValue,setRenameValue]=useState(''),[selectedWidgetId,setSelectedWidgetId]=useState(''),[taggedOnly,setTaggedOnly]=useState(false);
+ const [instructionDrafts,setInstructionDrafts]=useState<Record<string,string|undefined>>({});
  const panel=useRef<HTMLElement>(null);
  const drag=useRef<{x:number;y:number;left:number;top:number}|null>(null);
  const [position,setPosition]=useState<{left:number;top:number}|null>(null);
@@ -71,7 +76,9 @@ export default function StillConsole(props:Props){
      </div>
      {props.workspace.widgets.length===0&&<div className="still-console-empty">{words(locale,'No widgets in this workspace yet.','此工作区还没有组件。')}</div>}
     </section>}
-    {tab==='ai'&&<section role="tabpanel" aria-label="AI" className="still-console-ai"><div className="still-console-icon"><Icon name="ai"/></div><h3>{words(locale,'One Still AI conversation','一个 Still AI 对话')}</h3><p>{words(locale,'Your conversation follows you between workspaces. Open it to ask questions, inspect context, or make changes.','Still AI 对话会随你切换工作区。打开后可以提问、查看上下文或执行操作。')}</p>{(props.activity.repeating||props.activity.busy)&&<div className="still-console-ai-status"><span className={'still-console-live-dot'+(props.activity.busy?' is-busy':'')}/><span>{props.activity.busy?words(locale,'Still AI is working…','Still AI 正在工作…'):props.activity.watching?words(locale,'Watching for changes','正在监视变化'):words(locale,'Automatic check is running','自动检查正在运行')}</span>{props.activity.repeating&&<button type="button" onClick={props.activity.stop}>{words(locale,'Stop','停止')}</button>}</div>}<button type="button" className="primary" onClick={()=>{props.close();props.openAi()}}>{words(locale,'Open Still AI','打开 Still AI')}</button></section>}
+    {tab==='ai'&&<ConsoleAiControls key={props.activeMode.id} {...props}
+     draft={instructionDrafts[props.activeMode.id]}
+     setDraft={text=>setInstructionDrafts(current=>({...current,[props.activeMode.id]:text}))}/>}
     {tab==='workspaces'&&<section role="tabpanel" aria-label="Workspaces">
      <div className="still-console-section-title"><div><h3>{words(locale,'Workspaces','工作区')}</h3><p>{words(locale,'Switch spaces and reuse saved layouts.','切换工作区并复用已保存布局。')}</p></div><button type="button" onClick={props.createWorkspace}>＋ {words(locale,'New','新建')}</button></div>
      <div className="still-console-workspaces">{props.state.workspaces.map(item=><div key={item.id} className="still-console-workspace-row"><span><b>{item.name}</b><small>{item.role==='dashboard'?words(locale,'Dashboard','仪表板'):item.role==='library'?words(locale,'Library','资料库'):words(locale,'Workspace','工作区')}</small></span><div>{item.id===props.workspace.id?<em>{words(locale,'Current','当前')}</em>:<button type="button" onClick={()=>props.switchWorkspace(item.id)}>{words(locale,'Switch','切换')}</button>}{item.role!=='dashboard'&&item.role!=='library'&&item.id===props.workspace.id&&<button type="button" onClick={props.renameWorkspace}>{words(locale,'Rename','重命名')}</button>}</div></div>)}</div>
@@ -85,6 +92,61 @@ export default function StillConsole(props:Props){
    </div>
   </div>
  </section>
+}
+
+type ConsoleAiProps=Pick<Props,'activity'|'activeMode'|'studyModes'|'selectMode'|'manageModes'|'saveInstructions'|'assistantSettingsRef'>&{
+ draft?:string;
+ setDraft:(text?:string)=>void;
+};
+function ConsoleAiControls({activity,activeMode,studyModes,selectMode,manageModes,saveInstructions,assistantSettingsRef,draft,setDraft}:ConsoleAiProps){
+ const locale=useLocale(),zh=locale==='zh-CN';
+ const [error,setError]=useState('');
+ const text=draft??activeMode.instructions;
+ const dirty=text!==activeMode.instructions;
+ const automatic=activity.automatic;
+ const status=activity.busy?words(locale,'Working…','正在处理…'):activity.watching?words(locale,'Waiting for trigger','等待触发'):activity.repeating?words(locale,'Repeating','重复执行中'):words(locale,'Idle','空闲');
+ const schedule=automatic?.kind==='interval'
+  ? zh?`每 ${automatic.count} ${{seconds:'秒',minutes:'分钟',hours:'小时'}[automatic.unit]}`:`Every ${automatic.count} ${automatic.count===1?automatic.unit.slice(0,-1):automatic.unit}`
+  : automatic&&(zh?`当${automatic.kind==='click'?'点击':'打开'} ${automatic.target} 时`:`When you ${automatic.kind} ${automatic.target}`);
+
+ return <section role="tabpanel" aria-label="AI" className="still-console-ai">
+  <section className="still-console-ai-section" aria-label={words(locale,'AI activity','AI 活动')}>
+   <div className="still-console-ai-status" role="status">
+    <strong>{status}</strong>
+    {automatic&&<div className="still-console-ai-task"><span>{automatic.prompt}</span><small>{schedule}</small></div>}
+    {activity.repeating&&<button type="button" onClick={activity.stop}>{words(locale,'Stop automation','停止自动执行')}</button>}
+   </div>
+  </section>
+  <form className="still-console-ai-section" onSubmit={event=>{
+   event.preventDefault();
+   if(!dirty)return;
+   try{saveInstructions(activeMode.id,text);setDraft();setError('')}catch(reason){setError(reason instanceof Error?reason.message:String(reason))}
+  }}>
+   <div className="still-console-section-title">
+    <h3>{words(locale,'Agent instructions','AI 指令')}</h3>
+    <button type="button" onClick={manageModes}>{words(locale,'Manage modes','管理模式')}</button>
+   </div>
+   <label className="still-console-ai-mode">{words(locale,'Active mode','当前模式')}
+    <select value={activeMode.id} disabled={dirty} onChange={event=>selectMode(event.target.value)}>
+     {studyModes.map(mode=><option key={mode.id} value={mode.id}>{mode.name}</option>)}
+    </select>
+   </label>
+   <label className="still-console-ai-instructions">
+    <span>{words(locale,'Instructions for this mode','此模式的指令')}</span>
+    <textarea rows={5} maxLength={8000} value={text} onChange={event=>{setDraft(event.target.value);setError('')}}
+      placeholder={words(locale,'When explaining a physics problem, cite the equation and define its variables.','解释物理题时，写出公式并说明各变量的含义。')}/>
+   </label>
+   {error&&<p className="assistant-error" role="alert">{error}</p>}
+   <div className="still-console-ai-actions">
+    <button type="button" disabled={!dirty} onClick={()=>{setDraft();setError('')}}>{words(locale,'Discard edits','放弃修改')}</button>
+    <button type="submit" className="primary" disabled={!dirty}>{words(locale,'Save instructions','保存指令')}</button>
+   </div>
+  </form>
+  <details className="still-console-ai-section">
+   <summary>{words(locale,'Model, permissions and memory','模型、权限和记忆')}</summary>
+   <div ref={assistantSettingsRef}/>
+  </details>
+ </section>;
 }
 
 function WidgetInspector({widget,locale,global,update,locate,openPlugins}:{widget:WidgetInstance;locale:string;global:Record<string,boolean>;update:(id:string,patch:Partial<WidgetInstance>)=>void;locate:()=>void;openPlugins:()=>void}){
