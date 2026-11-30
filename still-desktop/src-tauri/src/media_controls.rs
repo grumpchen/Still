@@ -36,7 +36,6 @@ impl Drop for WinRtApartment {
 #[cfg(windows)]
 fn current_session() -> Result<Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession>, String> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as SessionManager;
-    use windows_future::r#async::Async;
 
     let manager = SessionManager::RequestAsync()
         .map_err(|error| format!("Windows media controls could not start: {error}"))?
@@ -50,7 +49,6 @@ pub async fn media_current() -> Result<Option<NowPlaying>, String> {
     #[cfg(windows)]
     {
         use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus;
-        use windows_future::r#async::Async;
 
         let _apartment = WinRtApartment::initialize()?;
         let Some(session) = current_session()? else { return Ok(None) };
@@ -79,8 +77,6 @@ pub async fn media_current() -> Result<Option<NowPlaying>, String> {
 pub async fn media_next() -> Result<bool, String> {
     #[cfg(windows)]
     {
-        use windows_future::r#async::Async;
-
         let _apartment = WinRtApartment::initialize()?;
         let Some(session) = current_session()? else { return Ok(false) };
         let can_skip = session.GetPlaybackInfo().ok()

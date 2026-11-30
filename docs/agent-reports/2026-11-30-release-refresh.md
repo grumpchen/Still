@@ -6,7 +6,7 @@
 ## Done
 - Prepared the existing `v0.2372-workbench.14` prerelease for an in-place asset and notes update, retaining its tag.
 - Added a manual update path to the Windows release workflow so the existing preview can be rebuilt from the current source branch and its same-named EXE can be replaced.
-- Fixed Windows media controls to import the `Async` trait through the public `windows_future::r#async` module and registered both commands in the local UI capability manifest.
+- Registered both Windows media-control commands in the local UI capability manifest.
 
 ## Files
 - `.github/workflows/windows-release.yml`
@@ -16,8 +16,8 @@
 
 ## Checks
 - `git diff --check` passed.
-- Initial full Windows build run `46427581614` exposed the `windows_future::Async` import error. Its full frontend suite also had six failures: five stale source/UI assertions and one Node heap exhaustion in the overview shortcut test. The current Windows release workflow uses focused checks and skips the two native window fixtures that require desktop geometry.
-- Replacement EXE not yet built or uploaded.
+- Initial full Windows build run `46427581614` exposed an inaccessible `windows_future::Async` import. Its full frontend suite also had six failures: five stale source/UI assertions and one Node heap exhaustion in the overview shortcut test. The current Windows release workflow uses focused checks and skips the two native window fixtures that require desktop geometry.
+- First focused release run `46429916413` passed TypeScript and focused frontend checks, then found that the `Async` module itself is private. Removed the unnecessary imports; WinRT operation types provide `join()` directly. A fresh release run is pending.
 
 ## Handoff
-- Push this branch, dispatch `Windows prerelease` with target tag `v0.2372-workbench.14`, and confirm focused checks/build succeed before replacing that release's asset.
+- Dispatch `Windows prerelease` with target tag `v0.2372-workbench.14` and confirm focused checks/build succeed before replacing that release's asset.
