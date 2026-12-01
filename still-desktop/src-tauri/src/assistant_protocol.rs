@@ -1242,7 +1242,7 @@ mod tests {
         assert!(!error.contains("AIzaTestSecret1234567890"));
     }
     #[test] fn bounds_widget_creation_and_saved_item_action_batches() {
-        let action=|action_type,ids:Vec<String>|AssistantAction{action_type,ids,seconds:None,operation:None,note_font:None,note_font_size:None,note_document_id:None,note_tags:None,title:None,text:None,schedule:None,tag_color:None,plugin:None,enabled:None,locked:None,setting_value:None,shortcut:None,workspace_id:None};
+        let action=|action_type,ids:Vec<String>|AssistantAction{action_type,ids,seconds:None,operation:None,note_font:None,note_font_size:None,note_document_id:None,note_tags:None,title:None,text:None,schedule:None,tag_color:None,plugin:None,scope:None,enabled:None,locked:None,setting_value:None,shortcut:None,workspace_id:None};
         let mut sidebar_visibility=action(ActionType::SetUiVisibility,vec!["sidebar".into()]);sidebar_visibility.enabled=Some(false);assert!(valid_assistant_actions(&[sidebar_visibility.clone()]));
         let mut apps_bar_visibility=action(ActionType::SetUiVisibility,vec!["apps-bar".into()]);apps_bar_visibility.enabled=Some(true);assert!(valid_assistant_actions(&[apps_bar_visibility]));
         let mut invalid_visibility=sidebar_visibility.clone();invalid_visibility.ids=vec!["taskbar".into()];assert!(!valid_assistant_actions(&[invalid_visibility]));
