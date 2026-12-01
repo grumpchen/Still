@@ -23,7 +23,7 @@ test('Still AI can show or hide only the sidebar or bottom Apps bar',()=>{
  }
  assert.deepEqual(assistantActionRequest('hide the Windows taskbar'),[]);
  assert.throws(()=>validateAssistantActionIntent('hide the sidebar',workspace,[{type:'set_ui_visibility',ids:['apps-bar'],enabled:false}]),/did not match your request/);
- assert.throws(()=>validateAssistantActions(workspace,[{type:'set_ui_visibility',ids:['sidebar','apps-bar'],enabled:false}]),/Choose the Still sidebar or Apps bar/);
+ assert.throws(()=>validateAssistantActions(workspace,[{type:'set_ui_visibility',ids:['sidebar','apps-bar'],enabled:false}]),/Choose the formā sidebar or Apps bar/);
 });
 test('minimize and restore requests resolve named, selected, and single unambiguous widgets locally',()=>{
  const {workspace}=fixture(),note=workspace.widgets[0],timer=workspace.widgets[1];
@@ -81,7 +81,7 @@ test('Still AI can create bounded note documents inside a clearly targeted Notes
  assert.throws(()=>validateAssistantActions(workspace,[{type:'create_note_document',ids:[workspace.widgets[1].id],title:'Bad target'}]),/inside a Notes widget/);
  const full=createWidget('notes');full.noteDocuments=Array.from({length:40},(_,index)=>({...full.noteDocuments[0],id:`doc-${index}`}));workspace.widgets.push(full);
  assert.match(assistantNoteDocumentClarification('make a note file in Notes 3',workspace,[full.id]),/already has 40 open documents/);
- assert.equal(assistantRequestLimitError('make eleven note files in Notes'), 'Still AI can create at most 10 note documents in one request. Nothing was changed.');
+ assert.equal(assistantRequestLimitError('make eleven note files in Notes'), 'formā AI can create at most 10 note documents in one request. Nothing was changed.');
 });
 test('Still AI distinguishes a blank note document from a new Notes widget',()=>{
  const {workspace}=fixture(),note=workspace.widgets[0];
@@ -298,10 +298,10 @@ test('Still AI changes a bounded set of reversible app preferences and rejects u
  assert.equal(resolveAssistantSetting('set the theme to neon'),null);
  assert.equal(resolveAssistantSetting('enable the relaunch button'),null);
  assert.match(assistantRemovedControlReply('enable the relaunch button'),/has been removed/);
- assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['showWidgetRelaunchAction'],settingValue:'on'}]),/supported Still setting/);
+ assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['showWidgetRelaunchAction'],settingValue:'on'}]),/supported formā setting/);
  assert.equal(resolveDirectAssistantActions('change theme to dark and add a Notes widget',workspace,[]),null,'mixed operations are sent through the complete typed action path');
- assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['startAtSignIn'],settingValue:'on'}]),/supported Still setting/);
- assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['theme'],settingValue:'neon'}]),/supported Still setting/);
+ assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['startAtSignIn'],settingValue:'on'}]),/supported formā setting/);
+ assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['theme'],settingValue:'neon'}]),/supported formā setting/);
  assert.throws(()=>validateAssistantActionIntent('change theme to dark',workspace,[{type:'set_setting',ids:['theme'],settingValue:'light'}]),/did not match/);
  assert.deepEqual(assistantActionRequest('change theme to dark'),['set_setting']);
 });
@@ -326,7 +326,7 @@ test('timetable assistant edits preserve linked environments and reject unknown 
  timetable.schedule=[{id:'chem-1',day:3,time:'13:00',title:'CHEM111',location:'Room 1',workspaceId:linked.id,autoOpen:false}];workspace.widgets.push(timetable);
  const replacement=[{id:'chem-1',day:3,time:'13:00',title:'CHEM111 lecture',location:'Room 2'}],action={type:'edit_widget',ids:[timetable.id],schedule:replacement};
  assert.doesNotThrow(()=>validateAssistantActions(workspace,[action],[],[{id:linked.id,name:linked.name}]));
- assert.throws(()=>validateAssistantActions(workspace,[{...action,schedule:[{...replacement[0],workspaceId:'missing-workspace'}]}],[],[{id:linked.id,name:linked.name}]),/existing Still workspace/);
+ assert.throws(()=>validateAssistantActions(workspace,[{...action,schedule:[{...replacement[0],workspaceId:'missing-workspace'}]}],[],[{id:linked.id,name:linked.name}]),/existing formā workspace/);
  const edited=applyAssistantWidgetActions(workspace,[action],1200,800).widgets.find(widget=>widget.id===timetable.id).schedule[0];assert.equal(edited.workspaceId,linked.id);assert.equal(edited.autoOpen,false);
  const attemptedToggle={...action,schedule:[{...replacement[0],autoOpen:true}]};assert.equal(applyAssistantWidgetActions(workspace,[attemptedToggle],1200,800).widgets.find(widget=>widget.id===timetable.id).schedule[0].autoOpen,false);
  assert.throws(()=>validateAssistantActions(workspace,[{...action,schedule:[{...replacement[0],autoOpen:'false'}]}]),/Timetable edits/);
@@ -396,7 +396,7 @@ test('Still AI can replay the tutorial and change one safe keyboard shortcut',()
  const action=resolveDirectAssistantActions('set the shortcut for workspace 2 to Ctrl+Alt+K',workspace,[]);
  assert.deepEqual(action,[{type:'set_shortcut',ids:['workspace-2'],shortcut:{key:'K',ctrl:true,alt:true,shift:false}}]);
  validateAssistantActions(workspace,action);validateAssistantActionIntent('set the shortcut for workspace 2 to Ctrl+Alt+K',workspace,action);
- assert.match(assistantShortcutClarification('change shortcut'),/Which Still shortcut/);
+ assert.match(assistantShortcutClarification('change shortcut'),/Which formā shortcut/);
  assert.equal(assistantShortcutClarification('set the shortcut for workspace 2 to Ctrl+Alt+K'),null);
  assert.throws(()=>updateAssistantShortcut({up:{key:'U',ctrl:true,alt:false,shift:false},down:{key:'D',ctrl:true,alt:false,shift:false},overview:{key:'M',ctrl:true,alt:false,shift:false},clickThrough:{key:'P',ctrl:true,alt:false,shift:true},commandPalette:{key:'K',ctrl:true,alt:false,shift:false},undo:{key:'Z',ctrl:true,alt:false,shift:false},numbered:Array.from({length:9},(_,i)=>({key:String(i+1),ctrl:true,alt:false,shift:false})),minimizeModifiers:{ctrl:true,alt:false,shift:true}},'workspace-2',{key:'K',ctrl:true,alt:false,shift:false}),/reserved|different shortcut/);
  assert.throws(()=>validateAssistantActions(workspace,[...action,{type:'run_tutorial',ids:['tutorial']}]),/one at a time/);
@@ -704,7 +704,7 @@ test('added widgets get a real reply and a prior blank reply cannot poison provi
   const receipt=assistantAddedWidgetReceipt(actions);
   assert.equal(receipt,'Added a Focus widget and a Notes widget.');
   assert.equal(assistantAddedWidgetReceipt([{type:'add_widget',ids:['notes','notes']}]),'Added 2 Notes widgets.');
-  assert.equal(safeAssistantReceipt('  '),'Still could not confirm whether that action completed. Check the workspace before trying again.');
+  assert.equal(safeAssistantReceipt('  '),'formā could not confirm whether that action completed. Check the workspace before trying again.');
   const history=prepareAssistantHistory([
     {role:'user',text:'hi'},
     {role:'model',text:'Hello!'},

@@ -337,7 +337,7 @@ test('assistant rejects stale timetable edits during a response and during revie
   const changed=structuredClone(workspace);changed.widgets[0].schedule=[{id:'user',day:2,time:'10:00',title:'Physics',location:''}];
   await act(async()=>root.render(createElement(AssistantPanel,{...props,workspace:changed})));
   await act(async()=>release());
-  await waitFor(()=>window.document.querySelector('.assistant-error')?.textContent.includes('changed while Still AI was responding'));
+  await waitFor(()=>window.document.querySelector('.assistant-error')?.textContent.includes('changed while formā AI was responding'));
   assert.equal(applied,0,'a delayed response cannot replace a newer timetable');
   await act(async()=>root.render(createElement(AssistantPanel,props)));
   await act(async()=>setReactValue(input,'Please help organise my classes','HTMLTextAreaElement'));
