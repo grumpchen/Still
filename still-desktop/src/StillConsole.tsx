@@ -143,7 +143,7 @@ export default function StillConsole(props:Props){
 
 function ConsoleSwitch({checked,mixed=false,disabled=false,label,onChange}:{checked:boolean;mixed?:boolean;disabled?:boolean;label:string;onChange:(enabled:boolean)=>void}){
  return <span className="still-console-switch">
-  <input type="checkbox" aria-label={label} checked={checked} disabled={disabled}
+  <input type="checkbox" aria-label={label} aria-checked={mixed?'mixed':checked} checked={checked||mixed} disabled={disabled}
    ref={node=>{if(node)node.indeterminate=mixed}} onChange={event=>onChange(event.target.checked)}/>
   <span className="still-console-switch-track" aria-hidden="true"/>
  </span>;

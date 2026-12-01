@@ -35,7 +35,8 @@
 .still-console-switch-track::after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003;transition:transform .16s}
 .still-console-switch input:checked + .still-console-switch-track{background:var(--accent)}
 .still-console-switch input:checked + .still-console-switch-track::after{transform:translateX(17px)}
-.still-console-switch input:indeterminate + .still-console-switch-track::after{transform:translateX(8.5px)}
+.still-console-switch input:indeterminate + .still-console-switch-track{background:linear-gradient(90deg,var(--accent) 0 50%,var(--border) 50% 100%)}
+.still-console-switch input:indeterminate + .still-console-switch-track::after{transform:none}
 .still-console-switch input:focus-visible + .still-console-switch-track{outline:2px solid var(--accent);outline-offset:3px}
 .still-console-switch input:disabled + .still-console-switch-track{opacity:.55}
 .still-console-switch input:active:not(:disabled) + .still-console-switch-track{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--text) 20%,transparent)}
