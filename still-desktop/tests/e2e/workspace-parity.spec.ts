@@ -82,6 +82,8 @@ test('AI Command uses neutral, readable input colors over the liquid-glass wallp
  await page.getByRole('button',{name:'Show sidebar'}).click();
  await page.locator('.nav button').filter({hasText:'Design'}).click();
  const widget=page.locator('.ai-command-widget');
- await expect(widget.getByRole('textbox',{name:'Button name'})).toHaveCSS('background-color','rgb(36, 39, 44)');
- await expect(widget.getByRole('textbox',{name:'Command for Still AI'})).toHaveCSS('color','rgb(244, 245, 247)');
+ await expect(widget.getByRole('textbox',{name:'Button name'})).toHaveCSS('background-color','rgb(244, 245, 247)');
+ await expect(widget.getByRole('textbox',{name:'Button name'})).toHaveCSS('color','rgb(34, 38, 44)');
+ await expect(widget.getByRole('textbox',{name:'Command for Still AI'})).toHaveCSS('background-color','rgb(244, 245, 247)');
+ await expect(widget.getByRole('textbox',{name:'Command for Still AI'})).toHaveCSS('color','rgb(34, 38, 44)');
 });

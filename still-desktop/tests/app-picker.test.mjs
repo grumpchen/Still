@@ -48,6 +48,15 @@ test('selected app icon bytes are bounded PNG data and never store native window
  assert.equal(widget.appIconData,icon);assert.equal(JSON.stringify(widget).includes('hwnd'),false);assert.equal(JSON.stringify(widget).includes('pid'),false);
 });
 
+test('browser Apps start with a roomy native viewport without shrinking other apps',()=>{
+ const firefox=managedAppWidget({sourceId:'firefox-grant',name:'Mozilla Firefox'},'Firefox',[]);
+ const chrome=managedAppWidget({sourceId:'chrome-grant',name:'Google Chrome'},'Chrome',[]);
+ const word=managedAppWidget({sourceId:'word-grant',name:'Microsoft Word'},'Word',[]);
+ assert.deepEqual({width:firefox.placement.width,height:firefox.placement.height},{width:620,height:400});
+ assert.deepEqual({width:chrome.placement.width,height:chrome.placement.height},{width:620,height:400});
+ assert.deepEqual({width:word.placement.width,height:word.placement.height},{width:360,height:280});
+});
+
 test('large supported icon data is encoded without exceeding the JavaScript argument limit',()=>{
  const bytes=[137,80,78,71,13,10,26,10,...Array(260_000).fill(0)];
  const encoded=appIconData(bytes);

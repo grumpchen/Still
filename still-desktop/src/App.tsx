@@ -458,7 +458,7 @@ export default function App(){
     const existing=target.widgetId?owner.widgets.find(w=>w.id===target.widgetId&&w.type==='apps'):undefined;
     if(target.widgetId&&!existing)throw new Error('This widget was removed. Open the Apps picker again.');
     const created=managedAppWidget(source,name,owner.widgets,target.at,target.width,true,window?.icon??icon);
-     const widget=existing?{...existing,title:created.title,appName:created.appName,appKey:created.appKey,appIconData:created.appIconData,appPanelOpen:true,appReuseExisting:true,appMinWidth:undefined,appMinHeight:undefined}:created;
+     const widget=existing?{...existing,title:created.title,appName:created.appName,appKey:created.appKey,appIconData:created.appIconData,appPanelOpen:true,appReuseExisting:true,appMinWidth:undefined,appMinHeight:undefined,placement:{...existing.placement,width:Math.max(existing.placement.width,created.placement.width),height:Math.max(existing.placement.height,created.placement.height)}}:created;
      const preset=save?presetFromWidget(widget):null;pendingAppWidgets.current.set(widget.id,{workspaceId:owner.id,previous:existing??null,name:widget.title||widget.appName||'App'});undo.current=state;
     const attachment=window?{hwnd:window.hwnd,pid:window.pid}:prepared;if(attachment)setAppAttachments(current=>({...current,[widget.id]:attachment}));
      setState(s=>({...s,presets:preset?upsertSavedPresets(s.presets,[preset]):s.presets,workspaces:s.workspaces.map(w=>w.id!==owner.id?w:{...w,widgets:existing?w.widgets.map(i=>i.id===widget.id?boundNewWidget(widget,w.widgets,target.width):i):[...w.widgets,boundNewWidget(widget,w.widgets,target.width)]})}));

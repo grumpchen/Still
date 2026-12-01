@@ -22,12 +22,14 @@ export function refreshedAppSelection(current:AppWindowChoice|null,windows:AppWi
  return windows.find(window=>window.hwnd===current.hwnd&&window.pid===current.pid&&!window.attached)??null;
 }
 export function managedAppWidget(source:{sourceId:string|null;name:string},name:string,widgets:WidgetInstance[],at?:{x:number;y:number},width?:number,reuseExisting=false,icon?:number[]|string):WidgetInstance{
+ const browser=/\b(?:chrome|firefox|edge|brave|opera|vivaldi|browser)\b/i.test(source.name+' '+name);
+ const roomForBrowser=(widget:WidgetInstance):WidgetInstance=>browser?{...widget,placement:placement('apps',{...widget.placement,width:Math.max(widget.placement.width,620),height:Math.max(widget.placement.height,400)})}:widget;
  if(source.sourceId===null){
   const displayName=(source.name.trim()||name.trim()||'Attached app').slice(0,60),widget=createWidget('apps');
   widget.title=(name.trim()||displayName).slice(0,60);widget.appName=displayName;widget.appPanelOpen=true;widget.appIconData=typeof icon==='string'?checkedAppIconData(icon):appIconData(icon);
   widget.instanceNumber=nextInstanceNumber('apps',widgets);widget.placement=at?placement('apps',{...widget.placement,...at}):nextPlacement('apps',widgets,width);
-  return widget;
+  return roomForBrowser(widget);
  }
  const widget=createWidgetFromPreset({id:crypto.randomUUID(),type:'apps',name:name.trim()||source.name.slice(0,60),appSourceId:source.sourceId??'',appName:source.name},widgets,at,width);
- return{...widget,appPanelOpen:true,appReuseExisting:reuseExisting,appIconData:typeof icon==='string'?checkedAppIconData(icon):appIconData(icon)};
+ return{...roomForBrowser(widget),appPanelOpen:true,appReuseExisting:reuseExisting,appIconData:typeof icon==='string'?checkedAppIconData(icon):appIconData(icon)};
 }

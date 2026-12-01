@@ -360,7 +360,7 @@ dialog:has(.shared-notes-home){width:min(870px,calc(100vw - 36px));max-width:non
   --command-border: #bdc4ce;
   color: var(--command-text);
 }
-.liquid-glass .ai-command-widget, .dark .ai-command-widget {
+.liquid-glass.dark .ai-command-widget, .dark .ai-command-widget {
   --command-field: #24272c;
   --command-text: #f4f5f7;
   --command-border: #676d76;
