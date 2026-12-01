@@ -101,7 +101,7 @@ const GROUP_COLLAPSED_WIDTH=280,GROUP_COLLAPSED_HEIGHT=43;
 function compactPlacement(value:unknown,canvasWidth=20020,canvasHeight=20020,compactWidth=MINIMIZED_WIDTH):Placement{
  const p=value&&typeof value==='object'?value as Partial<Placement>:{};
  const savedWidth=Number.isFinite(p.width)?Math.round(p.width!):compactWidth;
- const width=Math.max(1,Math.min(compactWidth===MINIMIZED_WIDTH?Math.min(compactWidth,savedWidth):Math.max(compactWidth,savedWidth),Math.floor(canvasWidth)-20));
+ const width=Math.max(1,Math.min(compactWidth===MINIMIZED_WIDTH?Math.min(compactWidth,savedWidth):compactWidth,Math.floor(canvasWidth)-20));
  const height=Math.max(1,Math.min(MINIMIZED_HEIGHT,Math.floor(canvasHeight)-20,Number.isFinite(p.height)?Math.round(p.height!):MINIMIZED_HEIGHT));
  return{x:Math.max(0,Math.min(Math.floor(canvasWidth)-width-20,Number.isFinite(p.x)?Math.round(p.x!):0)),y:Math.max(0,Math.min(Math.floor(canvasHeight)-height-20,Number.isFinite(p.y)?Math.round(p.y!):0)),width,height};
 }
