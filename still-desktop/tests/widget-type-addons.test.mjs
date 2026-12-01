@@ -44,5 +44,5 @@ test('All widgets Lock adds and removes the add-on without changing widget lock 
 
  const unlocked=setTypeAddon(saved,'all',lockAddon,false);
  assert.ok([first,second].every(original=>unlocked.workspaces.find(item=>item.id===original.id)
-  .widgets.every(widget=>!widget.lockPluginEnabled&&widget.locked===original.widgets.find(item=>item.id===widget.id).locked)));
+  .widgets.every(widget=>{const previous=original.widgets.find(item=>item.id===widget.id);return !widget.lockPluginEnabled&&(previous?widget.locked===previous.locked:!widget.locked)})));
 });
