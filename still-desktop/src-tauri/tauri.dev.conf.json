@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Still Dev",
+  "productName": "formā Dev",
   "identifier": "nz.personal.still.dev",
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "Still · Live Development",
+        "title": "formā · Live Development",
         "url": "design-preview.html",
         "width": 1360,
         "height": 960,

@@ -23,7 +23,7 @@ export async function executeCollectionOperation(action:CollectionOperationReque
  if(prior?.state==='complete')return prior.result;
  if(prior?.state==='running')return{status:'outcome_unknown',changed:false,summary:'This operation may already have started. Check the Library before retrying.',receiptId:key};
  const started:CollectionOperationResult={status:'outcome_unknown',changed:false,summary:'The operation outcome is being checked.',receiptId:key};
- try{writeJournal([...journal,{key,state:'running',result:started}])}catch{return{status:'failed',changed:false,summary:'Still could not save the operation receipt. Nothing was changed.'}}
+ try{writeJournal([...journal,{key,state:'running',result:started}])}catch{return{status:'failed',changed:false,summary:'formā could not save the operation receipt. Nothing was changed.'}}
  let result:CollectionOperationResult,physicalChanged=false;
  try{
   if(!host)throw new Error('The Library operation service is not connected to the workspace state.');
@@ -51,16 +51,16 @@ export async function executeCollectionOperation(action:CollectionOperationReque
    }
    const summary=action.type==='file.delete'?`Deleted ${sourcePath} from the connected folder.`:action.type==='file.editText'?`Saved changes to ${sourcePath}.`:action.type==='file.createText'?`Created ${receipt.destinationPath} in the connected folder.`:action.type==='file.rename'?`Renamed ${sourcePath} to ${receipt.destinationPath}.`:`Moved ${sourcePath} to ${receipt.destinationPath}.`;
    result={status:'succeeded',changed:true,summary,receiptId:key};
-   try{writeJournal([...readJournal().filter(item=>item.key!==key),{key,state:'complete',result}])}catch{return{status:'outcome_unknown',changed:true,summary:'The file operation completed, but Still could not save its receipt. Check the Library before retrying.',receiptId:key}}
+   try{writeJournal([...readJournal().filter(item=>item.key!==key),{key,state:'complete',result}])}catch{return{status:'outcome_unknown',changed:true,summary:'The file operation completed, but formā could not save its receipt. Check the Library before retrying.',receiptId:key}}
    return result;
   }
   const applied=applyCollectionAction(host.getState(),action);
   if(applied.changed)await host.commitState(applied.state);
   result={status:'succeeded',changed:applied.changed,summary:applied.summary,receiptId:key,resource:applied.resource};
- }catch(error){result={status:'failed',changed:physicalChanged,summary:physicalChanged?'The disk change completed, but Still could not save all workspace references. Check the Library before retrying.':error instanceof Error?error.message:String(error),receiptId:key}}
+ }catch(error){result={status:'failed',changed:physicalChanged,summary:physicalChanged?'The disk change completed, but formā could not save all workspace references. Check the Library before retrying.':error instanceof Error?error.message:String(error),receiptId:key}}
  try{writeJournal([...readJournal().filter(item=>item.key!==key),{key,state:'complete',result}])}catch{
   // The durable "running" marker blocks retries after an uncertain result.
-  return{status:'outcome_unknown',changed:result.changed,summary:'The change may have completed, but Still could not save its receipt. Check the Library before retrying.',receiptId:key};
+  return{status:'outcome_unknown',changed:result.changed,summary:'The change may have completed, but formā could not save its receipt. Check the Library before retrying.',receiptId:key};
  }
  return result;
 }

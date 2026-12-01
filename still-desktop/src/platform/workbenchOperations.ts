@@ -98,7 +98,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    const clearIntent=widgetOperationMatchesPrompt(widgetAction,prompt,targetTitle,widget.type,targetCount);
    if(!clearIntent)return{operation:action.operation,status:'needs_clarification',summary:'Please state the exact widget operation and target clearly. Nothing was changed.'};
    if(widgetAction.operation==='widget.aiCommand.edit'&&widget.type!=='aiCommand'||widgetAction.operation==='calendar.add'&&widget.type!=='calendar'||widgetAction.operation==='calendar.delete'&&widget.type!=='calendar')return{operation:action.operation,status:'needs_clarification',summary:'That operation does not match the selected widget type.'};
-   if(!options.widgetAction)return{operation:action.operation,status:'failed',summary:'Still could not run this widget operation.'};
+   if(!options.widgetAction)return{operation:action.operation,status:'failed',summary:'formā could not run this widget operation.'};
    const summary=await options.widgetAction(widgetAction,prompt);
    return{operation:action.operation,status:'succeeded',summary,changed:true};
   }
@@ -256,7 +256,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
    if(currentRevision!==action.expectedRevision)return{operation:action.operation,status:'needs_clarification',summary:'That note changed after it was found. Run note.find again before changing it.'};
    if(action.operation==='note.rename'&&entry.document.sourcePath)return{operation:action.operation,status:'needs_clarification',summary:'This note title comes from its linked Markdown filename. Rename the file from its Files library.'};
    if(action.operation==='note.delete'){
-    const message=entry.document.sourcePath?'Removed the note from Still. Its linked Markdown file was left unchanged.':'Deleted “'+(entry.document.title||'Untitled note')+'” from Notes.';
+    const message=entry.document.sourcePath?'Removed the note from formā. Its linked Markdown file was left unchanged.':'Deleted “'+(entry.document.title||'Untitled note')+'” from Notes.';
     const latest=options.getState(),current=allSavedNotes(latest).filter(item=>item.document.id===identity.documentId&&(!identity.workspaceId||item.workspaceId===identity.workspaceId)&&(!identity.widgetId||item.widgetId===identity.widgetId));
     if(current.length!==1||await noteRevision(current[0].document)!==action.expectedRevision)return{operation:action.operation,status:'needs_clarification',summary:'That note changed while the deletion was being prepared. Run note.find again.'};
     if(options.deleteNote)await options.deleteNote(identity,action.expectedRevision);else await options.commitState(editSavedNote(latest,identity,()=>null));
@@ -271,7 +271,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
     if(entry.document.sourcePath){if(!entry.widgetId)return{operation:action.operation,status:'needs_clarification',summary:'The linked Markdown source no longer has an owner widget. Reopen it from Notes Home before editing.'};await notesLibrary.write(entry.widgetId,entry.document.sourcePath,nextText,entry.document.text);linkedFileWritten=true}
    }
    const latest=options.getState(),current=allSavedNotes(latest).filter(item=>item.document.id===identity.documentId&&(!identity.workspaceId||item.workspaceId===identity.workspaceId)&&(!identity.widgetId||item.widgetId===identity.widgetId));
-   if(current.length!==1||await noteRevision(current[0].document)!==action.expectedRevision){if(linkedFileWritten)throw new Error('The linked Markdown file was updated, but the Still note changed before its index could be saved. Refresh Notes Home before retrying.');return{operation:action.operation,status:'needs_clarification',summary:'That note changed while the edit was being prepared. Run note.find again.'}}
+   if(current.length!==1||await noteRevision(current[0].document)!==action.expectedRevision){if(linkedFileWritten)throw new Error('The linked Markdown file was updated, but the formā note changed before its index could be saved. Refresh Notes Home before retrying.');return{operation:action.operation,status:'needs_clarification',summary:'That note changed while the edit was being prepared. Run note.find again.'}}
    const updated=editSavedNote(latest,identity,document=>action.operation==='note.rename'?{...document,title:action.title.trim().slice(0,60)}:{...document,text:nextText!});
    await options.commitState(updated);
    return{operation:action.operation,status:'succeeded',summary:action.operation==='note.rename'?'Renamed note to “'+action.title.trim()+'”.':'Updated the saved note.',changed:true};

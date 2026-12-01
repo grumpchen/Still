@@ -4,7 +4,7 @@ import {createNoteDocument,checkedNoteDocuments,NOTE_DOCUMENT_LIMIT,NOTE_DOCUMEN
 import {createWidget,transferWidgetInstance,type WorkspaceState,type WidgetInstance,type SavedGroup} from './workspaces.ts';
 import {nextPlacement} from './layout.ts';
 
-/** Typed Library changes. Saved link removal affects Still metadata only; file removal is intentionally unsupported. */
+/** Typed Library changes. Saved link removal affects formā metadata only; file removal is intentionally unsupported. */
 export type CollectionLinkOrigin={kind:'group';workspaceId:string;groupId:string}|{kind:'browser';workspaceId:string;widgetId:string};
 export type CollectionOperationRequest=
  |{type:'link.create';workspaceId:string;groupId?:string;name:string;url:string}
@@ -51,10 +51,10 @@ export function applyCollectionAction(state:WorkspaceState,action:CollectionOper
    const workspaces=state.workspaces.map(workspace=>workspace.id!==sourceWorkspace.id?workspace:{...workspace,widgets:workspace.widgets.map(widget=>widget.id!==sourceWidget.id?widget:{...widget,fileName:name,title:name})});
    return{state:{...state,workspaces},changed:true,summary:`Renamed the file shortcut to ${name}.`,resource:resource(sourceWorkspace.id,name)};
   }
-  if(action.type==='file.deleteReference')return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id!==sourceWorkspace.id?workspace:{...workspace,widgets:workspace.widgets.filter(widget=>widget.id!==sourceWidget.id)})},changed:true,summary:'Removed the Still file shortcut. The original file remains on disk.'};
+  if(action.type==='file.deleteReference')return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id!==sourceWorkspace.id?workspace:{...workspace,widgets:workspace.widgets.filter(widget=>widget.id!==sourceWidget.id)})},changed:true,summary:'Removed the formā file shortcut. The original file remains on disk.'};
   const destination=state.workspaces.find(workspace=>workspace.id===action.destinationWorkspaceId);if(!destination||destination.role!=='study'&&destination.role!=='custom')throw new Error('Choose an available course as the destination.');
   if(destination.id===sourceWorkspace.id)return{state,changed:false,summary:'The file shortcut is already in this course.',resource:resource(sourceWorkspace.id)};
-  const moved=transferWidgetInstance(sourceWorkspace,destination,sourceWidget.id,20000,20000);if(!moved)throw new Error('Still could not move this file shortcut. Check that it is unlocked and try again.');
+  const moved=transferWidgetInstance(sourceWorkspace,destination,sourceWidget.id,20000,20000);if(!moved)throw new Error('formā could not move this file shortcut. Check that it is unlocked and try again.');
   return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id===sourceWorkspace.id?moved.source:workspace.id===destination.id?moved.destination:workspace)},changed:true,summary:`Moved ${sourceWidget.fileName||sourceWidget.title||'the file shortcut'} to ${destination.name}.`,resource:resource(destination.id)};
  }
  if(action.type==='link.create'){
@@ -76,7 +76,7 @@ export function applyCollectionAction(state:WorkspaceState,action:CollectionOper
    const value=shortcut({...link,url:action.url});
    return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id!==action.origin.workspaceId?workspace:editOrigin(workspace,action.origin,action.linkId,items=>items.map(item=>item.id===action.linkId?value:item)))},changed:value.url!==link.url,summary:`Updated the saved link ${value.name}.`};
   }
-  if(action.type==='link.delete')return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id!==action.origin.workspaceId?workspace:editOrigin(workspace,action.origin,action.linkId,items=>items.filter(item=>item.id!==action.linkId)))},changed:true,summary:`Removed ${link.name} from Still's saved shortcuts. The website was not deleted.`};
+  if(action.type==='link.delete')return{state:{...state,workspaces:state.workspaces.map(workspace=>workspace.id!==action.origin.workspaceId?workspace:editOrigin(workspace,action.origin,action.linkId,items=>items.filter(item=>item.id!==action.linkId)))},changed:true,summary:`Removed ${link.name} from formā's saved shortcuts. The website was not deleted.`};
   const destinationWorkspace=state.workspaces.find(item=>item.id===action.destinationWorkspaceId);if(!destinationWorkspace)throw new Error('Choose an available destination course.');
   const destinationGroup=action.destinationGroupId?destinationWorkspace.groups.find(group=>group.id===action.destinationGroupId):destinationWorkspace.groups.find(group=>/^(saved links|bookmarks|favorites|收藏|收藏夹)$/i.test(group.name.trim()));
   const createdGroup:SavedGroup|undefined=destinationGroup?undefined:{id:crypto.randomUUID(),name:state.locale==='zh-CN'?'收藏':'Saved links',shortcuts:[],widgets:[],expanded:false};

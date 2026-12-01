@@ -57,13 +57,13 @@ function pendingProposalActions(proposal:ProviderAgentProposal):AssistantAction[
 function canScreenshot(widget:WidgetInstance){return widget.type==='apps'||widget.type==='desmos'||widget.type==='files'}
 function parseFlashcardReply(reply:string,noteText:string,target:FlashcardTarget):FlashcardDeck{
  const stripped=reply.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');let parsed:unknown;
- try{parsed=JSON.parse(stripped)}catch{const start=stripped.indexOf('['),end=stripped.lastIndexOf(']');if(start<0||end<=start)throw new Error('Still did not return a valid flashcard list. Try generating again.');try{parsed=JSON.parse(stripped.slice(start,end+1))}catch{throw new Error('Still did not return a valid flashcard list. Try generating again.')}}
+ try{parsed=JSON.parse(stripped)}catch{const start=stripped.indexOf('['),end=stripped.lastIndexOf(']');if(start<0||end<=start)throw new Error('formā did not return a valid flashcard list. Try generating again.');try{parsed=JSON.parse(stripped.slice(start,end+1))}catch{throw new Error('formā did not return a valid flashcard list. Try generating again.')}}
  const entries=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==='object'&&Array.isArray((parsed as {cards?:unknown}).cards)?(parsed as {cards:unknown[]}).cards:[]);
- if(entries.length<1)throw new Error('Still did not return any valid flashcards. Try generating again.');
+ if(entries.length<1)throw new Error('formā did not return any valid flashcards. Try generating again.');
  const cards:FlashcardCard[]=entries.slice(0,30).flatMap(raw=>{if(!raw||typeof raw!=='object')return[];const item=raw as Record<string,unknown>,front=typeof item.front==='string'?item.front.trim().slice(0,1000):'',back=typeof item.back==='string'?item.back.trim().slice(0,4000):'',quote=typeof item.sourceQuote==='string'?item.sourceQuote.trim().slice(0,1000):'';if(!front||!back)return[];return[{id:crypto.randomUUID(),front,back,...(quote&&noteText.includes(quote)?{sourceQuote:quote}:{})}]});
- if(cards.length<1)throw new Error('Still did not return any valid flashcards. Try generating again.');
+ if(cards.length<1)throw new Error('formā did not return any valid flashcards. Try generating again.');
  const now=new Date().toISOString(),checked=checkedFlashcardDeck({id:crypto.randomUUID(),noteId:target.noteId,title:target.title||'Flashcards',createdAt:now,updatedAt:now,cards},new Set([target.noteId]));
- if(!checked)throw new Error('Still could not validate the flashcards. Try generating again.');return checked;
+ if(!checked)throw new Error('formā could not validate the flashcards. Try generating again.');return checked;
 }
 import {removeAssistantWidgetMention,resolveAssistantWidgetMentions} from './domain/assistantMentions.ts';
 import {localizeOperationalMessage,translate,useLocale,useT} from './localization.tsx';
@@ -96,7 +96,7 @@ export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibr
   const visibleTurnFailure=turnFailure?.text??null;
   function explainTurnFailure(workspaceId:string,reason:unknown){
     const detail=reason instanceof Error?reason.message:typeof reason==='string'?reason:'';
-    const fallback=locale==='zh-CN'?'Still 无法确定这次请求失败的原因。':'Still could not determine why this request failed.';
+    const fallback=locale==='zh-CN'?'formā 无法确定这次请求失败的原因。':'formā could not determine why this request failed.';
     setTurnFailure({workspaceId,text:detail.trim()?localizeOperationalMessage(locale,detail):fallback});
   }
   function setMessages(update:ChatMessage[]|((current:ChatMessage[])=>ChatMessage[])){
@@ -448,7 +448,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         if(outcome.handled){
           pendingSelection.current=null;
           const message=outcome.message;
-          if(typeof message!=='string'||!message.trim())throw new Error('Still could not confirm the operation result. Check the current workspace before retrying.');
+          if(typeof message!=='string'||!message.trim())throw new Error('formā could not confirm the operation result. Check the current workspace before retrying.');
           const entry:ChatMessage=!runWorkbench||('receipt' in outcome&&outcome.receipt)?receiptMessage(message):{role:'model',text:message};
           setMessages(current=>[...current,{role:'user',text:displayPrompt},entry]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
         }
@@ -520,7 +520,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
               setProgressStage('applying');
               const draftedActions=[{...localActions[0],text:draft.reply}];validateAssistantActions(owner,draftedActions,trayItems);actionsToApply=draftedActions;
             }catch{draftNotice=' I added the requested topic to the note, but could not draft the full notes right now.'}
-          }else draftNotice=' I added the requested topic to the note; connect an AI provider if you want Still to draft the full notes.';
+          }else draftNotice=' I added the requested topic to the note; connect an AI provider if you want formā to draft the full notes.';
         }
         const receipt=safeAssistantReceipt(await act(owner.id,actionsToApply,actionIntent,selectedIds))+draftNotice;if(!alive.current)return;
         setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setInput('');setMentions([]);setScreenshot(false);return;
@@ -551,14 +551,14 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         result=outcome.response;
       }else{setProgressStage('waiting');result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history,{role:'user',text:prompt}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id})}
       if(!alive.current)return;
-      if(latest.current.id!==owner.id)throw new Error('The active workspace changed while Still AI was responding. Try again.');
+      if(latest.current.id!==owner.id)throw new Error('The active workspace changed while formā AI was responding. Try again.');
       if(result.workbenchActions?.length){
         setProgressStage('applying');
         if(libraryOrganisationContext||libraryResource)throw new Error('This material is open for study or review. Ask separately to change the workspace.');
-        if(!executeWorkbench)throw new Error('Still could not execute the requested workspace operation. Nothing was changed.');
+        if(!executeWorkbench)throw new Error('formā could not execute the requested workspace operation. Nothing was changed.');
         const receipt=await executeWorkbench(result.workbenchActions,prompt);
         if(!alive.current)return;
-        if(typeof receipt!=='string'||!receipt.trim())throw new Error('Still could not confirm whether the workspace operation completed. Check the workspace before retrying.');
+        if(typeof receipt!=='string'||!receipt.trim())throw new Error('formā could not confirm whether the workspace operation completed. Check the workspace before retrying.');
         setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(receipt)]);setInput('');setMentions([]);setScreenshot(false);setPlan(null);return;
       }
       if(result.libraryProposal){
@@ -582,7 +582,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         setCalendarProposal({widgetId:calendar.id,events});setFileProposal(null);setFileProposalQueue([]);setPlan(null);setConfirmation(null);
         setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply}]);setLibraryResource(null);setInput('');setMentions([]);setScreenshot(false);return;
       }
-      if(libraryResource?.flashcardTarget){const target=libraryResource.flashcardTarget,currentWidget=latest.current.widgets.find(widget=>widget.id===target.widgetId&&widget.type==='notes'),currentNote=currentWidget?.noteDocuments.find(note=>note.id===target.noteId);if(!currentNote||latest.current.id!==target.workspaceId||currentNote.text!==target.expectedText)throw new Error(t('flashcardUnavailable'));if(result.actions.length||result.layout.length||result.fileProposals?.length||result.calendarProposals?.length)throw new Error('Still returned workspace actions instead of flashcard data. Try generating again.');const deck=parseFlashcardReply(result.reply,target.expectedText,target);setFlashcardProposal({...target,deck});setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setPlan(null);setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('flashcardPreview')}]);setLibraryResource(null);setInput('');setMentions([]);setScreenshot(false);return}
+      if(libraryResource?.flashcardTarget){const target=libraryResource.flashcardTarget,currentWidget=latest.current.widgets.find(widget=>widget.id===target.widgetId&&widget.type==='notes'),currentNote=currentWidget?.noteDocuments.find(note=>note.id===target.noteId);if(!currentNote||latest.current.id!==target.workspaceId||currentNote.text!==target.expectedText)throw new Error(t('flashcardUnavailable'));if(result.actions.length||result.layout.length||result.fileProposals?.length||result.calendarProposals?.length)throw new Error('formā returned workspace actions instead of flashcard data. Try generating again.');const deck=parseFlashcardReply(result.reply,target.expectedText,target);setFlashcardProposal({...target,deck});setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setPlan(null);setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('flashcardPreview')}]);setLibraryResource(null);setInput('');setMentions([]);setScreenshot(false);return}
       const targetedNoteEdit=result.actions.length===1&&result.actions[0].type==='edit_widget'&&result.actions[0].ids.length===1&&result.actions[0].ids[0]===libraryResource?.noteTarget?.widgetId&&typeof result.actions[0].text==='string'&&!result.actions[0].title&&!result.actions[0].tagColor;
       const noteDraftText=targetedNoteEdit?result.actions[0].text:result.reply;
       if(libraryResource?.noteTarget&&result.intent!=='clarification'&&noteDraftText?.trim()&&(!result.actions.length||targetedNoteEdit)&&!result.layout.length){
@@ -594,7 +594,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply}]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);return;
       }
       if(result.actions.length){
-        if(!assistantEditTargetsUnchanged(owner,latest.current,result.actions))throw new Error('The widget changed while Still AI was responding. Nothing was changed; please try again.');
+        if(!assistantEditTargetsUnchanged(owner,latest.current,result.actions))throw new Error('The widget changed while formā AI was responding. Nothing was changed; please try again.');
         validateAssistantActions(owner,result.actions,trayItems,workspaces);
         const explicitRemoval=result.actions.length>0&&result.actions.every(action=>action.type==='remove_widget')&&/\b(?:remove|delete|close)\b/i.test(prompt);
         let reviewActions=!requestedActions.length&&!explicitRemoval;
@@ -633,15 +633,15 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         catch(firstFailure){
           if(agentMode)throw firstFailure;
           const reason=firstFailure instanceof Error?firstFailure.message:'The proposed layout was invalid.';
-          const correction=`Still rejected your previous layout because: ${reason} No changes were applied. Recreate the layout for the original request using the current widget positions and sizes in the workspace context. Keep widgets the user asked to leave in place at their original positions. Include every expanded widget exactly once, ${assistantResizeRequested(prompt)?"resize only the requested widget and keep all other placements unchanged":"preserve widget sizes"}, respect canvas bounds and minimum sizes, keep at least 16 pixels between widgets, and avoid all overlap with expanded or minimized widgets. Return no actions.`;
+          const correction=`formā rejected your previous layout because: ${reason} No changes were applied. Recreate the layout for the original request using the current widget positions and sizes in the workspace context. Keep widgets the user asked to leave in place at their original positions. Include every expanded widget exactly once, ${assistantResizeRequested(prompt)?"resize only the requested widget and keep all other placements unchanged":"preserve widget sizes"}, respect canvas bounds and minimum sizes, keep at least 16 pixels between widgets, and avoid all overlap with expanded or minimized widgets. Return no actions.`;
           result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history.slice(-10),{role:'user',text:prompt},{role:'model',text:result.reply.trim().slice(0,3000)||'Proposed a layout.'},{role:'user',text:correction}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id});
           if(!alive.current)return;
           if(canPreviewLayout(result)){
             try{validateLayout(owner,result.layout,size.width,size.height);validateAssistantLayoutIntent(prompt,owner,result.layout,selectedIds);layoutPlan={workspaceId:owner.id,fingerprint:layoutFingerprint(owner),width:size.width,height:size.height,items:result.layout}}
-            catch{throw new Error('Still could not create a valid layout after retrying once. Nothing was changed. Try a simpler arrangement.')}
+            catch{throw new Error('formā could not create a valid layout after retrying once. Nothing was changed. Try a simpler arrangement.')}
           }else if(result.intent==='clarification'||assistantReplyNeedsClarification(result.reply)){
             setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply}]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);return;
-          }else throw new Error('Still could not create a valid layout after retrying once. Nothing was changed. Try a simpler arrangement.');
+          }else throw new Error('formā could not create a valid layout after retrying once. Nothing was changed. Try a simpler arrangement.');
         }
       }
       const reply=layoutPlan?t('assistantPreparedLayoutReply'):assistantResizeRequested(prompt)&&result.intent!=='clarification'&&!assistantReplyNeedsClarification(result.reply)?'I could not prepare that resize. Nothing was changed. Please specify the widget and the size you want.':requestedActions.length&&result.intent!=='chat'&&result.intent!=='clarification'?`${result.reply}\n\n${t('noWorkspaceChanges')}`:result.reply;
@@ -654,7 +654,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const owner=latest.current;sending.current=true;setBusy(true);setProgressStage('applying');setPending(pendingPrompt.current||'');setError('');
     try{
       if(confirmation==='workspace_actions'&&pendingActions.current&&pendingOwner.current&&!assistantEditTargetsUnchanged(pendingOwner.current,owner,pendingActions.current))throw new Error('The widget changed after this suggestion. Nothing was changed; cancel and try again.');
-      if(!pendingActions.current)throw new Error('Still could not confirm the pending action. Nothing was changed.');
+      if(!pendingActions.current)throw new Error('formā could not confirm the pending action. Nothing was changed.');
       const receipt=safeAssistantReceipt(await act(owner.id,pendingActions.current,pendingPrompt.current,pendingSelectedIds.current));
       if(!alive.current)return;setMessages(current=>settleReceipt(current,receipt));setConfirmation(null);pendingActions.current=null;pendingOwner.current=null;pendingSelectedIds.current=[];pendingPrompt.current='';
     }
@@ -751,13 +751,13 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     </form>;
 
   return <>{settingsHost&&createPortal(settingsForm,settingsHost)}<aside id="ai-sidebar" className="assistant-panel" aria-hidden={!open} inert={!open} aria-label={t('aiAssistant')}>
-    <header className="assistant-heading"><Icon name="ai"/><div><strong>Still AI</strong><small>{configured?formatAssistantText(t('aiConnected'),{provider:PROVIDER_NAMES[provider]}):t('aiConnectPrompt')}</small></div><button onClick={()=>setSettings(value=>!value)} aria-label={t('aiSettings')} aria-expanded={settings}><Icon name="settings"/></button><button onClick={close} aria-label={t('closeAiSidebar')}>×</button></header>
+    <header className="assistant-heading"><Icon name="ai"/><div><strong>formā AI</strong><small>{configured?formatAssistantText(t('aiConnected'),{provider:PROVIDER_NAMES[provider]}):t('aiConnectPrompt')}</small></div><button onClick={()=>setSettings(value=>!value)} aria-label={t('aiSettings')} aria-expanded={settings}><Icon name="settings"/></button><button onClick={close} aria-label={t('closeAiSidebar')}>×</button></header>
     {!geminiAssistant.available&&<p className="assistant-notice">{t('aiUnavailable')}</p>}
     {settings&&!settingsHost&&settingsForm}
     <div ref={log} className="assistant-log" role="log" aria-label={t('aiConversation')} aria-live="polite" aria-busy={busy}>
       {!messages.length&&!busy&&!visibleTurnFailure&&<div className="assistant-empty"><Icon name="ai"/><h2>{t('aiWelcomeTitle')}</h2><p>{t('aiWelcomeBody')}</p></div>}
-      {messages.map((message,index)=>{const receipt=message.role==='model'&&receiptMessages.current.has(message),expandableReceipt=receipt&&(message.text.length>140||message.text.includes('\n'));return <div className={'assistant-message '+message.role+(receipt?' assistant-message-receipt':'')} key={index}><small>{message.role==='user'?t('you'):'Still AI'}</small>{expandableReceipt?<details className="assistant-receipt-details"><summary><span>{t('assistantReceipt')}</span><span className="assistant-receipt-preview">{receiptPreview(message.text)}</span></summary><p>{message.text}</p></details>:<p>{message.text}</p>}</div>})}
-      {visibleTurnFailure&&<div className="assistant-message model assistant-error" role="status"><small>{locale==='zh-CN'?'Still AI · 请求失败':'Still AI · Request failed'}</small><p>{visibleTurnFailure}</p></div>}
+      {messages.map((message,index)=>{const receipt=message.role==='model'&&receiptMessages.current.has(message),expandableReceipt=receipt&&(message.text.length>140||message.text.includes('\n'));return <div className={'assistant-message '+message.role+(receipt?' assistant-message-receipt':'')} key={index}><small>{message.role==='user'?t('you'):'formā AI'}</small>{expandableReceipt?<details className="assistant-receipt-details"><summary><span>{t('assistantReceipt')}</span><span className="assistant-receipt-preview">{receiptPreview(message.text)}</span></summary><p>{message.text}</p></details>:<p>{message.text}</p>}</div>})}
+      {visibleTurnFailure&&<div className="assistant-message model assistant-error" role="status"><small>{locale==='zh-CN'?'formā AI · 请求失败':'formā AI · Request failed'}</small><p>{visibleTurnFailure}</p></div>}
       {busy&&(pending||confirmation||agentNotesPending||fileProposal||calendarProposal||noteDraftProposal||flashcardProposal)&&<>{pending&&<div className="assistant-message user"><small>{t('you')}</small><p>{pending}</p></div>}<div className="assistant-progress" role="status" aria-live="polite"><span className="assistant-progress-indicator" aria-hidden="true"/><span>{t(({preparing:'assistantProgressPreparing',waiting:'assistantProgressWaiting',checking:'assistantProgressChecking',applying:'assistantProgressApplying'} as const)[progressStage])}</span></div></>}
     </div>
     {agentNotesPending&&<section className="assistant-proposal assistant-confirmation" aria-label={t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}><strong>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}</strong>{agentNotesPending.proposal.kind==='assistant_memory'?<><p>{formatAssistantText(t('assistantAgentMemoryDisclosure'),{provider:PROVIDER_NAMES[agentProposalProvider??provider]})}</p><pre>{agentNotesPending.proposal.text}</pre></>:<><p>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalMessage':'assistantAgentActionProposalMessage')}</p><ul><li>{describeActions(pendingProposalActions(agentNotesPending.proposal),workspace,trayItems)}</li></ul>{agentNotesPending.proposal.kind==='workspace_action'&&agentNotesPending.proposal.action.type==='create_note_document'&&<><p><strong>{agentNotesPending.proposal.action.title}</strong></p><pre>{agentNotesPending.proposal.action.text??''}</pre></>}</>}<small>{agentNotesPending.proposal.kind==='assistant_memory'?t('assistantAgentMemoryLocalOnly'):t('assistantAgentNotesProposalStale')}</small><div className="assistant-row"><button type="button" onClick={()=>void declineAgentNotes()} disabled={busy}>{t('cancel')}</button><button type="button" className="primary" onClick={()=>void approveAgentNotes()} disabled={busy}>{busy?t('working'):t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesApprove':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryApprove':'assistantAgentActionApprove')}</button></div></section>}

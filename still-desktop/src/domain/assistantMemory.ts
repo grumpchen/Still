@@ -15,7 +15,7 @@ export function memoryRequestedInPrompt(prompt:string):boolean{
  return /\b(?:remember|save|store|keep in mind|add to (?:my )?memory)\b/i.test(prompt)||/(?:记住|记下来|记下|加入记忆|存入记忆)/.test(prompt);
 }
 export function validateRequestedMemory(prompt:string,proposedText:string):void{
- if(!memoryRequestedInPrompt(prompt))throw new Error('Only save memory when the current user message explicitly asks Still to remember or save it.');
+ if(!memoryRequestedInPrompt(prompt))throw new Error('Only save memory when the current user message explicitly asks formā to remember or save it.');
  const source=prompt.trim().replace(/\s+/g,' ').toLocaleLowerCase(),text=proposedText.trim().replace(/\s+/g,' ').toLocaleLowerCase();
  if(!text||!source.includes(text))throw new Error('The proposed memory must be text the user wrote in this message.');
 }

@@ -53,7 +53,7 @@ export type AssistantMemoryProposal = { kind: 'assistant_memory'; text: string }
 export type StillWorkspaceToolDependencies = {
   getSnapshot: () => StillToolSnapshot | Promise<StillToolSnapshot>;
   inspectWorkbench?: () => unknown;
-  /** Must delegate to Still's existing whole-action validator, including target and domain checks. */
+  /** Must delegate to formā's existing whole-action validator, including target and domain checks. */
   validate: (snapshot: StillToolSnapshot, actions: AssistantAction[]) => void | Promise<void>;
   /** Must use the UI-owned original prompt and selection, never model-supplied intent. */
   validateIntent: (snapshot: StillToolSnapshot, actions: AssistantAction[]) => void | Promise<void>;
@@ -165,7 +165,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
         try { receipt = await deps.execute(current, actions); }
         catch (error) { return failed(message(error), 'unknown'); }
         if (typeof receipt !== 'string' || !receipt.trim()) {
-          return failed('Still did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
+          return failed('formā did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
         }
         return { status: 'succeeded', mutation: 'applied', result: { receipt } };
       } catch (error) {
@@ -186,7 +186,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
         let receipt: string;
         try { receipt = await deps.execute(current, actions); }
         catch (error) { return failed(message(error), 'unknown'); }
-        if (typeof receipt !== 'string' || !receipt.trim()) return failed('Still did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
+        if (typeof receipt !== 'string' || !receipt.trim()) return failed('formā did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
         return {status:'succeeded',mutation:'applied',result:{receipt}};
       } catch (error) {
         return failed(message(error), 'unknown');
@@ -225,7 +225,7 @@ function memoryErrorMessage(error: unknown): string {
     case 'limit': return 'Local assistant memory is full. Delete an entry before saving another.';
     case 'too_long': return `Memory text must be no more than ${ASSISTANT_MEMORY_TEXT_LIMIT} characters.`;
     case 'duplicate': return 'This memory entry already exists.';
-    case 'write_failed': return 'Still could not confirm whether the memory was saved. Check local assistant memory before retrying.';
+    case 'write_failed': return 'formā could not confirm whether the memory was saved. Check local assistant memory before retrying.';
     case 'unavailable': case 'read_failed': case 'invalid_data': case 'invalid_entry': return 'Local assistant memory is unavailable or needs attention. Nothing was saved.';
   }
 }
@@ -287,7 +287,7 @@ function parseSafeWorkspaceAction(input: unknown): { revision: string; action: S
   }
   if (type === 'set_ui_visibility') {
     if (!onlyKeys('type','ids','enabled') || !Array.isArray(ids) || ids.length !== 1
-      || !['sidebar','apps-bar'].includes(String(ids[0])) || typeof raw.enabled !== 'boolean') throw new Error('Choose the Still sidebar or Apps bar and set its visibility.');
+      || !['sidebar','apps-bar'].includes(String(ids[0])) || typeof raw.enabled !== 'boolean') throw new Error('Choose the formā sidebar or Apps bar and set its visibility.');
     return {revision:value.snapshotRevision,action:{type,ids:[ids[0] as 'sidebar'|'apps-bar'],enabled:raw.enabled}};
   }
   if (type === 'create_note_document') {

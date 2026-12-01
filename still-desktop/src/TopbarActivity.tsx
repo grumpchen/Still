@@ -91,7 +91,7 @@ export default function TopbarActivity({workspaces,clockPluginEnabled,saveStatus
 export function TopbarAiButton({activity,open,toggle}:{activity?:{busy:boolean;repeating:boolean;watching:boolean}|null;open:boolean;toggle:()=>void}){
   const zh=useLocale()==='zh-CN';
   const state=activity?.busy?(zh?'处理中':'Working'):activity?.repeating?(zh?'重复执行中':'Repeating'):activity?.watching?(zh?'等待触发':'Watching'):null;
-  const label=state?`Still AI · ${state}`:'Still AI';
+  const label=state?`formā AI · ${state}`:'formā AI';
   return <button type="button" className="topbar-ai-button" aria-label={label}
     title={label} aria-controls="ai-sidebar" aria-expanded={open} onClick={toggle}>
     AI{state&&<span className="topbar-ai-dot" aria-hidden="true"/>}

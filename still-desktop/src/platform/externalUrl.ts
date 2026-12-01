@@ -5,5 +5,5 @@ import {openUrl} from '@tauri-apps/plugin-opener';
 export async function openExternalUrl(url:string):Promise<void>{
  if(isTauri())return openUrl(url);
  const opened=window.open(url,'_blank','noopener,noreferrer');
- if(!opened)throw new Error('The browser blocked this link. Allow pop-ups for Still and try again.');
+ if(!opened)throw new Error('The browser blocked this link. Allow pop-ups for formā and try again.');
 }

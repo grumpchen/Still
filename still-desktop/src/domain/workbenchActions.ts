@@ -3,7 +3,7 @@ import type {StudyCalendarEventDraft} from './studyCalendar.ts';
 import {checkedStudyCalendarDrafts} from './studyCalendar.ts';
 
 /**
- * Structured actions for Still features that live outside the active widget
+ * Structured actions for formā features that live outside the active widget
  * canvas. Collection operations mirror the shared collection operation
  * service's request fields; this module validates wire data, not execution.
  */
@@ -71,7 +71,7 @@ export type NoteIdentity={documentId:string;workspaceId?:string;widgetId?:string
 
 export const MAX_WORKBENCH_ACTIONS=10;
 const ID_RE=/^[A-Za-z0-9_-]{1,120}$/;
-const invalid=():never=>{throw new Error('The AI returned an invalid Still action. Nothing was changed. Try again.')};
+const invalid=():never=>{throw new Error('The AI returned an invalid formā action. Nothing was changed. Try again.')};
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 function fields(value:Record<string,unknown>,required:string[],optional:string[]=[]):void{
  const allowed=new Set([...required,...optional]);

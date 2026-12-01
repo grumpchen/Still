@@ -85,7 +85,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-asset.outputs.tag }}
-          name: Still ${{ steps.release-asset.outputs.tag }}
+          name: formā ${{ steps.release-asset.outputs.tag }}
           prerelease: true
           files: still-desktop/${{ steps.release-asset.outputs.name }}
           fail_on_unmatched_files: true

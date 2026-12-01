@@ -50,7 +50,7 @@ export function reviewLibraryProposal(snapshot:LibrarySnapshot,proposal:LibraryP
    if(destination.toLowerCase()===source.path.toLowerCase())throw new Error('No-op and case-only renames/moves are not supported.');
   }else throw new Error('Unsupported Library operation.');
   if(destination.length>1000||destination.split('/').length>24)throw new Error('The destination exceeds Library path limits.');
-  if([...entries.values()].some(entry=>entry.id!==source?.id&&entry.path.toLowerCase()===destination.toLowerCase()))throw new Error('The destination already exists. Still never overwrites or merges files.');
+  if([...entries.values()].some(entry=>entry.id!==source?.id&&entry.path.toLowerCase()===destination.toLowerCase()))throw new Error('The destination already exists. formā never overwrites or merges files.');
   const descendants=source?.directory?snapshot.entries.filter(entry=>entry.path.startsWith(source!.path+'/')).map(entry=>entry.path):[];
   rows.push({operation,sourcePath:source?.path??null,destinationPath:destination,descendants});
   if(source){const old=source.path;for(const entry of entries.values())entry.path=remapLibraryPath(entry.path,old,destination);source.name=destination.split('/').at(-1)!}

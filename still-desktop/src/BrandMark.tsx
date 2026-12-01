@@ -1,29 +1,21 @@
-/** Still's vector mark: brushed-metal rails around a clear glass pane. */
+/** formā wave mark, adapted from the supplied logo. */
 export default function BrandMark(){
- return <svg className="brand-mark-art" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+ return <svg className="brand-mark-art" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
   <defs>
-   <linearGradient id="still-metal" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stopColor="#dce4e8"/><stop offset=".2" stopColor="#66747d"/><stop offset=".44" stopColor="#f7fbfc"/><stop offset=".68" stopColor="#78878f"/><stop offset="1" stopColor="#e4eaed"/>
-   </linearGradient>
-   <linearGradient id="still-glass" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stopColor="#fff" stopOpacity=".48"/><stop offset=".5" stopColor="#b9d6dc" stopOpacity=".12"/><stop offset="1" stopColor="#fff" stopOpacity=".24"/>
-   </linearGradient>
-   <pattern id="still-brush" width="20" height="24" patternUnits="userSpaceOnUse">
-    <path d="M4 0v24" stroke="#fff" strokeOpacity=".1" strokeWidth=".45"/>
-    <path d="M15 0v24" stroke="#24343a" strokeOpacity=".055" strokeWidth=".4"/>
-   </pattern>
-   <clipPath id="still-rail-clip"><rect x="2" y="4" width="7" height="24" rx="3.5"/><rect x="23" y="8" width="7" height="20" rx="3.5"/></clipPath>
+   <clipPath id="forma-mark-clip"><rect x="44" y="38" width="168" height="180" rx="57"/></clipPath>
   </defs>
-  <g fill="url(#still-metal)">
-   <rect x="2" y="4" width="7" height="24" rx="3.5"/>
-   <rect x="23" y="8" width="7" height="20" rx="3.5"/>
+  <rect x="44" y="38" width="168" height="180" rx="57" fill="#08090a"/>
+  <rect x="44" y="38" width="168" height="180" rx="57" fill="none" stroke="#f5f6f6" strokeWidth="2.6"/>
+  <g clipPath="url(#forma-mark-clip)" fill="none" stroke="#f5f6f6" strokeWidth="2.2" strokeLinecap="round">
+   <path d="M42 92c37 12 60 4 86-12 28-17 54-42 88-34"/>
+   <path d="M42 103c38 11 61 3 88-13 29-18 55-42 87-34"/>
+   <path d="M42 115c39 10 63 1 91-15 29-17 57-41 85-33"/>
+   <path d="M42 128c39 9 65-2 94-18 29-16 58-40 82-32"/>
+   <path d="M42 141c42 8 67-5 97-22 29-16 58-39 79-31"/>
+   <path d="M49 177c18-4 30-12 42-24 12-13 20-19 44-19h25"/>
+   <path d="M48 188c31-17 49-30 72-32 37-4 52 29 90 19"/>
+   <path d="M48 198c32-18 51-31 75-33 38-3 53 30 89 19"/>
+   <path d="M48 208c34-19 53-32 77-34 39-3 55 30 87 19"/>
   </g>
-  <g fill="url(#still-brush)" clipPath="url(#still-rail-clip)">
-   <rect x="2" y="4" width="7" height="24" rx="3.5"/>
-   <rect x="23" y="8" width="7" height="20" rx="3.5"/>
-  </g>
-  <rect x="11" y="7" width="10" height="21" rx="3.5" fill="url(#still-glass)" stroke="url(#still-metal)" strokeWidth="1.5"/>
-  <path d="M13.2 10h5.6v15h-5.6z" fill="#d9f0f2" fillOpacity=".08" stroke="#fff" strokeOpacity=".32" strokeWidth=".55"/>
-  <path d="M12 8.6h8" stroke="#fff" strokeOpacity=".7" strokeWidth=".65" strokeLinecap="round"/>
  </svg>;
 }

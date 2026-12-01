@@ -4,9 +4,9 @@ import type {DroppedResource} from './resourceDrop.ts';
 import {appPanel} from './appPanel.ts';
 
 export async function openAssistantInstalledApp(request:NonNullable<ReturnType<typeof installedAppRequest>>,zh:boolean,embedChrome?:(app:InstalledAppChoice,source:DroppedResource)=>Promise<string>){
- if(!appPanel.available)return {handled:true,message:zh?'请在 Still 的 Windows 桌面版中打开已安装的应用。':'Open installed apps from the Still desktop app on Windows.'};
+ if(!appPanel.available)return {handled:true,message:zh?'请在 formā 的 Windows 桌面版中打开已安装的应用。':'Open installed apps from the formā desktop app on Windows.'};
  const matches=await appPanel.installedForAssistant().then(apps=>{
-  if(!Array.isArray(apps))throw new Error(zh?'无法读取 Windows 应用列表。':'Still could not read the Windows app list.');
+  if(!Array.isArray(apps))throw new Error(zh?'无法读取 Windows 应用列表。':'formā could not read the Windows app list.');
   return matchInstalledApp(apps,request);
  }).catch(reason=>{
   if(request.explicit||request.alias)throw reason;
@@ -29,7 +29,7 @@ export async function openAssistantInstalledApp(request:NonNullable<ReturnType<t
  }
  const app=candidates[0];
  if(!request.external&&/^Google Chrome(?: (?:Beta|Dev|Canary))?$/i.test(app.name)){
-  if(!embedChrome)throw new Error(zh?'当前无法嵌入 Chrome。':'Still could not start the embedded Chrome widget.');
+  if(!embedChrome)throw new Error(zh?'当前无法嵌入 Chrome。':'formā could not start the embedded Chrome widget.');
   const source=await appPanel.selectInstalled(app.id);
   return {handled:true,message:await embedChrome(app,source)};
  }

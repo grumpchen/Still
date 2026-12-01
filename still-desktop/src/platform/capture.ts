@@ -25,7 +25,7 @@ export async function captureWidget(node:HTMLElement,copy:boolean,includeNativeA
   return blob;
 }
 export async function downloadCapture(blob:Blob,name:string,saveDirectoryId=''):Promise<boolean>{
-  if(isTauri()&&saveDirectoryId){await localFiles.saveToModeDirectory(saveDirectoryId,`Still-${name.replace(/[^a-z0-9 _-]/gi,'').trim()||'widget'}-${Date.now()}.png`,new Uint8Array(await blob.arrayBuffer()));return true}
+  if(isTauri()&&saveDirectoryId){await localFiles.saveToModeDirectory(saveDirectoryId,`formā-${name.replace(/[^a-z0-9 _-]/gi,'').trim()||'widget'}-${Date.now()}.png`,new Uint8Array(await blob.arrayBuffer()));return true}
   if(isTauri())return invoke<boolean>('widget_export',{png:Array.from(new Uint8Array(await blob.arrayBuffer())),name});
   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name.replace(/[^a-z0-9 _-]/gi,'').trim()+'-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);return true;
 }

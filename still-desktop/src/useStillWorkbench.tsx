@@ -23,7 +23,7 @@ function isIntervalAutomationRequest(text:string):boolean{
  return /\b(?:add|create|show|open|run|repeat|start)\b[^.!?]*\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b/i.test(text)
    ||/\bevery\s+\d+\s+(?:seconds?|minutes?|hours?)\b[^.!?]*\b(?:add|create|show|open|run|repeat|start)\b/i.test(text);
 }
-const RULES_CAPABILITIES='Still Rules can apply a saved layout once, daily, or weekly, and can file matching captured items.';
+const RULES_CAPABILITIES='formā Rules can apply a saved layout once, daily, or weekly, and can file matching captured items.';
 function describeReceipt(receipt:WorkbenchReceipt):string{
  const heading=receipt.status==='failed'?`Could not complete the action: ${receipt.summary}`:receipt.status==='outcome_unknown'?`The result could not be confirmed: ${receipt.summary}`:receipt.summary;
  if(receipt.status!=='succeeded')return heading;

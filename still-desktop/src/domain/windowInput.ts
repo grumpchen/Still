@@ -6,7 +6,7 @@ function intersect(a:RectLike,b:RectLike):RectLike|null{
  return right>left&&bottom>top?{left,top,right,bottom}:null;
 }
 
-/** Collect visible Still controls in WebView CSS pixels, clipped to the viewport. */
+/** Collect visible formā controls in WebView CSS pixels, clipped to the viewport. */
 export function interactiveHitRegions(root:ParentNode,viewportWidth:number,viewportHeight:number):HitRegion[]{
  const bounds={left:0,top:0,right:Math.max(0,viewportWidth),bottom:Math.max(0,viewportHeight)};
  const canvasElement=root.querySelector<HTMLElement>('.canvas-viewport');

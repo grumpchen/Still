@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Still",
+  "productName": "formā",
   "version": "0.237.2",
   "identifier": "nz.personal.still",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Still \u00b7 v0.2372",
+        "title": "formā \u00b7 v0.2372",
         "url": "design-preview.html",
         "width": 1360,
         "height": 960,

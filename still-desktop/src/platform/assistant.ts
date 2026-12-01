@@ -72,7 +72,7 @@ export async function runProviderAgent(options:{provider:AssistantProvider;model
   };
   const wrapResult=async(result:AgentLoopResult<ProviderAgentMessage,AssistantReply>,allowSnapshotCheck=true):Promise<ProviderAgentOutcome>=>{
     if(result.status==='awaiting_confirmation'){
-      if(!options.toolRegistry||result.proposal===null||typeof result.proposal!=='object'||!['add_widget','workspace_action','assistant_memory'].includes(String((result.proposal as {kind?:unknown}).kind)))throw new Error('Still received an unsupported agent proposal. Nothing was changed.');
+      if(!options.toolRegistry||result.proposal===null||typeof result.proposal!=='object'||!['add_widget','workspace_action','assistant_memory'].includes(String((result.proposal as {kind?:unknown}).kind)))throw new Error('formā received an unsupported agent proposal. Nothing was changed.');
       const proposal=result.proposal as ProviderAgentProposal;
       const continueWith=(execution:AgentToolExecution)=>async()=>wrapResult(await resumeAgentLoop(loopOptions,result.continuation,execution),false);
       const markUsed=()=>{if(proposal.kind==='add_widget')notesToolUsed=true;else if(proposal.kind==='workspace_action')safeActionToolUsed=true;else memoryToolUsed=true};
@@ -80,9 +80,9 @@ export async function runProviderAgent(options:{provider:AssistantProvider;model
     }
     if(result.status!=='final')throw new Error(`The agent stopped before a final answer (${result.status.replace('_',' ')}).`);
     const inspectionFailure=result.toolResults.find(item=>item.toolName==='inspect_workspace'&&item.execution.status==='failed');
-    if(inspectionFailure?.execution.status==='failed')throw new Error(`Still could not inspect the workspace. ${inspectionFailure.execution.error}`);
+    if(inspectionFailure?.execution.status==='failed')throw new Error(`formā could not inspect the workspace. ${inspectionFailure.execution.error}`);
     const gatedActionFailure=result.toolResults.find(item=>(item.toolName==='add_widget'||item.toolName==='propose_workspace_action'||item.toolName==='propose_assistant_memory')&&item.execution.status==='failed'&&item.execution.error!=='The user declined this proposal. Nothing was changed.');
-    if(gatedActionFailure?.execution.status==='failed')throw new Error(`Still could not complete the reviewed workspace action. ${gatedActionFailure.execution.error}`);
+    if(gatedActionFailure?.execution.status==='failed')throw new Error(`formā could not complete the reviewed workspace action. ${gatedActionFailure.execution.error}`);
     if(allowSnapshotCheck)options.validateWorkspace?.();
     return {status:'final',response:result.response};
   };

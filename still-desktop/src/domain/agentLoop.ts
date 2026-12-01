@@ -27,7 +27,7 @@ export type AgentToolCallResult = {
   execution: AgentToolExecution;
 };
 
-/** A function registered in Still's local, allowlisted tool table. */
+/** A function registered in formā's local, allowlisted tool table. */
 export type AgentToolHandler = (input: unknown) => AgentToolDispatchResult | Promise<AgentToolDispatchResult>;
 
 /**
