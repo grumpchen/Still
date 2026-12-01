@@ -239,6 +239,7 @@ pub(crate) fn capture_candidate(app:&AppHandle,hwnd:usize,expected_pid:u32)->Res
 }
 pub(crate) fn expected_executable(path:&Path)->Option<String>{let _com=Com::initialize();if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("lnk")){shortcut_target(path).map(|v|v.0.to_string_lossy().into_owned())}else{Some(path.to_string_lossy().into_owned())}}
 pub(crate) fn matches_executable(window:&WindowInfo,expected:&str)->bool{window.executable.as_ref().is_some_and(|exe|same_path(exe,expected))}
+fn collected_app_recovery_candidates<'a>(windows:&'a [WindowInfo],expected:&str,claimed:&[(usize,u32)])->Vec<&'a WindowInfo>{windows.iter().filter(|candidate|!claimed.contains(&(candidate.hwnd,candidate.pid))&&matches_executable(candidate,expected)).collect()}
 fn reuse_candidate<'a>(windows:&'a [WindowInfo],expected:Option<&str>,app_user_model_id:Option<&str>)->Result<Option<&'a WindowInfo>,String>{
  let exact=windows.iter().filter(|window|expected.is_some_and(|path|matches_executable(window,path))).collect::<Vec<_>>();
  if exact.len()==1{return Ok(exact.first().copied())}
@@ -598,7 +599,7 @@ pub async fn app_panel_suspend(app:AppHandle,webview:Webview,id:String,for_colle
 }
 
 #[tauri::command]
-pub async fn app_panel_resume(app:AppHandle,webview:Webview,id:String,cancel_collection:Option<bool>)->Result<Info,String>{
+pub async fn app_panel_resume(app:AppHandle,webview:Webview,id:String,cancel_collection:Option<bool>,source_id:Option<String>)->Result<Info,String>{
  crate::security::authorize(&webview)?;instance(&id)?;let main=owner()?;
  let state=app.state::<AppPanelState>();let mut panels=state.0.lock().map_err(|_|"App panels are unavailable")?;
  if panels.items.get(&id).is_some_and(valid_window){
@@ -612,6 +613,20 @@ pub async fn app_panel_resume(app:AppHandle,webview:Webview,id:String,cancel_col
   let target=handle(candidate.hwnd);
   unsafe{IsWindow(Some(target)).as_bool()&&pid(target)==candidate.pid&&candidate.pid!=std::process::id()&&GetAncestor(target,GA_ROOT)==target}
  }).collect::<Vec<_>>();
+ if candidates.is_empty(){
+  if let Some(source_id)=source_id.as_deref(){
+   let target=app.state::<crate::dropped_files::AppGrants>().target_launch(source_id)?;
+   let expected=expected_executable(&target.path);
+   let claimed=panels.items.values().filter(|entry|valid_window(entry)).map(|entry|(entry.hwnd,entry.pid)).collect::<Vec<_>>();
+   if let Some(expected)=expected.as_deref(){candidates=collected_app_recovery_candidates(&windows(),expected,&claimed).into_iter().cloned().collect();}
+   if candidates.len()==1{
+    let candidate=candidates.pop().unwrap();
+    let bounds=Bounds{x:0.,y:0.,width:640.,height:400.};
+    let entry=attach(&candidate,source_id.to_owned(),bounds.clone(),bounds,None,main,false,false)?;
+    let information=info(&entry,main,false);panels.items.insert(id,entry);return Ok(information)
+   }
+  }
+ }
  if candidates.len()!=1{return Err(if candidates.is_empty(){"The collected app window is no longer available. It may have closed while Still was stopped. Use Attach open app to reconnect it.".into()}else{"More than one window matches this collected app. Use Attach open app to choose the correct window.".into()})}
  let candidate=candidates.pop().unwrap();let owner_property=unsafe{GetPropW(handle(candidate.hwnd),PCWSTR(marker().as_ptr()))};
  if !owner_property.0.is_null(){let previous_owner=handle(owner_property.0 as usize);if previous_owner!=main&&unsafe{IsWindow(Some(previous_owner)).as_bool()}{return Err("This app window is still managed by another Still window. Close that Still session before restoring it here.".into())}unsafe{let _=RemovePropW(handle(candidate.hwnd),PCWSTR(marker().as_ptr()));}}
@@ -777,6 +792,15 @@ pub fn capture(app:&AppHandle,id:&str)->Result<Vec<u8>,String>{
 
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn collected_app_recovery_only_selects_a_unique_unclaimed_matching_window(){
+  let first=WindowInfo{hwnd:11,pid:101,title:"Editor".into(),executable:Some("C:\\Apps\\editor.exe".into())};
+  let second=WindowInfo{hwnd:12,pid:102,title:"Editor".into(),executable:Some("C:\\Apps\\EDITOR.EXE".into())};
+  let other=WindowInfo{hwnd:13,pid:103,title:"Browser".into(),executable:Some("C:\\Apps\\browser.exe".into())};
+  assert_eq!(collected_app_recovery_candidates(&[first.clone(),other.clone()],"C:\\Apps\\Editor.exe",&[]).iter().map(|item|item.hwnd).collect::<Vec<_>>(),[11]);
+  assert!(collected_app_recovery_candidates(&[first.clone(),second.clone()],"C:\\Apps\\Editor.exe",&[]).len()>1,"ambiguous app windows must require explicit user selection");
+  assert!(collected_app_recovery_candidates(&[first.clone()],"C:\\Apps\\Editor.exe",&[(11,101)]).is_empty(),"a window already attached to another widget cannot be claimed");
+  assert!(collected_app_recovery_candidates(&[other],"C:\\Apps\\Editor.exe",&[]).is_empty());
+ }
  #[test]fn shutdown_settings_map_to_safe_window_actions(){
   assert_eq!(AppShutdownBehavior::default(),AppShutdownBehavior::LeaveOpen);
   assert_eq!(shutdown_action(AppShutdownBehavior::Minimize),ShutdownAction::Minimize);

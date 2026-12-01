@@ -253,10 +253,12 @@ test('collecting native panels suspends and retains them without closing their w
  const apps=readFileSync(new URL('../src/AppsWidget.tsx',import.meta.url),'utf8');
  const appNative=readFileSync(new URL('../src-tauri/src/app_panel.rs',import.meta.url),'utf8');
  assert.match(app,/appPanel\.suspendForCollection\(widget\.id\)/);
- assert.match(apps,/appPanel\.resume\(widget\.id\)/);
+ assert.match(apps,/appPanel\.resume\(widget\.id,widget\.appKey\)/);
  assert.match(apps,/isCollectionRetained\(widget\.id\)/);
  assert.match(appNative,/pub async fn app_panel_suspend[\s\S]*?ShowWindow\(handle\(hwnd\),SW_HIDE\)/);
  assert.match(appNative,/pub async fn app_panel_resume[\s\S]*?Ok\(info\(entry,main,false\)\)/);
+ assert.match(appNative,/collected_app_recovery_candidates\(&windows\(\),expected,&claimed\)/,'an already-open native app can be reattached only when its executable match is unique');
+ assert.match(appNative,/collected_app_recovery_candidates[\s\S]*?claimed\.contains\(&\(candidate\.hwnd,candidate\.pid\)\)/,'windows already attached to another widget are excluded');
 });
 
 test('failed native hide prevents collecting an attached Apps widget and rollback retains the live attachment',()=>{

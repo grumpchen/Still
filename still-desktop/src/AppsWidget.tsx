@@ -42,7 +42,7 @@ export default function AppsWidget({widget,update,notify,appOpenResult,obscured,
   };
   resume.current=async()=>{
    if(disposed||opened||launching)return false;launching=true;setOpening(true);setError('');
-   try{const info=await appPanel.resume(widget.id);if(disposed)return false;opened=true;last='';setCollectionResumed(true);setReady(true);setRelaunchFailed(false);current.current.update({appPanelOpen:true,appWasCollected:false});fit(info);schedule.current();return true}
+   try{const info=await appPanel.resume(widget.id,widget.appKey);if(disposed)return false;opened=true;last='';setCollectionResumed(true);setReady(true);setRelaunchFailed(false);current.current.update({appPanelOpen:true,appWasCollected:false});fit(info);schedule.current();return true}
    catch(reason){if(!disposed){setCollectionResumed(false);setError(String(reason))}return false}finally{launching=false;if(!disposed)setOpening(false)}
   };
   attach.current=async(window:AppAttachment)=>{

@@ -44,7 +44,7 @@ export const appPanel={
  suspendForCollection:async(id:string)=>{retainedForCollection.add(id);try{const suspended=await command<boolean>(id,'app_panel_suspend',{forCollection:true});if(suspended)retainedForDrag.delete(id);else{retainedForCollection.delete(id);appPanel.finishDrag(id)}return suspended}catch(error){retainedForCollection.delete(id);appPanel.finishDrag(id);throw error}},
  isCollectionRetained:(id:string)=>retainedForCollection.has(id),
  consumeCollectionRetention:(id:string)=>{const retained=retainedForCollection.has(id);retainedForCollection.delete(id);return retained},
- resume:(id:string)=>command<AppPanelInfo>(id,'app_panel_resume'),
+ resume:(id:string,sourceId?:string|null)=>command<AppPanelInfo>(id,'app_panel_resume',{sourceId:sourceId??null}),
  cancelCollection:(id:string)=>{retainedForCollection.delete(id);return command<AppPanelInfo>(id,'app_panel_resume',{cancelCollection:true})},
  subscribe:(callback:(event:{id:string;open:boolean;error?:string|null})=>void):Promise<UnlistenFn>=>listen<{id:string;open:boolean;error?:string|null}>('app-panel-state',event=>callback(event.payload)),
  suspendForDrag:async(id:string)=>{retainedForDrag.add(id);try{return await command<boolean>(id,'app_panel_suspend')}catch(error){retainedForDrag.delete(id);throw error}},
