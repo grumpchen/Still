@@ -880,3 +880,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
   border-radius:0;
   text-shadow:none;
 }
+
+.canvas-app.assistant-open{grid-template-columns:minmax(0,1fr)!important}
+.dock-shortcuts-page h3{font-size:12px;margin:12px 8px 6px;color:var(--text)}
+.favorite-types{display:flex;flex-wrap:wrap;gap:6px;padding:4px 8px 12px}.favorite-types button{display:flex;align-items:center;gap:8px;padding:7px 10px}.favorite-types svg{width:16px;height:16px}.favorite-app-item{position:relative}.favorite-app-item>button:last-child{position:absolute;right:2px;top:2px;padding:2px 5px;z-index:1}

@@ -5,10 +5,12 @@ import {InstalledAppIcon} from './InstalledAppIcon.tsx';
 import {loadInstalledAppIcon} from './platform/installedAppIcons.ts';
 import type {InstalledAppChoice} from './domain/appPicker.ts';
 import type {DroppedResource} from './platform/resourceDrop.ts';
-import {useT} from './localization.tsx';
+import {useT,useLocale} from './localization.tsx';
+import {widgetTypes,widgetCatalog,type WidgetType} from './domain/widgetCatalog.ts';
 
 type DockPage='apps'|'shortcuts';
 interface Props {
+ favorites:WidgetType[];onToggleFavorite:(type:WidgetType)=>void;onSaveApp:(source:DroppedResource)=>void;favoriteApps:string[];onRemoveApp:(name:string)=>void;
  trayRef:RefObject<HTMLDivElement|null>;
  shortcuts:ReactNode;
  status:ReactNode;
@@ -20,8 +22,8 @@ interface Props {
 }
 
 /** The bottom dock keeps saved widget shortcuts, while its Apps page lists Start Menu apps. */
-export default function WorkspaceDock({trayRef,shortcuts,status,expanded,onExpandedChange,onOpenInstalledApp,onEditShortcuts,onRemoveDrop}:Props){
- const t=useT();
+export default function WorkspaceDock({trayRef,shortcuts,expanded,onExpandedChange,onOpenInstalledApp,onRemoveDrop,favorites,onToggleFavorite,onSaveApp,favoriteApps,onRemoveApp}:Props){
+ const t=useT(),cn=useLocale()==='zh-CN';
  const [page,setPage]=useState<DockPage>('apps'),[apps,setApps]=useState<InstalledAppChoice[]>([]),[query,setQuery]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null);
  const mounted=useRef(true),request=useRef(0),loaded=useRef(false),shell=useRef<HTMLDivElement>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;request.current++}},[]);
@@ -36,19 +38,16 @@ export default function WorkspaceDock({trayRef,shortcuts,status,expanded,onExpan
      <button role="tab" aria-selected={page==='apps'} onClick={()=>{setPage('apps');onExpandedChange(true)}}>{t('dockAppsPage')}{apps.length>0&&<small>{apps.length}</small>}</button>
      <button role="tab" aria-selected={page==='shortcuts'} onClick={()=>{setPage('shortcuts');onExpandedChange(true)}}>{t('dockShortcutsPage')}</button>
      <span className="dock-tab-spacer"/>
-     <button type="button" className={'tray-control tray-trash '+(onRemoveDrop?'trash-active':'')} data-trash-target="" aria-label={t('dockRemoveWidget')} title={t('dockRemoveTooltip')} onClick={onEditShortcuts}><Icon name="trash"/></button>
-     <button type="button" className="tray-control" aria-label={t('dockManageShortcuts')} title={t('dockManageShortcuts')} onClick={onEditShortcuts}><Icon name="edit"/></button>
     </div>
     <div className="dock-page-content" hidden={page!=='apps'}>
      <div className="dock-search-row"><span>{t('dockApplications')}</span><input aria-label={t('dockSearchInstalledApps')} placeholder={t('dockSearchAppsPlaceholder')} value={query} onChange={event=>setQuery(event.target.value)}/><button type="button" onClick={()=>{loaded.current=false;setQuery('');setError('');onExpandedChange(true);setPage('apps');request.current++;setLoading(true);const ticket=request.current;void appPanel.installed().then(items=>{if(mounted.current&&ticket===request.current){setApps(items);loaded.current=true}}).catch(reason=>{if(mounted.current&&ticket===request.current)setError(String(reason))}).finally(()=>{if(mounted.current&&ticket===request.current)setLoading(false)})}} disabled={!appPanel.available||loading} aria-label={t('dockRefreshInstalledApps')} title={t('dockRefreshAppsTooltip')}><Icon name="restart"/></button></div>
      {!appPanel.available?<p className="dock-message">{t('dockAppsWindowsOnly')}</p>:loading&&!apps.length?<p className="dock-message" role="status">{t('dockLoadingApps')}</p>:error?<p className="dock-message dock-error" role="alert">{error}</p>:<div className="dock-app-grid" data-trash-target="" aria-label={t('dockInstalledAppsRemoveHint')}>
-      {matches.map(app=><button type="button" key={app.id} className="dock-app" title={t('dockOpenAppTitle')+' '+app.name} aria-label={t('dockOpenAppAria')+' '+app.name} disabled={busy!==null} onClick={()=>void launch(app)}><InstalledAppIcon id={app.id} className="dock-app-fallback"/><span>{busy===app.id?t('dockOpening'):app.name}</span></button>)}
+      {matches.map(app=><div key={app.id} className="favorite-app-item"><button type="button" className="dock-app" title={app.name} disabled={busy!==null} onClick={()=>void launch(app)}><InstalledAppIcon id={app.id} className="dock-app-fallback"/><span>{busy===app.id?t('dockOpening'):app.name}</span></button><button type="button" aria-label={(favoriteApps.includes(app.name)?(cn?'从常用移除应用：':'Remove app from favorites: '):(cn?'添加应用到常用：':'Add app to favorites: '))+app.name} aria-pressed={favoriteApps.includes(app.name)} disabled={busy!==null} onClick={()=>{if(favoriteApps.includes(app.name)){onRemoveApp(app.name);return}setBusy(app.id);void appPanel.selectInstalled(app.id).then(onSaveApp).catch(reason=>setError(String(reason))).finally(()=>setBusy(null))}}>{favoriteApps.includes(app.name)?'★':'☆'}</button></div>)}
       {!matches.length&&<p className="dock-message">{query?t('dockNoMatchingApps'):t('dockNoStartShortcuts')}</p>}
      </div>}
     </div>
     <div className="dock-page-content dock-shortcuts-page" hidden={page!=='shortcuts'}>
-     <div className="tray-main-row"><span className="tray-status" role="status">{status}</span><div className="tray-items dock-shortcuts-items">{shortcuts}</div><button className="tray-control saved-plus" data-saved-target="" aria-label={t('dockSaveWidgetShortcut')} title={t('dockSaveTooltip')} onClick={onEditShortcuts}>+</button></div>
-     <p className="dock-shortcuts-hint">{t('dockShortcutHint')}</p>
+     <h3>{cn?'常用':'Favorites'}</h3><div className="tray-items dock-shortcuts-items">{shortcuts}</div><h3>{cn?'所有组件类型':'All widget types'}</h3><div className="favorite-types">{widgetTypes.map(type=><button key={type} type="button" aria-pressed={favorites.includes(type)} onClick={()=>onToggleFavorite(type)}><Icon name={widgetCatalog[type].icon}/><span>{t('widget_'+type)}</span><span aria-hidden="true">{favorites.includes(type)?'✓':'+'}</span></button>)}</div>
     </div>
    </>}
    <span id="widget-tray-help" className="tray-help-text">{t('dockHelp')}</span>

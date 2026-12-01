@@ -44,3 +44,8 @@
 .assistant-repeat>div{display:grid;gap:2px;min-width:0;font-size:12px}
 .assistant-repeat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .assistant-repeat button{flex:none}
+
+/* The assistant occupies the area below the top bar, leaving the bar fixed. */
+.canvas-app.assistant-open{grid-template-columns:minmax(0,1fr)!important}
+.canvas-app .assistant-panel{position:fixed;right:0;top:44px;width:min(360px,100vw);height:calc(100dvh - 44px);z-index:2147482998}
+@media(max-width:1000px){.canvas-app .assistant-panel{width:min(310px,100vw)}}

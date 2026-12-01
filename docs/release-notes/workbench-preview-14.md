@@ -24,4 +24,8 @@ This preview includes all accumulated workbench changes since Preview 12:
 
 - Moved system volume closer to the center of the top bar and slimmed its slider track.
 
+- Favorites now shows saved widget types and apps above a catalog for adding and removing widget types. Installed apps and app widgets have a favorite control. Earlier saved items remain stored.
+- The assistant opens below the top bar, and its widget add-on button reads AI. The assistant can add or remove a widget type or a selected saved app from Favorites.
+- The revealed sidebar and assistant reserve their screen area over attached native app windows.
+
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.
