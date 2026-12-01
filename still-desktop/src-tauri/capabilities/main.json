@@ -6,6 +6,7 @@
     "allow-assistant-configured", "allow-assistant-models", "allow-assistant-set-key", "allow-assistant-chat", "allow-assistant-agent-turn", "allow-assistant-key-setup",
     "allow-chatgpt-plan-status", "allow-chatgpt-plan-connect", "allow-chatgpt-plan-disconnect", "allow-chatgpt-plan-models", "allow-chatgpt-plan-agent-turn",
     "core:event:allow-listen", "core:event:allow-unlisten",
+    "opener:allow-open-url",
     "core:window:allow-is-fullscreen", "core:window:allow-set-fullscreen",
     "allow-chrome-open", "allow-widget-capture", "allow-widget-export",
     "allow-files-choose", "allow-files-save-to-directory", "allow-files-still-inbox", "allow-files-list", "allow-files-search", "allow-files-open", "allow-files-reuse", "allow-files-preview", "allow-files-extract-pdf-text", "allow-files-library-search", "allow-files-move-resource", "allow-files-manage-resource", "allow-notes-library-choose", "allow-notes-library-list", "allow-notes-library-search", "allow-notes-library-read", "allow-notes-library-write", "allow-notes-library-create", "allow-document-open", "allow-document-choose", "allow-document-preview",

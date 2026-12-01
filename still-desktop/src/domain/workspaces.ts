@@ -97,7 +97,7 @@ export function createWidget(type: WidgetType): WidgetInstance {
     minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[] };
 }
 const MINIMIZED_WIDTH=136,MINIMIZED_HEIGHT=42;
-const GROUP_COLLAPSED_WIDTH=400,GROUP_COLLAPSED_HEIGHT=43;
+const GROUP_COLLAPSED_WIDTH=MINIMIZED_WIDTH*2,GROUP_COLLAPSED_HEIGHT=43;
 function compactPlacement(value:unknown,canvasWidth=20020,canvasHeight=20020,compactWidth=MINIMIZED_WIDTH):Placement{
  const p=value&&typeof value==='object'?value as Partial<Placement>:{};
  const savedWidth=Number.isFinite(p.width)?Math.round(p.width!):compactWidth;

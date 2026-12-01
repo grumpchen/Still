@@ -206,23 +206,23 @@ test('canvas Groups collapse to a compact standard-height card and expand at the
  assert.equal(typeof workspaces.toggleGroupCollapsed,'function');
  const expanded={...group,placement:{x:80,y:110,width:460,height:370}};
  const compact=workspaces.toggleGroupCollapsed(expanded,1200,800);
- assert.equal(compact.groupCollapsed,true);assert.equal(compact.placement.height,43);assert.equal(compact.placement.width,204);
+ assert.equal(compact.groupCollapsed,true);assert.equal(compact.placement.height,43);assert.equal(compact.placement.width,272);
  assert.deepEqual(compact.groupExpandedPlacement,expanded.placement);
  const moved={...compact,placement:{...compact.placement,x:520,y:180}};
  const restored=workspaces.toggleGroupCollapsed(moved,1200,800);
  assert.equal(restored.groupCollapsed,false);assert.equal(restored.placement.x,520);assert.equal(restored.placement.y,180);
  assert.equal(restored.placement.width,460);assert.equal(restored.placement.height,370);
  const roundtrip=parseWorkspace({...workspaces.createInitialState(),workspaces:[{...workspace,widgets:[compact]}],activeId:workspace.id},workspace.id).widgets[0];
- assert.equal(roundtrip.groupCollapsed,true);assert.equal(roundtrip.placement.height,43);assert.equal(roundtrip.placement.width,204);assert.equal(roundtrip.groupExpandedPlacement.height,370);
+ assert.equal(roundtrip.groupCollapsed,true);assert.equal(roundtrip.placement.height,43);assert.equal(roundtrip.placement.width,272);assert.equal(roundtrip.groupExpandedPlacement.height,370);
  const minimized=workspaces.minimizeWidgetInstance(compact,1200,800),minimizedRoundtrip=parseWorkspace({...workspaces.createInitialState(),workspaces:[{...workspace,widgets:[minimized]}],activeId:workspace.id},workspace.id).widgets[0];
  const restoredMinimized=workspaces.restoreWidgetInstance(minimizedRoundtrip,1200,800);
  assert.equal(restoredMinimized.groupCollapsed,true);assert.equal(workspaces.constrainGroupCollapsedPlacement(restoredMinimized.placement,1200,800).height,43);
  const count=workspaces.collectedWidgetCount({id:'g',name:'',shortcuts:[],widgets:[{id:'a',type:'notes',name:'Legacy',icon:'LE',kind:'shortcut'},{id:'b',type:'notes',name:'Collected',icon:'CO',kind:'collected',instance:{...group,type:'notes',id:'b'}}],expanded:false});
  assert.equal(count,1);
  const narrow=workspaces.toggleGroupCollapsed({...group,placement:{x:0,y:0,width:300,height:360}},1200,800);
- assert.equal(narrow.placement.width,204);
+ assert.equal(narrow.placement.width,272);
  const edge=workspaces.toggleGroupCollapsed({...group,placement:{x:1100,y:780,width:460,height:360}},1200,800);
- assert.equal(edge.placement.x,976);assert.equal(edge.placement.y,737);
+ assert.equal(edge.placement.x,908);assert.equal(edge.placement.y,737);
 });
 
 test('Group header editor saves on Enter or blur, cancels on Escape, and does not start a drag',()=>{
