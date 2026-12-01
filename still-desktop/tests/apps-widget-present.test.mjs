@@ -151,3 +151,18 @@ test('a failed app relaunch clears stale open state and leaves a red retry butto
   for(const [key,descriptor]of oldGlobals){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
  }
 });
+
+test('unstable native size probes retry at a bounded rate and stop after settling',async()=>{
+ const dom=new JSDOM('<div class="workspace-canvas"><div class="canvas-viewport"><div class="canvas-card" style="z-index:1"><div class="widget-content"><div id="root"></div></div></div></div></div>',{url:'http://localhost',pretendToBeVisual:true});
+ const keys=['window','document','navigator','HTMLElement','Element','Node','MutationObserver','ResizeObserver','requestAnimationFrame','cancelAnimationFrame','getComputedStyle','isTauri','IS_REACT_ACT_ENVIRONMENT'],oldGlobals=new Map(keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));let root;const calls=[];let probing=true;
+ try{
+  const {window}=dom;for(const key of ['window','document','navigator','HTMLElement','Element','Node','MutationObserver'])setGlobal(key,key==='window'?window:window[key]);setGlobal('ResizeObserver',class{observe(){}disconnect(){}});setGlobal('requestAnimationFrame',callback=>setTimeout(()=>callback(Date.now()),0));setGlobal('cancelAnimationFrame',clearTimeout);setGlobal('getComputedStyle',window.getComputedStyle.bind(window));setGlobal('isTauri',true);setGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  window.HTMLElement.prototype.getBoundingClientRect=function(){return rect(100,100,620,500)};
+  ({default:AppsWidget}=await vite.ssrLoadModule('/src/AppsWidget.tsx'));
+  mockIPC((command,args)=>{if(command==='app_panel_present')calls.push(Date.now());if(command==='app_panel_open'||command==='app_panel_present')return{hwnd:451,pid:902,minWidth:0,minHeight:0,requiredWidth:null,requiredHeight:null,measured:false,probing:command==='app_panel_present'&&probing,shown:args.visible??true};return null},{shouldMockEvents:true});
+  root=createRoot(window.document.querySelector('#root'));await act(async()=>root.render(app('probing')));await waitFor(()=>calls.length>=1);
+  await new Promise(resolve=>setTimeout(resolve,80));assert.ok(calls.length<=2,'initial layout events may coalesce but probing must not trigger a frame-rate retry loop');
+  const initial=calls.length;await waitFor(()=>calls.length>initial);assert.ok(calls.at(-1)-calls[0]>=100,'a probe retry is delayed');
+  probing=false;const beforeSettle=calls.length;await waitFor(()=>calls.length>beforeSettle);const settled=calls.length;await new Promise(resolve=>setTimeout(resolve,180));assert.equal(calls.length,settled,'retries stop when sizing settles');
+ }finally{if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();for(const [key,descriptor] of oldGlobals)descriptor?Object.defineProperty(globalThis,key,descriptor):delete globalThis[key]}
+});
