@@ -243,12 +243,12 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .group-widget{display:flex;flex-direction:column;flex:1;min-height:0}
 .group-name{display:flex;flex-direction:column;gap:5px;font-size:10px;color:var(--muted);padding:12px 14px;border-bottom:1px solid var(--border)}
 .group-name input{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--tint);padding:7px 8px;font-size:12px;color:var(--text)}
-.group-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));grid-auto-rows:minmax(48px,auto);align-content:start;gap:8px;flex:1;min-height:0;overflow:auto;padding:8px 10px;}
+.group-items{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:8px;flex:1;min-height:0;overflow:auto;padding:8px 10px;}
 .group-item{display:flex;min-width:0;flex-direction:column;justify-content:space-between;padding:6px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--surface) 72%,transparent);}
 .group-item[draggable=true]{cursor:grab}.group-item[draggable=true]:active{cursor:grabbing}.group-item.is-dragging{opacity:.55}
-.group-item-widget{position:relative;flex-direction:row;align-items:center;min-width:0;min-height:48px;height:48px;padding:4px 6px;border-radius:12px}
+.group-item-widget{position:relative;flex:0 0 136px;flex-direction:row;align-items:center;width:136px;min-width:136px;min-height:42px;height:42px;padding:3px 5px;border-radius:12px}
 .canvas-card .group-open{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;background:transparent;box-shadow:none;border-radius:9px;text-align:left;font-size:12px}
-.canvas-card .group-item-widget .group-open{flex:1;min-width:0;width:auto;height:100%;padding:4px 6px;gap:8px;color:var(--text)}
+.canvas-card .group-item-widget .group-open{flex:1;min-width:0;width:auto;height:100%;padding:4px 5px;gap:6px;color:var(--text)}
 .group-item-widget .group-open small{display:none}
 .group-item-widget .group-icon{width:20px;height:20px;flex:0 0 20px;padding:0;border:0;border-radius:0;background:transparent}
 .group-item-widget .group-icon svg{width:16px;height:16px}
@@ -257,7 +257,11 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .group-icon svg{width:18px;height:18px}.group-icon-image{object-fit:contain;padding:3px}
 .group-open>span:last-child{min-width:0;overflow-wrap:anywhere}.group-open small{display:block;font-size:9px;color:var(--muted);margin-top:4px}
 .group-item-actions{display:flex;gap:4px;justify-content:flex-end}.canvas-card .group-item-actions button{border:0;background:transparent;box-shadow:none;font-size:11px;padding:4px 7px}
-.group-item-widget .group-item-actions{align-items:center;flex:0 0 auto;height:100%}
+.group-item-widget .group-item-actions{position:absolute;z-index:2;top:50%;right:3px;align-items:center;gap:0;height:28px;opacity:0;pointer-events:none;transform:translateY(-50%);transition:opacity .12s ease}
+.group-item-widget:hover .group-item-actions,.group-item-widget:focus-within .group-item-actions{opacity:1;pointer-events:auto}
+.canvas-card .group-item-widget .group-item-actions button{width:19px;height:24px;padding:2px;font-size:12px}
+.group-item-widget:hover .group-open,.group-item-widget:focus-within .group-open{padding-right:34px}
+@media(hover:none){.group-item-widget .group-item-actions{opacity:1;pointer-events:auto}.group-item-widget .group-open{padding-right:34px}}
 .liquid-glass .group-item-widget{color:#242b28;border-color:rgba(255,255,255,.55);background:linear-gradient(90deg,rgba(255,255,255,.2),transparent 3%,transparent 97%,rgba(0,0,0,.1)),linear-gradient(180deg,rgba(255,255,255,.16),transparent 30%,transparent 82%,rgba(0,0,0,.055)),radial-gradient(ellipse 27% 145% at 46% 34%,rgba(255,255,255,.34),transparent 78%),linear-gradient(180deg,#a3a2a0 0%,#92918f 54%,#888785 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.62),inset 1px 0 0 rgba(255,255,255,.18),inset -1px 0 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(25,27,26,.2),0 3px 14px rgba(20,35,50,.14)}
 .liquid-glass .group-item-widget .group-open{color:#242b28}
 .liquid-glass .group-item-widget .group-icon{color:#35403b}
