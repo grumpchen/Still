@@ -187,14 +187,17 @@ function WidgetTypeControls({state,update}:{state:WorkspaceState;update:Props['u
     const allOn=allDefaultsOn&&count===eligible.length;
     const newWidgets=allDefaultsOn?words(locale,'On','开'):defaultsOn?words(locale,'Mixed','部分开启'):words(locale,'Off','关');
     const unavailable=state.globalPluginEnabled?.[addon.id]===false;
+    const addonName=addon.id==='lock'?words(locale,'Lock add-on','锁定插件'):t(addon.label);
     const status=unavailable?words(locale,'Disabled in Plugins','已在插件中关闭')
-     :words(locale,`${count} of ${eligible.length} enabled · New widgets: ${newWidgets}`,`已启用 ${count}/${eligible.length} 个 · 新组件：${newWidgets}`);
+     :addon.id==='lock'
+      ?words(locale,`${count} of ${eligible.length} have this add-on · New widgets: ${newWidgets} · Does not lock widgets`,`已添加 ${count}/${eligible.length} 个 · 新组件：${newWidgets} · 不会锁定组件`)
+      :words(locale,`${count} of ${eligible.length} enabled · New widgets: ${newWidgets}`,`已启用 ${count}/${eligible.length} 个 · 新组件：${newWidgets}`);
     return <label className="still-console-plugin-row" key={addon.id}>
      <span className="still-console-plugin-icon"><Icon name={addon.icon}/></span>
-     <span className="still-console-plugin-copy"><b>{t(addon.label)}</b><small>{status}</small></span>
+     <span className="still-console-plugin-copy"><b>{addonName}</b><small>{status}</small></span>
      <ConsoleSwitch checked={allOn} mixed={!allOn&&(count>0||defaultsOn>0)} disabled={unavailable}
-      label={allWidgets?words(locale,`${t(addon.label)} for all widgets`,`所有组件的${t(addon.label)}`)
-       :words(locale,`${t(addon.label)} for all ${name} widgets`,`${name}组件的${t(addon.label)}`)}
+      label={allWidgets?words(locale,`${addonName} for all widgets`,`所有组件的${addonName}`)
+       :words(locale,`${addonName} for all ${name} widgets`,`${name}组件的${addonName}`)}
       onChange={enabled=>update(scope,addon,enabled)}/>
     </label>;
    })}

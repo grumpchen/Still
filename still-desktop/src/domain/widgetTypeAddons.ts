@@ -36,19 +36,17 @@ export function widgetTypesForAddon(scope:WidgetTypeAddonScope,addon:WidgetAddon
 }
 
 export function isWidgetAddonEnabled(widget:WidgetInstance,addon:WidgetAddonDefinition):boolean{
- return addon.id==='lock'?widget.lockPluginEnabled&&widget.locked:addon.isEnabled(widget);
+ return addon.id==='lock'?widget.lockPluginEnabled:addon.isEnabled(widget);
 }
 
 function widgetAddonMatches(widget:WidgetInstance,addon:WidgetAddonDefinition,enabled:boolean):boolean{
- return addon.id==='lock'?enabled
-  ?widget.lockPluginEnabled&&widget.locked
-  :!widget.lockPluginEnabled&&!widget.locked
+ return addon.id==='lock'?widget.lockPluginEnabled===enabled
   :addon.isEnabled(widget)===enabled;
 }
 
 function setWidgetAddonEnabled(widget:WidgetInstance,addon:WidgetAddonDefinition,enabled:boolean):WidgetInstance{
  if(widgetAddonMatches(widget,addon,enabled))return widget;
- if(addon.id==='lock')return{...widget,lockPluginEnabled:enabled,locked:enabled};
+ if(addon.id==='lock')return{...widget,lockPluginEnabled:enabled};
  return{...widget,...addon.toggle(widget)};
 }
 

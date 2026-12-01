@@ -9,7 +9,7 @@ This preview includes all accumulated workbench changes since Preview 12:
 - Added workspace deletion from the sidebar and Console, with confirmation and recovery through Undo.
 - Removed the obsolete Tag Color Status widget while retaining supported color-tag and task-status add-ons.
 - Added the **No overlap** top-bar mode. When enabled, it separates existing cards and prevents future card moves, resizes, restores, and additions from overlapping. Turn it off to allow free stacking again.
-- Fixed **All widgets → Lock** so enabling it locks every existing widget across workspaces, including widgets that were individually unlocked. New widgets inherit the selected default, and mixed state is shown when some widgets differ.
+- **All widgets → Lock** now only adds or removes the Lock add-on across widgets and sets the default for new widgets. It preserves each widget's own locked or unlocked state.
 - Improved AI full-space layout requests such as “make them take all the space.” formā now prepares a balanced full-canvas layout preview for review before applying it, and explains when locked or minimized widgets prevent the layout.
 - Group entries can be reordered by dragging their cards. Stored widget entries use the same compact metallic appearance as minimized widgets.
 - Added Previous, Play/Pause, and Next controls to the top-bar Now Playing capsule, with consistently sized album artwork and Liquid Glass controls.
