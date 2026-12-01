@@ -43,6 +43,8 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 - Restoring an Apps widget collected in a Group now reconnects a unique matching app window if its collection marker was lost; when multiple windows match, formā asks you to attach the intended one.
 - Collapsed Groups now use the width of two minimized widgets and no longer gain extra width from the layered outline.
 - Added the Tauri permission that lets Group links open in the Windows default browser.
+- Browser widgets now start at a larger size to reduce startup lag. Invalid or stale app-panel bounds are recovered without leaving a persistent error banner.
+- Favorite edit mode highlights selected widget types, and app favorites can be removed with a dedicated × control without opening the app. AI handles a direct “remove all favorites” request, and fast execution can be switched on or off in Settings (off by default).
 
 AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.
 
