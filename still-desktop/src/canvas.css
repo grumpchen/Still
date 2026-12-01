@@ -901,3 +901,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .link-widget-dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.link-widget-dialog>div{display:flex;flex-wrap:wrap;gap:8px}.link-widget-dialog button{display:inline-flex;align-items:center;gap:8px}
 
 .canvas-card.widget-link-armed{outline:2px solid var(--accent,#2876ff);outline-offset:3px}
+
+.canvas-card .widget-controls .widget-link-toggle{color:var(--accent,#2876ff)}
+.widget-minimized-link{position:absolute;z-index:2;top:7px;right:8px;display:grid;place-items:center;width:27px;height:27px;padding:5px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--accent,#2876ff);cursor:pointer}
+.widget-minimized-link svg{width:15px;height:15px}

@@ -235,12 +235,14 @@ test('link add-on snaps by dragging and moves, minimizes and restores both widge
   assert.equal(app.window.document.querySelector('.link-widget-dialog'),null);
   let a=app.currentState.widgets.find(w=>w.id===first.id),b=app.currentState.widgets.find(w=>w.id===second.id);
   assert.equal(a.linkedWidgetId,b.id);assert.equal(b.linkedWidgetId,a.id);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  assert.ok(app.window.document.querySelector('#widget-linked-notes .widget-link-toggle[aria-label="Unlink widgets"]'));assert.ok(app.window.document.querySelector('#widget-linked-calculator .widget-link-toggle[aria-label="Unlink widgets"]'));
   const header=app.window.document.querySelector('#widget-linked-notes .widget-move');
   await act(async()=>header.dispatchEvent(app.pointer('pointerdown',100,100)));
   await act(async()=>header.dispatchEvent(app.pointer('pointerup',130,120)));
   a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.placement.x,second.placement.x-first.placement.width+30);assert.equal(b.placement.x,a.placement.x+a.placement.width);
   await click(app.window.document.querySelector('#widget-linked-notes [aria-label="Minimize Notes A"]'));
   a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,true);assert.equal(b.minimized,true);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  assert.ok(app.window.document.querySelector('#widget-linked-notes .widget-minimized-link[aria-label="Unlink widgets"]'));
   const compact=app.window.document.querySelector('#widget-linked-notes .widget-minimized-button');await act(async()=>compact.dispatchEvent(new app.window.MouseEvent('dblclick',{bubbles:true})));
   a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,false);assert.equal(b.minimized,false);assert.equal(b.placement.x,a.placement.x+a.placement.width);
  }finally{await app.cleanup()}
@@ -254,6 +256,18 @@ test('link mode can snap by dragging the other widget and can be cancelled',asyn
   const header=app.window.document.querySelector('#widget-moving .widget-move');const delta=first.placement.x-(second.placement.x+second.placement.width);
   await act(async()=>header.dispatchEvent(app.pointer('pointerdown',30,130)));await act(async()=>header.dispatchEvent(app.pointer('pointerup',30+delta-8,130)));
   const a=app.currentState.widgets.find(w=>w.id==='anchor'),b=app.currentState.widgets.find(w=>w.id==='moving');assert.equal(a.linkedWidgetId,b.id);assert.equal(b.placement.x+b.placement.width,a.placement.x);
-  await click(app.window.document.querySelector('#widget-anchor .widget-customize-control'));await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Unlink widgets')));assert.equal(app.currentState.widgets.find(w=>w.id==='anchor').linkedWidgetId,null);
+  await click(app.window.document.querySelector('#widget-anchor .widget-link-toggle'));assert.equal(app.currentState.widgets.find(w=>w.id==='anchor').linkedWidgetId,null);assert.equal(app.currentState.widgets.find(w=>w.id==='moving').linkedWidgetId,null);assert.equal(app.window.document.querySelectorAll('.widget-link-toggle').length,0);
+ }finally{await app.cleanup()}
+});
+
+test('the header link button cancels pending linking and unlinks minimized widgets',async()=>{
+ const first=createWidget('notes'),second=createWidget('desmos');first.id='header-a';second.id='header-b';first.title='Header A';first.placement={...first.placement,x:50,y:50};second.placement={...second.placement,x:650,y:50};const app=await setup([first,second]);
+ try{
+  const click=async node=>{assert.ok(node);await act(async()=>node.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})))};
+  const arm=async()=>{await click(app.window.document.querySelector('#widget-header-a .widget-customize-control'));await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Link widgets')))};
+  await arm();await click(app.window.document.querySelector('#widget-header-a .widget-link-toggle[aria-label="Cancel linking"]'));assert.equal(app.window.document.querySelector('#widget-header-a .widget-link-toggle'),null);
+  await arm();const header=app.window.document.querySelector('#widget-header-a .widget-move'),delta=second.placement.x-(first.placement.x+first.placement.width);await act(async()=>header.dispatchEvent(app.pointer('pointerdown',100,100)));await act(async()=>header.dispatchEvent(app.pointer('pointerup',100+delta-8,100)));
+  await click(app.window.document.querySelector('#widget-header-a [aria-label="Minimize Header A"]'));await click(app.window.document.querySelector('#widget-header-a .widget-minimized-link'));
+  assert.equal(app.currentState.widgets.find(w=>w.id==='header-a').linkedWidgetId,null);assert.equal(app.currentState.widgets.find(w=>w.id==='header-b').linkedWidgetId,null);assert.equal(app.window.document.querySelectorAll('.widget-minimized-link').length,0);
  }finally{await app.cleanup()}
 });
