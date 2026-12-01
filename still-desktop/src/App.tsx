@@ -1,4 +1,5 @@
-import {readFavoriteWidgetTypes,toggleFavoriteWidgetType} from './domain/favoriteWidgets.ts';
+import {clearFavoriteWidgetTypes,readFavoriteWidgetTypes,toggleFavoriteWidgetType} from './domain/favoriteWidgets.ts';
+import {isClearAllFavoriteItemsCommand} from './domain/assistantFavorites.ts';
 import {expandedCanvasDimensions,reconcileWidgetOverlap} from './domain/widgetOverlap.ts';
 import {applyDefaultsToNewWidgets,setTypeAddon,widgetTypeAddonCatalog} from './domain/widgetTypeAddons.ts';
 import TopbarActivity,{TopbarAiButton} from './TopbarActivity.tsx';
@@ -554,9 +555,16 @@ export default function App(){
   function requestedStudyMode(prompt:string){
     return prompt.trim().replace(/[.!。！]$/,'').match(/^(?:(?:please\s+)?(?:switch to|use|select)\s+(.+?)\s+mode|(?:请)?(?:切换到|使用|选择)\s*(.+?)\s*(?:模式| mode))$/i)?.slice(1).find(Boolean);
   }
-  function isFavoriteCommand(prompt:string){return !/^(?:how|what|why|where|when|which)\b|^(?:如何|怎么|为什么|什么)/i.test(prompt.trim())&&!/\b(?:do not|don't|never)\b|不要/i.test(prompt)&&(/\b(?:favorite|favourite)s?\b|常用|收藏/i.test(prompt))&&(/\b(?:add|remove|favorite|favourite|save|unfavorite|unfavourite)\b|添加|加入|移除|取消|收藏/i.test(prompt))}
+  function isFavoriteCommand(prompt:string){return isClearAllFavoriteItemsCommand(prompt)||(!/^(?:how|what|why|where|when|which)\b|^(?:如何|怎么|为什么|什么)/i.test(prompt.trim())&&!/\b(?:do not|don't|never)\b|不要/i.test(prompt)&&(/\b(?:favorite|favourite)s?\b|常用|收藏/i.test(prompt))&&(/\b(?:add|remove|favorite|favourite|save|unfavorite|unfavourite)\b|添加|加入|移除|取消|收藏/i.test(prompt)))}
   function changeFavoriteFromAssistant(prompt:string,ids:string[]){
     const current=captureState.current,owner=current.workspaces.find(item=>item.id===current.activeId),zh=current.locale==='zh-CN',remove=/\b(?:remove|unfavorite|unfavourite)\b|移除|取消/i.test(prompt),selected=owner?.widgets.filter(widget=>ids.includes(widget.id))??[],lower=prompt.toLocaleLowerCase();
+    if(isClearAllFavoriteItemsCommand(prompt)){
+      const favoriteTypes=readFavoriteWidgetTypes(),appShortcuts=current.presets.filter(preset=>preset.type==='apps');
+      if(!favoriteTypes.length&&!appShortcuts.length)return zh?'常用列表已经是空的。':'Favorites is already empty.';
+      clearFavoriteWidgetTypes();
+      if(appShortcuts.length)setState({...current,presets:current.presets.filter(preset=>preset.type!=='apps')});
+      return zh?`已清空常用：移除了 ${favoriteTypes.length} 个组件类型和 ${appShortcuts.length} 个应用。其他已保存的组件快捷方式和插件设置未更改。`:`Cleared Favorites: removed ${favoriteTypes.length} widget types and ${appShortcuts.length} apps. Other saved widget shortcuts and add-on settings were unchanged.`;
+    }
     const selectedApp=selected.length===1&&selected[0].type==='apps'?selected[0]:undefined;
     if(selectedApp){
       const matches=current.presets.filter(preset=>preset.type==='apps'&&!!selectedApp.appKey&&preset.appSourceId===selectedApp.appKey);

@@ -7,3 +7,6 @@ export function toggleFavoriteWidgetType(type:WidgetType):void{
  const current=readFavoriteWidgetTypes();const next=current.includes(type)?current.filter(item=>item!==type):[...current,type];
  localStorage.setItem(key,JSON.stringify(next));window.dispatchEvent(new Event('forma-favorites-changed'));
 }
+export function clearFavoriteWidgetTypes():void{
+ localStorage.setItem(key,'[]');window.dispatchEvent(new Event('forma-favorites-changed'));
+}
