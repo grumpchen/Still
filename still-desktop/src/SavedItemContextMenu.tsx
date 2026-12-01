@@ -16,7 +16,7 @@ export default function SavedItemContextMenu({target,close,rename,remove}:Props)
   return()=>{document.removeEventListener('pointerdown',dismissOutside,true);document.removeEventListener('keydown',dismissEscape,true)};
  },[close]);
  const left=Math.max(8,Math.min(target.x,window.innerWidth-152)),top=Math.max(8,Math.min(target.y,window.innerHeight-104));
- return createPortal(<div ref={menu} className="saved-item-context-menu" role="menu" aria-label={t('savedItemActions')} style={{left,top}} onContextMenu={event=>event.preventDefault()}>
+ return createPortal(<div ref={menu} data-app-panel-occlusion className="saved-item-context-menu" role="menu" aria-label={t('savedItemActions')} style={{left,top}} onContextMenu={event=>event.preventDefault()}>
   <button role="menuitem" autoFocus onClick={()=>{close();rename()}}>{t('rename')}</button>
   <button role="menuitem" onClick={()=>{close();remove()}}>{t('deleteItem')}</button>
  </div>,document.body);

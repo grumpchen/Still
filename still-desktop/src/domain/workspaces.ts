@@ -27,7 +27,7 @@ export {widgetTypes, type WidgetType} from './widgetCatalog.ts';
 export {widgetTagColors,type WidgetTagColor} from './widgetTags.ts';
 export const DESMOS_URL = 'https://www.desmos.com/scientific';
 export interface ScheduleEntry {id:string; day:number; time:string; title:string; location:string; workspaceId?:string; autoOpen?:boolean}
-export interface GroupWidgetEntry {id:string;type:Exclude<WidgetType,'group'>;name:string;icon:string;iconData?:string;kind?:'shortcut'|'collected';instance?:WidgetInstance}
+export interface GroupWidgetEntry {id:string;type:Exclude<WidgetType,'group'>;name:string;icon:string;iconData?:string;appSourceId?:string;kind?:'shortcut'|'collected';instance?:WidgetInstance}
 export interface SavedGroup {id:string;name:string;shortcuts:WebShortcut[];widgets:GroupWidgetEntry[];expanded:boolean}
 export function collectedWidgetCount(group:SavedGroup|undefined):number{return group?.widgets.filter(entry=>entry.kind==='collected').length??0}
 export function savedGroupHasContents(group:SavedGroup|undefined):boolean{return !!group&&(group.shortcuts.length>0||group.widgets.length>0)}
@@ -42,7 +42,7 @@ export interface WidgetInstance {
   tagColor:WidgetTagColor|null;
   taskStatus:WidgetTaskStatus|null;
   relaunchOverride:WidgetRelaunchOverride;
-  clockPluginEnabled:boolean;aiPluginEnabled:boolean;
+  clockPluginEnabled:boolean;aiPluginEnabled:boolean;linkedWidgetId?:string|null;linkedWidgetSide?:'left'|'right'|'top'|'bottom'|null;
   pinPluginEnabled:boolean;pinned:boolean;
   lockPluginEnabled:boolean;locked:boolean;
   noteFont:'sans'|'serif'|'mono';noteFontSize:number;notesStickyMode?:boolean;
@@ -204,7 +204,7 @@ export function duplicateWorkspace(original: Workspace, name: string): Workspace
 }
 export function transferWidgetInstance(source:Workspace,destination:Workspace,widgetId:string,canvasWidth:number,canvasHeight:number):{source:Workspace;destination:Workspace}|null{
  if(source.id===destination.id)return null;
- const widget=source.widgets.find(item=>item.id===widgetId);if(!widget||widget.lockPluginEnabled&&widget.locked)return null;
+ const widget=source.widgets.find(item=>item.id===widgetId);if(!widget||widget.lockPluginEnabled&&widget.locked||widget.linkedWidgetId&&source.widgets.some(peer=>peer.id===widget.linkedWidgetId&&peer.linkedWidgetId===widget.id))return null;
  let moved=widget.minimized?moveMinimizedWidgetInstance(widget,widget.placement,canvasWidth,canvasHeight):{...widget,placement:constrainPlacement(widget.type,widget.placement,canvasWidth,{},canvasHeight)},groups=destination.groups;
  const linked=widget.type==='group'&&widget.groupId?source.groups.find(group=>group.id===widget.groupId):undefined;
  if(linked){let id=linked.id;if(groups.some(group=>group.id===id))id=crypto.randomUUID();const collectedIds=new Map(linked.widgets.filter(entry=>entry.kind==='collected').map(entry=>[entry.id,crypto.randomUUID()]));groups=[...groups,{...structuredClone(linked),id,widgets:linked.widgets.map(entry=>{if(entry.kind!=='collected'||!entry.instance)return structuredClone(entry);const instanceId=collectedIds.get(entry.id)!;return{...structuredClone(entry),id:instanceId,instance:{...structuredClone(entry.instance),id:instanceId}}})}];if(id!==widget.groupId)moved={...moved,groupId:id}}
@@ -229,7 +229,7 @@ export function cloneGlobalWorkspaceLayout(layout:Pick<GlobalWorkspaceLayout,'wi
   const folderKey=source.type==='files'&&!source.folderKey&&source.folderName&&source.folderName!=='formā Downloads'?source.id:source.folderKey;
   const remaining=source.end===null?source.remaining:Math.max(0,Math.ceil((source.end-Date.now())/1000));
   const geometry=mode==='append'?{...source.placement,x:source.placement.x+offset,y:source.placement.y+offset}:source.placement;
-  const copy:WidgetInstance={...structuredClone(source),id,type:source.type,instanceNumber:nextInstanceNumber(source.type,existing),placement:source.minimized?compactPlacement(geometry,canvasWidth,canvasHeight,source.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):source.type==='group'&&source.groupCollapsed?constrainGroupCollapsedPlacement(geometry,canvasWidth,canvasHeight):constrainPlacement(source.type,geometry,canvasWidth,{},canvasHeight),groupId:source.groupId?groupIds.get(source.groupId)??null:null,folderKey,notesLibraryKey:null,notesLibraryName:undefined,noteDocuments,flashcardDecks,activeNoteDocumentId:noteIds.get(source.activeNoteDocumentId)??noteDocuments[0]?.id??'',remaining,end:null,appPanelOpen:false,appWasCollected:false};existing.push(copy);
+  const copy:WidgetInstance={...structuredClone(source),id,type:source.type,instanceNumber:nextInstanceNumber(source.type,existing),placement:source.minimized?compactPlacement(geometry,canvasWidth,canvasHeight,source.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):source.type==='group'&&source.groupCollapsed?constrainGroupCollapsedPlacement(geometry,canvasWidth,canvasHeight):constrainPlacement(source.type,geometry,canvasWidth,{},canvasHeight),groupId:source.groupId?groupIds.get(source.groupId)??null:null,linkedWidgetId:source.linkedWidgetId?widgetIds.get(source.linkedWidgetId)??null:null,folderKey,notesLibraryKey:null,notesLibraryName:undefined,noteDocuments,flashcardDecks,activeNoteDocumentId:noteIds.get(source.activeNoteDocumentId)??noteDocuments[0]?.id??'',remaining,end:null,appPanelOpen:false,appWasCollected:false};existing.push(copy);
   return copy;
  };
  const widgets=layout.widgets.map(copyWidget),groups=layout.groups.map(group=>({...structuredClone(group),id:groupIds.get(group.id)!,widgets:group.widgets.map(entry=>{
@@ -260,15 +260,15 @@ export function groupIconBudget(groups:SavedGroup[],candidate?:GroupWidgetEntry)
  const total=groups.reduce((sum,group)=>sum+group.widgets.reduce((amount,item)=>amount+(groupEntryIconData(item)?.length??0),0),0)+(candidate?groupEntryIconData(candidate)?.length??0:0);
  return total<=GROUP_ICON_BUDGET;
 }
-export function groupWidgetEntry(value:{id?:string;type:WidgetType;name?:string;icon?:string;iconData?:string}):GroupWidgetEntry {
+export function groupWidgetEntry(value:{id?:string;type:WidgetType;name?:string;icon?:string;iconData?:string;appSourceId?:string}):GroupWidgetEntry {
  if(!widgetTypes.includes(value.type)||value.type==='group')throw new Error('Choose a widget type for this group.');
  const name=value.name===undefined?widgetCatalog[value.type].name:value.name.trim();
  if(!name||name.length>60)throw new Error('Use a name from 1 to 60 characters.');
  const iconData=checkedAppIconData(value.iconData);
- return{id:value.id??crypto.randomUUID(),type:value.type,name,icon:(value.icon?.trim()||name.slice(0,2).toUpperCase()).slice(0,8),kind:'shortcut',...(value.type==='apps'&&iconData?{iconData}:{})};
+ return{id:value.id??crypto.randomUUID(),type:value.type,name,icon:(value.icon?.trim()||name.slice(0,2).toUpperCase()).slice(0,8),kind:'shortcut',...(value.type==='apps'&&iconData?{iconData}:{}),...(value.type==='apps'&&typeof value.appSourceId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(value.appSourceId)?{appSourceId:value.appSourceId}:{})};
 }
 export function saveWidgetToGroup(workspace:Workspace,widget:WidgetInstance,groupId?:string):Workspace {
- let entry=groupWidgetEntry({type:widget.type,name:widget.title.trim()||widgetCatalog[widget.type].name,iconData:widget.type==='apps'?widget.appIconData:undefined});
+ let entry=groupWidgetEntry({type:widget.type,name:widget.title.trim()||widgetCatalog[widget.type].name,iconData:widget.type==='apps'?widget.appIconData:undefined,appSourceId:widget.type==='apps'?(widget.appKey??undefined):undefined});
  if(!groupIconBudget(workspace.groups,entry)){const {iconData:_ignored,...fallback}=entry;entry=fallback}
  if(groupId){
   const group=workspace.groups.find(item=>item.id===groupId);
@@ -318,10 +318,10 @@ function parseGroupEntries(value:unknown):GroupWidgetEntry[]{
    ids.add(item.id);return[item];
   }
   if(v.kind!==undefined&&v.kind!=='shortcut')return [];
-  const item=groupWidgetEntry({id:typeof v.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v.id)&&!ids.has(v.id)?v.id:undefined,type:v.type,name:v.name,icon:typeof v.icon==='string'?v.icon:undefined,iconData:typeof v.iconData==='string'?v.iconData:undefined});ids.add(item.id);return[item];
+  const item=groupWidgetEntry({id:typeof v.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v.id)&&!ids.has(v.id)?v.id:undefined,type:v.type,name:v.name,icon:typeof v.icon==='string'?v.icon:undefined,iconData:typeof v.iconData==='string'?v.iconData:undefined,appSourceId:typeof v.appSourceId==='string'?v.appSourceId:undefined});ids.add(item.id);return[item];
  }catch{return []}});
 }
-const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','aiPluginEnabled','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
+const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','aiPluginEnabled','linkedWidgetId','linkedWidgetSide','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
 function persistentWidgetSnapshot(value:unknown):WidgetInstance {
  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid collected widget.');
  const source=value as Record<string,unknown>,filtered=Object.fromEntries(PERSISTED_WIDGET_FIELDS.filter(key=>key in source).map(key=>[key,source[key]]));
@@ -411,7 +411,7 @@ function migrateLegacyBrowserGroups(widgets:unknown[],existing:SavedGroup[]):Sav
 }
 export function createWidgetFromGroupEntry(entry:GroupWidgetEntry,widgets:WidgetInstance[],at?:{x:number;y:number},width?:number):WidgetInstance {
  if(entry.kind==='collected')throw new Error('Collected widgets must be restored as the same instance.');
- const checked=groupWidgetEntry(entry),widget=createWidget(checked.type);widget.title=checked.name;widget.instanceNumber=nextInstanceNumber(checked.type,widgets);if(checked.type==='apps')widget.appIconData=checked.iconData;
+ const checked=groupWidgetEntry(entry),widget=createWidget(checked.type);widget.title=checked.name;widget.instanceNumber=nextInstanceNumber(checked.type,widgets);if(checked.type==='apps'){widget.appIconData=checked.iconData;if(checked.appSourceId){widget.appKey=checked.appSourceId;widget.appName=checked.name;widget.appPanelOpen=true}}
  widget.placement=at?placement(checked.type,{...widget.placement,...at}):nextPlacement(checked.type,widgets,width);return widget;
 }
 export function createWidgetFromPreset(preset:WidgetPreset,widgets:WidgetInstance[],at?:{x:number;y:number},width?:number):WidgetInstance {
@@ -500,7 +500,8 @@ function checkedWidget(value: unknown): WidgetInstance {
     tagColor:widgetTagColors.includes(item.tagColor as WidgetTagColor)?item.tagColor as WidgetTagColor:null,
     taskStatus:checkedWidgetTaskStatus(item.taskStatus),deepTutorUrl:(()=>{try{return checkedDeepTutorUrl(item.deepTutorUrl??defaults.deepTutorUrl)}catch{return defaults.deepTutorUrl}})(),browserUrl:item.type==='browser'&&typeof item.browserUrl==='string'?(()=>{try{return normalizeUrl(item.browserUrl)}catch{return defaults.browserUrl}})():defaults.browserUrl,
     relaunchOverride:item.relaunchOverride==='automatic'||item.relaunchOverride==='manual'?item.relaunchOverride:'follow',
-    clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,
+    clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,linkedWidgetId:typeof item.linkedWidgetId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(item.linkedWidgetId)&&item.linkedWidgetId!==item.id?item.linkedWidgetId:null,
+    linkedWidgetSide:item.linkedWidgetSide==='left'||item.linkedWidgetSide==='right'||item.linkedWidgetSide==='top'||item.linkedWidgetSide==='bottom'?item.linkedWidgetSide:null,
     pinPluginEnabled:item.pinPluginEnabled===true,pinned:item.pinPluginEnabled===true&&item.pinned===true,
     lockPluginEnabled:item.lockPluginEnabled===true,locked:item.lockPluginEnabled===true&&item.locked===true,
     notesStickyMode:item.type==='notes'&&item.notesStickyMode===true,
@@ -535,6 +536,7 @@ export function parseState(source: unknown): WorkspaceState {
     ids.add(workspace.id);
     const widgets:WidgetInstance[]=[];
     for(const raw of workspace.widgets){if(raw&&typeof raw==='object'&&!widgetTypes.includes((raw as {type?:unknown}).type as WidgetType))continue;const widget=checkedWidget(raw);if(!(raw as WidgetInstance).placement)widget.placement=nextPlacement(widget.type,widgets);if(!(raw as WidgetInstance).instanceNumber || widgets.some(w=>w.type===widget.type&&w.instanceNumber===widget.instanceNumber))widget.instanceNumber=nextInstanceNumber(widget.type,widgets);widgets.push(widget)}
+    for (const widget of widgets) {if(widget.linkedWidgetId&&!widgets.some(other=>other.id===widget.linkedWidgetId&&other.linkedWidgetId===widget.id)){widget.linkedWidgetId=null;widget.linkedWidgetSide=null;}}
     for (const widget of widgets) { if (widgetIds.has(widget.id)) throw new Error('Duplicate widget instance'); widgetIds.add(widget.id); }
     const groups=migrateLegacyBrowserGroups(workspace.widgets,parseGroups(workspace.groups)),collectedIds=new Set(widgets.map(item=>item.id));let iconBytes=0;
     for(const group of groups){

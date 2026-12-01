@@ -29,3 +29,16 @@ This preview includes all accumulated workbench changes since Preview 12:
 - The revealed sidebar and assistant reserve their screen area over attached native app windows.
 
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.
+
+
+## Latest update
+
+- Link two widgets on any side from the widget add-on menu. Linked widgets move, resize, minimize and restore together; links persist across restart. Unlink them before transferring workspaces or using snap/stack layouts.
+- Native application windows temporarily hide while the Console is open, or while the expanded sidebar overlaps them, and return when clear.
+- The Settings Plugins tab is temporarily hidden; installed add-ons and their settings are retained.
+- Favorites has an edit mode for choosing favorite widget types; the full catalog remains available to click or drag onto the workspace. Context menus are shown above attached native app windows.
+- Group links appear below widgets and open in the Windows default browser. Add a widget opens a centered Apps and Favorites picker, including installed apps and saved favorites.
+- Chrome and Firefox can open another window when a matching app is already in formā. Other applications retain the existing already-open warning.
+- The installed-app scan includes packaged application shortcuts that expose a Windows app identifier. Store applications without a physical shortcut are not yet discoverable through AppsFolder enumeration.
+
+AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.

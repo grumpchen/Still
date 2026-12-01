@@ -21,7 +21,7 @@ export default function AddToolContextMenu({target,close,choose,favorites,preset
  },[close]);
  const width=248,height=Math.min(window.innerHeight-16,52+(favorites.length+presets.length)*38);
  const left=Math.max(8,Math.min(target.x,window.innerWidth-width-8)),top=Math.max(8,Math.min(target.y,window.innerHeight-height-8));
- return createPortal(<div ref={menu} className="add-tool-context-menu" role="menu" aria-label={t('addTool')} style={{left,top}} onContextMenu={event=>event.preventDefault()}>
+ return createPortal(<div ref={menu} data-app-panel-occlusion className="add-tool-context-menu" role="menu" aria-label={t('addTool')} style={{left,top}} onContextMenu={event=>event.preventDefault()}>
   <p className="add-tool-heading">{t('dockShortcutsPage')}</p>
   {favorites.map(type=><button key={type} type="button" role="menuitem" onClick={()=>{close();choose(type)}}><Icon name={widgetCatalog[type].icon}/><span>{t('widget_'+type)}</span></button>)}
   {presets.map(preset=><button key={preset.id} type="button" role="menuitem" onClick={()=>{close();openPreset(preset)}}><Icon name={widgetCatalog[preset.type].icon}/><span>{preset.name}</span></button>)}

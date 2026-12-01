@@ -7,10 +7,11 @@ import type {InstalledAppChoice} from './domain/appPicker.ts';
 import type {DroppedResource} from './platform/resourceDrop.ts';
 import {useT,useLocale} from './localization.tsx';
 import {widgetTypes,widgetCatalog,type WidgetType} from './domain/widgetCatalog.ts';
+import {TrayDragButton} from './TrayDragButton.tsx';
 
 type DockPage='apps'|'shortcuts';
 interface Props {
- favorites:WidgetType[];onToggleFavorite:(type:WidgetType)=>void;onSaveApp:(source:DroppedResource)=>void;favoriteApps:string[];onRemoveApp:(name:string)=>void;
+ favorites:WidgetType[];onToggleFavorite:(type:WidgetType)=>void;onAddWidget:(type:WidgetType)=>void;onSaveApp:(source:DroppedResource)=>void;favoriteApps:string[];onRemoveApp:(name:string)=>void;
  trayRef:RefObject<HTMLDivElement|null>;
  shortcuts:ReactNode;
  status:ReactNode;
@@ -22,8 +23,9 @@ interface Props {
 }
 
 /** The bottom dock keeps saved widget shortcuts, while its Apps page lists Start Menu apps. */
-export default function WorkspaceDock({trayRef,shortcuts,expanded,onExpandedChange,onOpenInstalledApp,onRemoveDrop,favorites,onToggleFavorite,onSaveApp,favoriteApps,onRemoveApp}:Props){
+export default function WorkspaceDock({trayRef,shortcuts,expanded,onExpandedChange,onOpenInstalledApp,onRemoveDrop,favorites,onToggleFavorite,onAddWidget,onSaveApp,favoriteApps,onRemoveApp}:Props){
  const t=useT(),cn=useLocale()==='zh-CN';
+ const [editing,setEditing]=useState(false);
  const [page,setPage]=useState<DockPage>('apps'),[apps,setApps]=useState<InstalledAppChoice[]>([]),[query,setQuery]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null);
  const mounted=useRef(true),request=useRef(0),loaded=useRef(false),shell=useRef<HTMLDivElement>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;request.current++}},[]);
@@ -47,7 +49,7 @@ export default function WorkspaceDock({trayRef,shortcuts,expanded,onExpandedChan
      </div>}
     </div>
     <div className="dock-page-content dock-shortcuts-page" hidden={page!=='shortcuts'}>
-     <h3>{cn?'常用':'Favorites'}</h3><div className="tray-items dock-shortcuts-items">{shortcuts}</div><h3>{cn?'所有组件类型':'All widget types'}</h3><div className="favorite-types">{widgetTypes.map(type=><button key={type} type="button" aria-pressed={favorites.includes(type)} onClick={()=>onToggleFavorite(type)}><Icon name={widgetCatalog[type].icon}/><span>{t('widget_'+type)}</span><span aria-hidden="true">{favorites.includes(type)?'✓':'+'}</span></button>)}</div>
+     <div className="favorites-heading"><h3>{cn?'常用':'Favorites'}</h3><button type="button" aria-pressed={editing} onClick={()=>setEditing(value=>!value)}>{editing?(cn?'完成':'Done'):(cn?'编辑常用':'Edit favorites')}</button></div><div className="tray-items dock-shortcuts-items" inert={editing}>{shortcuts}</div><h3>{cn?'所有组件类型':'All widget types'}</h3><div className="favorite-types">{widgetTypes.map(type=>editing?<button key={type} type="button" aria-pressed={favorites.includes(type)} aria-label={(favorites.includes(type)?t('removeFavorite'):t('addFavorite'))+': '+t('widget_'+type)} onClick={()=>onToggleFavorite(type)}><Icon name={widgetCatalog[type].icon}/><span>{t('widget_'+type)}</span><span aria-hidden="true">{favorites.includes(type)?'✓':'+'}</span></button>:<TrayDragButton key={type} type="button" dragPayload={{kind:'type',type}} onClick={()=>onAddWidget(type)}><Icon name={widgetCatalog[type].icon}/><span>{t('widget_'+type)}</span></TrayDragButton>)}</div>
     </div>
    </>}
    <span id="widget-tray-help" className="tray-help-text">{t('dockHelp')}</span>

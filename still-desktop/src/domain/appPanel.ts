@@ -31,3 +31,8 @@ export function appPanelGeometry(rect:PanelRect,viewport:PanelRect,active:boolea
  const crossesHorizontalEdge=rect.left<viewportLeft||rect.right>viewportRight;
  return{bounds:{x:rect.left,y:rect.top,width:Math.max(1,rect.width),height:Math.max(1,rect.height)},clip:{x:left,y:top,width:Math.max(1,width),height:Math.max(1,height)},grip,...(occlusions.length?{occlusions}:{}),visible:active&&!obscured&&width>1&&height>1&&!crossesHorizontalEdge&&higherOcclusions.length===0,viewportRight};
 }
+
+/** Hide an attached native window while the expanded overlay sidebar covers it. */
+export function appCoveredBySidebar(app:PanelRect,sidebar:PanelRect|null):boolean{
+ return !!sidebar&&app.left<sidebar.right&&app.right>sidebar.left&&app.top<sidebar.bottom&&app.bottom>sidebar.top;
+}

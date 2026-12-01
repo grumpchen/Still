@@ -1,3 +1,4 @@
+import {setLinkedWidgetCompact,adjacentWidget} from './widgetLinks.ts';
 import {createWidget,minimizeWidgetInstance,nextInstanceNumber,restoreWidgetInstance,toggleGroupCollapsed,type WidgetInstance,type Workspace,type ScheduleEntry} from './workspaces.ts';
 import {widgetCatalog,widgetTypes,type WidgetType} from './widgetCatalog.ts';
 import {checkedNoteTags,createNoteDocument,NOTE_DOCUMENT_LIMIT,NOTE_DOCUMENT_TOTAL_LIMIT,NOTE_TAG_LENGTH_LIMIT,NOTE_TAG_LIMIT,updatedNoteDocument} from './noteDocuments.ts';
@@ -169,7 +170,7 @@ export function layoutFingerprint(workspace:Workspace):string {
 }
 export function layoutContext(workspace:Workspace,width:number,height:number) {
   return {canvas:{width,height,padding:20},widgets:workspace.widgets.map(w=>({
-    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,
+    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,
     minimumWidth:Math.max(widgetCatalog[w.type].minWidth,w.appPanelOpen?w.appMinWidth??0:0),
     minimumHeight:Math.max(widgetCatalog[w.type].minHeight,w.appPanelOpen?w.appMinHeight??0:0),
   }))};
@@ -1098,6 +1099,7 @@ export function applyAssistantWidgetActions(workspace:Workspace,actions:Assistan
       for(const id of action.ids){const type=id as WidgetType,widget=createWidget(type);if(action.title!==undefined)widget.title=action.title.trim();if(action.text!==undefined){widget.text=action.text;if(type==='notes')widget.noteDocuments=updatedNoteDocument(widget.noteDocuments,widget.activeNoteDocumentId,{text:action.text,title:widget.title})}if(type==='notes'&&action.title!==undefined)widget.noteDocuments=updatedNoteDocument(widget.noteDocuments,widget.activeNoteDocumentId,{title:widget.title});widget.instanceNumber=nextInstanceNumber(type,widgets);widget.placement=constrainPlacement(type,nextPlacement(type,widgets,width),width,{},height);if(type==='group'){const groupId=crypto.randomUUID();widget.groupId=groupId;groups.push({id:groupId,name:action.title?.trim()??'',shortcuts:[],widgets:[],expanded:false})}widgets.push(widget)}
       next={...next,widgets,groups};continue;
     }
+    if(action.type==='minimize'||action.type==='restore'){let changed=next.widgets;for(const id of action.ids)changed=setLinkedWidgetCompact(changed,id,action.type==='restore',width,height);if(changed.some((widget,index)=>widget!==next.widgets[index]))next={...next,widgets:changed};continue}
     const ids=new Set(action.ids);
     if(action.type==='edit_widget'&&action.title!==undefined){const groupIds=new Set(next.widgets.filter(widget=>ids.has(widget.id)&&widget.type==='group'&&widget.groupId).map(widget=>widget.groupId!));if(groupIds.size)next={...next,groups:next.groups.map(group=>groupIds.has(group.id)?{...group,name:action.title!.trim()}:group)}}
     const widgets=next.widgets.map(widget=>{
@@ -1258,6 +1260,7 @@ export function validateLayout(workspace:Workspace,items:LayoutItem[],width:numb
     if([item.x,item.y,item.width,item.height].some(n=>!Number.isSafeInteger(n))||item.x<0||item.y<0||item.width<minimumWidth||item.height<minimumHeight||item.width>3000||item.height>3000||item.x+item.width>width-20||item.y+item.height>height-20)throw new Error('The proposed layout does not fit the canvas or widget minimum sizes. Try requesting a different arrangement.');
   }
   const rectangles=[...items,...workspace.widgets.filter(w=>w.minimized).map(w=>({...w.placement,id:w.id}))];
+  for(const widget of workspace.widgets){if(!widget.linkedWidgetId||!widget.linkedWidgetSide)continue;const other=workspace.widgets.find(peer=>peer.id===widget.linkedWidgetId&&peer.linkedWidgetId===widget.id),first=rectangles.find(rect=>rect.id===widget.id),second=rectangles.find(rect=>rect.id===other?.id);if(!other||!first||!second)continue;const desired=adjacentWidget(first,second,widget.linkedWidgetSide);if(second.x!==desired.x||second.y!==desired.y)throw new Error('Linked widgets must stay together. Unlink them or request a different layout.');}
   for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++){
     const a=rectangles[i],b=rectangles[j];
     if(a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y)throw new Error('The proposed layout overlaps widgets. Nothing was changed. Try a different arrangement.');

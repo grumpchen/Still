@@ -1,17 +1,20 @@
 import {useState,type DragEvent} from 'react';
+import GroupPicker from './GroupPicker.tsx';
+import type {WidgetPreset} from './domain/presets.ts';
 import {widgetCatalog,widgetTypes} from './domain/widgetCatalog.ts';
 import {Icon} from './Icon.tsx';
 import {groupWidgetEntry,type SavedGroup,type GroupWidgetEntry} from './domain/workspaces.ts';
 import {shortcut,reorderShortcuts,type WebShortcut} from './domain/webShortcuts.ts';
-import {useT} from './localization.tsx';
+import {useT,useLocale} from './localization.tsx';
 
 export type GroupEditMode='link'|'widget'|undefined;
-interface Props {group:SavedGroup;update:(patch:Partial<Omit<SavedGroup,'id'>>)=>void;openLink?:(link:WebShortcut)=>void;openWidget?:(entry:GroupWidgetEntry)=>void;initialMode?:GroupEditMode;showNameField?:boolean}
+interface Props {presets?:WidgetPreset[];group:SavedGroup;update:(patch:Partial<Omit<SavedGroup,'id'>>)=>void;openLink?:(link:WebShortcut)=>void;openWidget?:(entry:GroupWidgetEntry)=>void;initialMode?:GroupEditMode;showNameField?:boolean}
 const emptyLink=():WebShortcut=>({id:crypto.randomUUID(),name:'',url:'',icon:''});
-export default function GroupEditor({group,update,openLink,openWidget,initialMode,showNameField=true}:Props){
- const t=useT();
+export default function GroupEditor({group,update,openLink,openWidget,initialMode,showNameField=true,presets}:Props){
+ const t=useT(),cn=useLocale()==='zh-CN';
  const [link,setLink]=useState<WebShortcut|null>(()=>initialMode==='link'?emptyLink():null);
- const [entry,setEntry]=useState<GroupWidgetEntry|null>(()=>initialMode==='widget'?groupWidgetEntry({type:'notes'}):null);
+ const [entry,setEntry]=useState<GroupWidgetEntry|null>(null);
+ const [picker,setPicker]=useState(initialMode==='widget');
  const [error,setError]=useState('');
  const [dragged,setDragged]=useState<string|null>(null);
  function editLink(item?:WebShortcut){setEntry(null);setLink(item?{...item}:emptyLink());setError('')}
@@ -37,17 +40,22 @@ export default function GroupEditor({group,update,openLink,openWidget,initialMod
    <div className="form-actions"><button type="button" onClick={cancel}>{t('cancel')}</button><button type="submit" className="primary">{link?t('saveLink'):t('saveWidget')}</button></div>
   </form>:<>
    <div className="group-items">
-    {group.shortcuts.map(item=><div className={'group-item'+(dragged===`link:${item.id}`?' is-dragging':'')} key={item.id} draggable onDragStart={event=>dragStart(event,'link',item.id)} onDragEnd={dragEnd} onDragOver={event=>event.preventDefault()} onDrop={event=>dropLink(event,item)}>
-     <button className="group-open" title={item.url} aria-label={t('openInBrowser')+' '+item.name} onClick={()=>openLink?.(item)}><span className="group-icon">{item.icon}</span><span>{item.name}<small>{t('openInBrowser')} ↗</small></span></button>
-     <div className="group-item-actions"><button aria-label={t('edit')+' '+item.name} onClick={()=>editLink(item)}>✎</button><button aria-label={t('remove')+' '+item.name+' '+t('fromGroup')} onClick={()=>update({shortcuts:group.shortcuts.filter(s=>s.id!==item.id)})}>×</button></div>
-    </div>)}
+    {group.widgets.length>0&&<section className="group-section" aria-label={cn?'组件':'Widgets'}><div className="group-section-items">
     {group.widgets.map(item=><div className={'group-item group-item-widget '+(item.kind==='collected'?'group-item-collected':'')+(dragged===`widget:${item.id}`?' is-dragging':'')} key={item.id} draggable onDragStart={event=>dragStart(event,'widget',item.id)} onDragEnd={dragEnd} onDragOver={event=>event.preventDefault()} onDrop={event=>dropWidget(event,item)}>
-     <button className="group-open" aria-label={item.kind==='collected'?t('restoreToWorkspace')+' '+item.name:t('addFromGroup')+' '+item.name} onClick={()=>openWidget?.(item)}>{item.kind==='collected'?(item.instance?.appIconData?<img className="group-icon group-icon-image" src={item.instance.appIconData} alt=""/>:<span className="group-icon"><Icon name={widgetCatalog[item.type].icon}/></span>):<span className="group-icon">{item.icon}</span>}<span>{item.name}<small>{item.kind==='collected'?t('restoreThisWidget'):t('newWidgetFromGroup')+' '+t('widget_'+item.type)}</small></span></button>
+     <button className="group-open" aria-label={item.kind==='collected'?t('restoreToWorkspace')+' '+item.name:t('addFromGroup')+' '+item.name} onClick={()=>openWidget?.(item)}>{item.kind==='collected'?(item.instance?.appIconData?<img className="group-icon group-icon-image" src={item.instance.appIconData} alt=""/>:<span className="group-icon"><Icon name={widgetCatalog[item.type].icon}/></span>):item.iconData?<img className="group-icon group-icon-image" src={item.iconData} alt=""/>:<span className="group-icon">{item.icon}</span>}<span>{item.name}<small>{item.kind==='collected'?t('restoreThisWidget'):t('newWidgetFromGroup')+' '+t('widget_'+item.type)}</small></span></button>
      <div className="group-item-actions">{item.kind!=='collected'&&<><button aria-label={t('edit')+' '+item.name} onClick={()=>editWidget(item)}>✎</button><button aria-label={t('remove')+' '+item.name+' '+t('fromGroup')} onClick={()=>update({widgets:group.widgets.filter(s=>s.id!==item.id)})}>×</button></>}</div>
     </div>)}
+    </div></section>}
+    {group.shortcuts.length>0&&<section className="group-section group-links-section" aria-label={cn?'链接':'Links'}><h3>{cn?'链接':'Links'}</h3><div className="group-section-items">
+    {group.shortcuts.map(item=><div className={'group-item'+(dragged===`link:${item.id}`?' is-dragging':'')} key={item.id} draggable onDragStart={event=>dragStart(event,'link',item.id)} onDragEnd={dragEnd} onDragOver={event=>event.preventDefault()} onDrop={event=>dropLink(event,item)}>
+     <button className="group-open" title={item.url} aria-label={(cn?'使用默认浏览器打开 ':'Open in default browser ')+item.name} onClick={()=>openLink?.(item)}><span className="group-icon">{item.icon}</span><span>{item.name}<small>{cn?'使用默认浏览器打开':'Open in default browser'} ↗</small></span></button>
+     <div className="group-item-actions"><button aria-label={t('edit')+' '+item.name} onClick={()=>editLink(item)}>✎</button><button aria-label={t('remove')+' '+item.name+' '+t('fromGroup')} onClick={()=>update({shortcuts:group.shortcuts.filter(s=>s.id!==item.id)})}>×</button></div>
+    </div>)}
+    </div></section>}
     {!group.shortcuts.length&&!group.widgets.length&&<p className="group-empty">{t('emptyGroupHelp')}</p>}
    </div>
-   <div className="group-add-actions"><button className="group-add" onClick={()=>editWidget()}>+ {t('addWidget')}</button><button className="group-add" onClick={()=>editLink()}>+ {t('addLink')}</button></div>
+   <div className="group-add-actions"><button className="group-add" onClick={()=>setPicker(true)}>+ {t('addWidget')}</button><button className="group-add" onClick={()=>editLink()}>+ {t('addLink')}</button></div>
   </>}
+  {picker&&<GroupPicker presets={presets} close={()=>setPicker(false)} add={item=>{update({widgets:[...group.widgets,item]});setPicker(false)}}/>}
  </div>;
 }

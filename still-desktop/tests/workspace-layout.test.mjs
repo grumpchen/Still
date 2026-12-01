@@ -220,3 +220,25 @@ test('choosing a layout temporarily disables canvas scrolling until layout mode 
   assert.notEqual(app.window.document.querySelector('.canvas-overview'),null,'the workspace map returns after layout mode closes');
  }finally{await app.cleanup()}
 });
+
+test('link add-on attaches a chosen side and moves, minimizes and restores both widgets',async()=>{
+ const first=createWidget('notes'),second=createWidget('desmos');first.id='linked-notes';second.id='linked-calculator';first.title='Notes A';second.title='Calculator B';first.placement={...first.placement,x:50,y:50};second.placement={...second.placement,x:650,y:50};
+ const app=await setup([first,second]);
+ try{
+  const click=async node=>{assert.ok(node);await act(async()=>node.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})))};
+  await click(app.window.document.querySelector('#widget-linked-notes .widget-customize-control'));
+  await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Link widgets')));
+  await click([...app.window.document.querySelectorAll('.link-widget-dialog button')].find(node=>node.textContent.includes('Calculator B')));
+  await click([...app.window.document.querySelectorAll('.link-widget-directions button')].find(node=>node.textContent==='Right'));
+  let a=app.currentState.widgets.find(w=>w.id===first.id),b=app.currentState.widgets.find(w=>w.id===second.id);
+  assert.equal(a.linkedWidgetId,b.id);assert.equal(b.linkedWidgetId,a.id);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  const header=app.window.document.querySelector('#widget-linked-notes .widget-move');
+  await act(async()=>header.dispatchEvent(app.pointer('pointerdown',100,100)));
+  await act(async()=>header.dispatchEvent(app.pointer('pointerup',130,120)));
+  a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.placement.x,80);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  await click(app.window.document.querySelector('#widget-linked-notes [aria-label="Minimize Notes A"]'));
+  a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,true);assert.equal(b.minimized,true);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  const compact=app.window.document.querySelector('#widget-linked-notes .widget-minimized-button');await act(async()=>compact.dispatchEvent(new app.window.MouseEvent('dblclick',{bubbles:true})));
+  a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,false);assert.equal(b.minimized,false);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+ }finally{await app.cleanup()}
+});

@@ -122,13 +122,21 @@ fn installed_shortcuts()->Result<Vec<(String,PathBuf,bool)>,String>{
  for root in shortcut_roots(){app_files(&root,0,&mut remaining,"lnk",&mut files)}
  files.sort_by_key(|path|path.to_string_lossy().to_lowercase());
  let mut seen=HashSet::new();let mut result=Vec::new();
- for path in files.into_iter().take(500){
-  let Some((target,args,_))=crate::app_panel::shortcut_target(&path) else{continue};
-  let key=shortcut_identity(&target,&args);if !seen.insert(key){continue}
-  let target_text=target.to_string_lossy().into_owned();
-  let profile_shortcut=target.file_name().is_some_and(|name|name.to_string_lossy().eq_ignore_ascii_case("chrome.exe"))&&has_chrome_profile_argument(&args);
-  let name=if profile_shortcut{path.file_stem().map(|name|name.to_string_lossy().into_owned())}else{version_name(&target_text).filter(|name|!name.is_empty())}.or_else(||path.file_stem().map(|name|name.to_string_lossy().into_owned())).unwrap_or_else(||"Application".into());
-  result.push((name,path,args.trim().is_empty()));
+ for path in files{
+  if result.len()>=500{break}
+  let resolved=crate::app_panel::shortcut_target(&path);
+  let model_id=crate::app_panel::shortcut_user_model_id(&path).filter(|id|!id.trim().is_empty());
+  let (key,name,plain_launch)=if let Some((target,args,_))=resolved{
+   let target_text=target.to_string_lossy().into_owned();
+   let profile_shortcut=target.file_name().is_some_and(|name|name.to_string_lossy().eq_ignore_ascii_case("chrome.exe"))&&has_chrome_profile_argument(&args);
+   let name=if profile_shortcut{path.file_stem().map(|name|name.to_string_lossy().into_owned())}else{version_name(&target_text).filter(|name|!name.is_empty())}.or_else(||path.file_stem().map(|name|name.to_string_lossy().into_owned())).unwrap_or_else(||"Application".into());
+   (shortcut_identity(&target,&args),name,args.trim().is_empty())
+  }else if let Some(id)=model_id{
+   // Packaged apps often have an AppUserModelID but no filesystem EXE target.
+   let name=path.file_stem().map(|name|clean_name(&name.to_string_lossy())).filter(|name|!name.is_empty()).unwrap_or_else(||"Application".into());
+   (format!("aumid:{}",id.to_lowercase()),name,true)
+  }else{continue};
+  if seen.insert(key){result.push((name,path,plain_launch));}
  }
  result.sort_by(|a,b|a.0.to_lowercase().cmp(&b.0.to_lowercase()));Ok(result)
 }
@@ -218,7 +226,7 @@ pub async fn app_picker_launch_installed(app:AppHandle,webview:Webview,id:String
    .get(&id).cloned().ok_or("Refresh the installed app list and choose again")?;
   let (path,entry)=crate::dropped_files::classify(&path)?;
   let is_shortcut=path.extension().is_some_and(|ext|ext.eq_ignore_ascii_case("lnk"));
-  let valid=if is_shortcut{crate::app_panel::expected_executable(&path).is_some()}
+  let valid=if is_shortcut{crate::app_panel::expected_executable(&path).is_some()||crate::app_panel::shortcut_user_model_id(&path).is_some()}
    else{registered_chrome().as_ref()==Some(&path)||downloads_root().is_some_and(|root|path.starts_with(root))};
   if entry.kind!="app"||!valid{
    return Err("This installed app shortcut is no longer available.".into())

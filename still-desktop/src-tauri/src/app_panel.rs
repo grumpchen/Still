@@ -56,6 +56,7 @@ fn launch_arguments(executable:&Path,args:&str,default_profile:Option<&str>)->St
   let arguments=format!("{}{}",args.trim(),profile).trim().to_owned();
   if has_new_window_argument(&arguments){arguments}else{format!("{arguments} --new-window").trim().to_owned()}
  }
+ else if executable.file_name().is_some_and(|n|n.to_string_lossy().eq_ignore_ascii_case("firefox.exe")){if has_new_window_argument(args){args.to_owned()}else{format!("{} --new-window",args.trim()).trim().to_owned()}}
  else{args.to_owned()}
 }
 fn profile_arguments_string(arguments:&[String])->String{
@@ -273,7 +274,7 @@ pub(crate) fn shortcut_target(path:&Path)->Option<(PathBuf,String,Option<PathBuf
  let directory=(end>0).then(||PathBuf::from(std::ffi::OsString::from_wide(&directory[..end])));
  Some((target,from_wide(&args),directory))
 }}
-fn shortcut_user_model_id(path:&Path)->Option<String>{
+pub(crate) fn shortcut_user_model_id(path:&Path)->Option<String>{
  if !path.extension().is_some_and(|extension|extension.eq_ignore_ascii_case("lnk")){return None}
  let _com=Com::initialize();unsafe{
   let link:IShellLinkW=CoCreateInstance(&ShellLink,None,CLSCTX_INPROC_SERVER).ok()?;
