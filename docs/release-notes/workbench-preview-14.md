@@ -22,4 +22,6 @@ This preview includes all accumulated workbench changes since Preview 12:
 
 - Appearance now offers dark and light static wallpapers or a transparent background, with Solid or Transparent widget material. The light wallpaper uses a soft gray abstract design.
 
+- Moved system volume closer to the center of the top bar and slimmed its slider track.
+
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.
