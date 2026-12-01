@@ -7,10 +7,10 @@ export type FileKind='pdf'|'image'|'media'|'document';
 export type PresetType=Exclude<WidgetType,'group'>;
 export type GenericPresetType=Exclude<PresetType,'files'|'apps'>;
 export interface PresetScheduleEntry {id:string;day:number;time:string;title:string;location:string}
-export type WidgetPreset={id:string;type:'files';name:string;resourceKind?:'folder';folderSourceId:string;folderName:string;fileNotes?:Record<string,string>;remaining?:number;clockPluginEnabled?:boolean}
- |{id:string;type:'files';name:string;resourceKind:'document';fileSourceId:string;fileName:string;fileKind:FileKind;fileNotes?:Record<string,string>;remaining?:number;clockPluginEnabled?:boolean}
- |{id:string;type:'apps';name:string;appSourceId:string;appName:string;iconData?:string;remaining?:number;clockPluginEnabled?:boolean}
- |{id:string;type:GenericPresetType;name:string;text?:string;sourceWidgetId?:string;noteDocuments?:NoteDocument[];activeNoteDocumentId?:string;noteFont?:'sans'|'serif'|'mono';noteFontSize?:number;remaining?:number;schedule?:PresetScheduleEntry[];calendarEvents?:StudyCalendarEvent[];clockPluginEnabled?:boolean};
+export type WidgetPreset={id:string;type:'files';name:string;resourceKind?:'folder';folderSourceId:string;folderName:string;fileNotes?:Record<string,string>;remaining?:number;clockPluginEnabled?:boolean;aiPluginEnabled?:boolean}
+ |{id:string;type:'files';name:string;resourceKind:'document';fileSourceId:string;fileName:string;fileKind:FileKind;fileNotes?:Record<string,string>;remaining?:number;clockPluginEnabled?:boolean;aiPluginEnabled?:boolean}
+ |{id:string;type:'apps';name:string;appSourceId:string;appName:string;iconData?:string;remaining?:number;clockPluginEnabled?:boolean;aiPluginEnabled?:boolean}
+ |{id:string;type:GenericPresetType;name:string;text?:string;sourceWidgetId?:string;noteDocuments?:NoteDocument[];activeNoteDocumentId?:string;noteFont?:'sans'|'serif'|'mono';noteFontSize?:number;remaining?:number;schedule?:PresetScheduleEntry[];calendarEvents?:StudyCalendarEvent[];clockPluginEnabled?:boolean;aiPluginEnabled?:boolean};
 export function fileKind(value:unknown):value is FileKind{return value==='pdf'||value==='image'||value==='media'||value==='document'}
 export function fileName(value:unknown):value is string{return typeof value==='string'&&value.length>0&&value.length<=260&&!/[\\/\x00-\x1f]/.test(value)&&value!=='.'&&value!=='..'}
 function checkedIconData(value:unknown):string|undefined{return typeof value==='string'&&value.length<=32*1024&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(value)?value:undefined}
@@ -27,20 +27,21 @@ export function widgetPreset(value:WidgetPreset):WidgetPreset {
  if(value.remaining!==undefined&&(typeof value.remaining!=='number'||!Number.isFinite(value.remaining)||value.remaining<0||value.remaining>31536000))throw new Error('Use a valid saved timer duration.');
  const remaining=value.remaining===undefined?{}:{remaining:Math.ceil(value.remaining)};
  const clockPluginEnabled=value.clockPluginEnabled===true?true:undefined;
+ const aiPluginEnabled=value.aiPluginEnabled===true?true:undefined;
  if(value.type==='files'){
   if(value.resourceKind==='document'){
    if(typeof value.fileSourceId!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(value.fileSourceId))throw new Error('Choose a file for this saved shortcut.');
    if(!fileName(value.fileName)||!fileKind(value.fileKind))throw new Error('Use a supported file shortcut.');
-   return{id:value.id,type:'files',resourceKind:'document',name,fileSourceId:value.fileSourceId,fileName:value.fileName,fileKind:value.fileKind,...(value.fileNotes?{fileNotes:checkedFileNotes(value.fileNotes)}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+   return{id:value.id,type:'files',resourceKind:'document',name,fileSourceId:value.fileSourceId,fileName:value.fileName,fileKind:value.fileKind,...(value.fileNotes?{fileNotes:checkedFileNotes(value.fileNotes)}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
   }
   if(value.resourceKind!==undefined&&value.resourceKind!=='folder')throw new Error('Use a folder or file shortcut.');
   if(typeof value.folderSourceId!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(value.folderSourceId))throw new Error('Choose a folder for this saved Files widget.');
-  return{id:value.id,type:'files',...(value.resourceKind==='folder'?{resourceKind:'folder' as const}:{}),name,folderSourceId:value.folderSourceId,folderName:typeof value.folderName==='string'?value.folderName.slice(0,200):'Selected folder',...(value.fileNotes?{fileNotes:checkedFileNotes(value.fileNotes)}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+  return{id:value.id,type:'files',...(value.resourceKind==='folder'?{resourceKind:'folder' as const}:{}),name,folderSourceId:value.folderSourceId,folderName:typeof value.folderName==='string'?value.folderName.slice(0,200):'Selected folder',...(value.fileNotes?{fileNotes:checkedFileNotes(value.fileNotes)}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
  }
  if(value.type==='apps'){
   if(typeof value.appSourceId!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(value.appSourceId)||!fileName(value.appName))throw new Error('Choose an application shortcut before saving this Apps widget.');
    const iconData=checkedIconData(value.iconData);
-   return{id:value.id,type:'apps',name,appSourceId:value.appSourceId,appName:value.appName,...(iconData?{iconData}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+   return{id:value.id,type:'apps',name,appSourceId:value.appSourceId,appName:value.appName,...(iconData?{iconData}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
  }
  if(value.type==='notes'||value.type==='ai'){
   if(value.text!==undefined&&(typeof value.text!=='string'||value.text.length>2*1024*1024))throw new Error('Use valid saved text.');
@@ -50,31 +51,31 @@ export function widgetPreset(value:WidgetPreset):WidgetPreset {
   const sourceWidgetId=value.type==='notes'&&typeof value.sourceWidgetId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(value.sourceWidgetId)?value.sourceWidgetId:undefined;
   const noteFont=value.type==='notes'&&(value.noteFont==='serif'||value.noteFont==='mono'||value.noteFont==='sans')?value.noteFont:undefined;
   const noteFontSize=value.type==='notes'&&typeof value.noteFontSize==='number'&&Number.isFinite(value.noteFontSize)?Math.max(12,Math.min(28,Math.round(value.noteFontSize/2)*2)):undefined;
-  return{id:value.id,type:value.type,name,...(active?{text:active.text,noteDocuments:docs,activeNoteDocumentId:active.id}:value.text===undefined?{}:{text:value.text}),...(sourceWidgetId?{sourceWidgetId}:{}),...(noteFont?{noteFont}:{}),...(noteFontSize?{noteFontSize}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+  return{id:value.id,type:value.type,name,...(active?{text:active.text,noteDocuments:docs,activeNoteDocumentId:active.id}:value.text===undefined?{}:{text:value.text}),...(sourceWidgetId?{sourceWidgetId}:{}),...(noteFont?{noteFont}:{}),...(noteFontSize?{noteFontSize}:{}),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
  }
  if(value.type==='focus'){
-  return{id:value.id,type:value.type,name,...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+  return{id:value.id,type:value.type,name,...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
  }
- if(value.type==='timetable')return{id:value.id,type:'timetable',name,schedule:savedSchedule(value.schedule),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
- if(value.type==='calendar')return{id:value.id,type:'calendar',name,calendarEvents:checkedCalendarEvents(value.calendarEvents),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
- if(value.type==='desmos')return{id:value.id,type:'desmos',name,...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{})};
+ if(value.type==='timetable')return{id:value.id,type:'timetable',name,schedule:savedSchedule(value.schedule),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
+ if(value.type==='calendar')return{id:value.id,type:'calendar',name,calendarEvents:checkedCalendarEvents(value.calendarEvents),...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
+ if(value.type==='desmos')return{id:value.id,type:'desmos',name,...remaining,...(clockPluginEnabled?{clockPluginEnabled}:{}),...(aiPluginEnabled?{aiPluginEnabled}:{})};
  throw new Error('Choose a supported widget.');
 }
 export function presetFromWidget(widget:WidgetInstance):WidgetPreset {
  const id=crypto.randomUUID(),name=widget.title.trim()||widgetCatalog[widget.type].name;
  const remaining=widget.end?Math.max(0,Math.ceil((widget.end-Date.now())/1000)):widget.remaining;
  if(widget.type==='files'){
-  if(widget.fileKey&&widget.fileName&&widget.fileKind)return widgetPreset({id,type:'files',resourceKind:'document',name,fileSourceId:widget.fileKey,fileName:widget.fileName,fileKind:widget.fileKind,fileNotes:widget.fileNotes,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled});
-  if(widget.folderKey||widget.folderName)return widgetPreset({id,type:'files',name,folderSourceId:widget.folderKey||widget.id,folderName:widget.folderName||'Selected folder',fileNotes:widget.fileNotes,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled});
+  if(widget.fileKey&&widget.fileName&&widget.fileKind)return widgetPreset({id,type:'files',resourceKind:'document',name,fileSourceId:widget.fileKey,fileName:widget.fileName,fileKind:widget.fileKind,fileNotes:widget.fileNotes,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled,aiPluginEnabled:widget.aiPluginEnabled});
+  if(widget.folderKey||widget.folderName)return widgetPreset({id,type:'files',name,folderSourceId:widget.folderKey||widget.id,folderName:widget.folderName||'Selected folder',fileNotes:widget.fileNotes,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled,aiPluginEnabled:widget.aiPluginEnabled});
   throw new Error('Choose a folder or file before saving this Files widget.');
  }
  if(widget.type==='apps'){
   if(!widget.appKey||!widget.appName)throw new Error('Choose an application shortcut before saving this Apps widget.');
-   return widgetPreset({id,type:'apps',name,appSourceId:widget.appKey,appName:widget.appName,iconData:widget.appIconData,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled});
+   return widgetPreset({id,type:'apps',name,appSourceId:widget.appKey,appName:widget.appName,iconData:widget.appIconData,...(widget.clockPluginEnabled?{remaining}:{}),clockPluginEnabled:widget.clockPluginEnabled,aiPluginEnabled:widget.aiPluginEnabled});
  }
  if(widget.type==='group')throw new Error('Groups are already saved in the widget tray.');
  return widgetPreset({id,type:widget.type,name,
-  ...(widget.clockPluginEnabled?{clockPluginEnabled:true}:{}),
+  ...(widget.clockPluginEnabled?{clockPluginEnabled:true}:{}),...(widget.aiPluginEnabled?{aiPluginEnabled:true}:{}),
   ...(widget.type==='notes'||widget.type==='ai'?{text:widget.text}:{}),
   ...(widget.type==='notes'?{sourceWidgetId:widget.id,noteFont:widget.noteFont,noteFontSize:widget.noteFontSize,noteDocuments:widget.noteDocuments,activeNoteDocumentId:widget.activeNoteDocumentId}:{}),
   ...(widget.type==='focus'||widget.clockPluginEnabled?{remaining}:{}),

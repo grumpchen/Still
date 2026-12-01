@@ -1,5 +1,5 @@
 import {expandedCanvasDimensions,reconcileWidgetOverlap} from './domain/widgetOverlap.ts';
-import {applyDefaultsToNewWidgets,setTypeAddon} from './domain/widgetTypeAddons.ts';
+import {applyDefaultsToNewWidgets,setTypeAddon,widgetTypeAddonCatalog} from './domain/widgetTypeAddons.ts';
 import TopbarActivity,{TopbarAiButton} from './TopbarActivity.tsx';
 import { useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react';
 import { createWidgetFromPreset,createWidgetFromGroupEntry,openSavedGroup,updateSavedGroup,saveGroupName,collectWidgetIntoGroup,restoreCollectedWidget,transferWidgetInstance,deleteSavedGroup,savedGroupHasContents,stackWorkspaceWidgets, createInitialState, nextInstanceNumber, createWidget, createWorkspace, duplicateWorkspace, migratePreview, parseState, workspaceName, widgetTypes, checkedAppIconData,workspaceHasFinishedTimer,createGlobalWorkspaceLayout,cloneGlobalWorkspaceLayout,MAX_GLOBAL_LAYOUTS,type GlobalWorkspaceLayout,type WorkspaceState, type WidgetType, type WidgetInstance,type SavedGroup,type GroupWidgetEntry,type SidebarPlugin,type WidgetTagColor } from './domain/workspaces.ts';
@@ -710,6 +710,8 @@ export default function App(){
     if((initialWorkspace.role==='dashboard'||initialWorkspace.role==='library')&&actions.some(action=>['add_widget','open_saved','remove_widget','minimize','restore'].includes(action.type)))throw new Error(translate(initial.locale,initialWorkspace.role==='dashboard'?'dashboardModulesImmutable':'libraryModulesFixed'));
     const initialTray=assistantTrayItems(initial.presets,initialWorkspace.groups);
     const workspaceChoices=initial.workspaces.map(item=>({id:item.id,name:item.name}));validateAssistantActions(initialWorkspace,actions,initialTray,workspaceChoices);validateAssistantActionIntent(prompt,initialWorkspace,actions,initialTray,workspaceChoices,selectedIds);
+    const addonScopeAction=actions.find(action=>action.type==='set_widget_addon_scope');
+    if(addonScopeAction){if(actions.length!==1||addonScopeAction.scope!=='all'||addonScopeAction.plugin!=='all'||addonScopeAction.enabled!==false)throw new Error('Remove all widget add-ons as a single operation. Nothing was changed.');let next=initial;for(const addon of widgetTypeAddonCatalog)next=setTypeAddon(next,'all',addon,false);undo.current=initial;setState(next);return initial.locale==='zh-CN'?'已从所有组件类型和工作区移除全部插件；现有组件的锁定状态已保留。':'Removed all add-ons from every widget type across workspaces. Existing widget lock states were preserved.';}
     const removeWidgetAction=actions.find(action=>action.type==='remove_widget');
     if(removeWidgetAction&&actions.length===1)return removeAssistantWidgetIds(workspaceId,removeWidgetAction.ids);
     if(removeWidgetAction&&removeWidgetAction.ids.some(id=>initialWorkspace.widgets.find(widget=>widget.id===id)?.type==='apps'))throw new Error('Removing an Apps widget must be the only action so formā can safely close its native window first. Nothing was changed.');

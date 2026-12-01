@@ -42,7 +42,7 @@ export interface WidgetInstance {
   tagColor:WidgetTagColor|null;
   taskStatus:WidgetTaskStatus|null;
   relaunchOverride:WidgetRelaunchOverride;
-  clockPluginEnabled:boolean;
+  clockPluginEnabled:boolean;aiPluginEnabled:boolean;
   pinPluginEnabled:boolean;pinned:boolean;
   lockPluginEnabled:boolean;locked:boolean;
   noteFont:'sans'|'serif'|'mono';noteFontSize:number;notesStickyMode?:boolean;
@@ -92,12 +92,12 @@ export interface WorkspaceState {
 export function createWidget(type: WidgetType): WidgetInstance {
   const id=crypto.randomUUID(),initialText='A clear space, a clear mind.\n\nStart with one important thing.\nLeave room for a new idea.',initialNote=createNoteDocument();initialNote.text=initialText;
   return { id, type, instanceNumber:1, title:'', tagColor:null,taskStatus:null, relaunchOverride:'follow', span: type === 'ai' ? 2 : 1,
-    clockPluginEnabled:false,pinPluginEnabled:false,pinned:false,lockPluginEnabled:false,locked:false,noteFont:'sans',noteFontSize:14,noteDocuments:type==='notes'?[initialNote]:[],activeNoteDocumentId:type==='notes'?initialNote.id:'',flashcardDecks:[],notesLibraryKey:null,fileNotes:{},fileReadingStatus:{},text: type === 'notes' ? initialText : '',
+    clockPluginEnabled:false,aiPluginEnabled:false,pinPluginEnabled:false,pinned:false,lockPluginEnabled:false,locked:false,noteFont:'sans',noteFontSize:14,noteDocuments:type==='notes'?[initialNote]:[],activeNoteDocumentId:type==='notes'?initialNote.id:'',flashcardDecks:[],notesLibraryKey:null,fileNotes:{},fileReadingStatus:{},text: type === 'notes' ? initialText : '',
     remaining: 1500, end: null, placement:placement(type,null), shortcuts:[], schedule:[],groupId:null,folderKey:null,fileKey:null,appKey:null,appPanelOpen:false,appReuseExisting:false,deepTutorUrl:DEFAULT_DEEP_TUTOR_URL,browserUrl:GOOGLE_URL,
     minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[] };
 }
 const MINIMIZED_WIDTH=136,MINIMIZED_HEIGHT=42;
-const GROUP_COLLAPSED_WIDTH=280,GROUP_COLLAPSED_HEIGHT=43;
+const GROUP_COLLAPSED_WIDTH=400,GROUP_COLLAPSED_HEIGHT=43;
 function compactPlacement(value:unknown,canvasWidth=20020,canvasHeight=20020,compactWidth=MINIMIZED_WIDTH):Placement{
  const p=value&&typeof value==='object'?value as Partial<Placement>:{};
  const savedWidth=Number.isFinite(p.width)?Math.round(p.width!):compactWidth;
@@ -321,7 +321,7 @@ function parseGroupEntries(value:unknown):GroupWidgetEntry[]{
   const item=groupWidgetEntry({id:typeof v.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v.id)&&!ids.has(v.id)?v.id:undefined,type:v.type,name:v.name,icon:typeof v.icon==='string'?v.icon:undefined,iconData:typeof v.iconData==='string'?v.iconData:undefined});ids.add(item.id);return[item];
  }catch{return []}});
 }
-const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
+const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','aiPluginEnabled','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
 function persistentWidgetSnapshot(value:unknown):WidgetInstance {
  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid collected widget.');
  const source=value as Record<string,unknown>,filtered=Object.fromEntries(PERSISTED_WIDGET_FIELDS.filter(key=>key in source).map(key=>[key,source[key]]));
@@ -415,7 +415,7 @@ export function createWidgetFromGroupEntry(entry:GroupWidgetEntry,widgets:Widget
  widget.placement=at?placement(checked.type,{...widget.placement,...at}):nextPlacement(checked.type,widgets,width);return widget;
 }
 export function createWidgetFromPreset(preset:WidgetPreset,widgets:WidgetInstance[],at?:{x:number;y:number},width?:number):WidgetInstance {
- const checked=widgetPreset(preset),widget=createWidget(checked.type);widget.title=checked.name;widget.instanceNumber=nextInstanceNumber(checked.type,widgets);widget.clockPluginEnabled=checked.clockPluginEnabled===true;if(checked.remaining!==undefined)widget.remaining=checked.remaining;
+ const checked=widgetPreset(preset),widget=createWidget(checked.type);widget.title=checked.name;widget.instanceNumber=nextInstanceNumber(checked.type,widgets);widget.clockPluginEnabled=checked.clockPluginEnabled===true;widget.aiPluginEnabled=checked.aiPluginEnabled===true;if(checked.remaining!==undefined)widget.remaining=checked.remaining;
  if(checked.type==='files'&&checked.resourceKind==='document'){widget.fileKey=checked.fileSourceId;widget.fileName=checked.fileName;widget.fileKind=checked.fileKind;widget.fileNotes=checked.fileNotes??{}}
  else if(checked.type==='files'){widget.folderName=checked.folderName;widget.folderKey=checked.folderSourceId;widget.fileNotes=checked.fileNotes??{}}
   else if(checked.type==='apps'){widget.appKey=checked.appSourceId;widget.appName=checked.appName;widget.appIconData=checked.iconData}
@@ -489,7 +489,7 @@ function checkedWidget(value: unknown): WidgetInstance {
   const minimized=item.minimized===true&&restorePlacement!==null&&!legacyMinimizedGroup;
   const groupCollapsed=item.type==='group'&&(item.groupCollapsed===true||legacyMinimizedGroup);
   const groupExpandedPlacement=item.type==='group'?(checkedRestorePlacement('group',legacyMinimizedGroup?restorePlacement:item.groupExpandedPlacement)??(groupCollapsed?placement('group',{x:(item.placement as Placement|undefined)?.x,y:(item.placement as Placement|undefined)?.y}):null)):null;
-  const checkedPlacement=minimized?compactPlacement(item.placement,20000,20000,item.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):groupCollapsed?constrainGroupCollapsedPlacement(item.placement as Placement,20000,20000):item.type==='group'?constrainPlacement('group',placement('group',item.placement),20000,{},20000):placement(item.type as WidgetType,item.placement);
+  const checkedPlacement=minimized?compactPlacement(item.placement,20000,20000,item.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):groupCollapsed?constrainGroupCollapsedPlacement({...item.placement as Placement,width:groupExpandedPlacement?.width??widgetCatalog.group.width},20000,20000):item.type==='group'?constrainPlacement('group',placement('group',item.placement),20000,{},20000):placement(item.type as WidgetType,item.placement);
   if(checkedAppPanelOpen&&!minimized){if(appMinWidth!==undefined)checkedPlacement.width=Math.max(checkedPlacement.width,appMinWidth);if(appMinHeight!==undefined)checkedPlacement.height=Math.max(checkedPlacement.height,appMinHeight)}
   if (item.text !== undefined && typeof item.text !== 'string') throw new Error('Invalid note');
   const noteDocuments=item.type==='notes'?checkedNoteDocuments(item.noteDocuments,{id:`legacy-${item.id.slice(0,70)}`,title:typeof item.title==='string'?item.title:'',text:typeof item.text==='string'?item.text:defaults.text}):[];
@@ -500,7 +500,7 @@ function checkedWidget(value: unknown): WidgetInstance {
     tagColor:widgetTagColors.includes(item.tagColor as WidgetTagColor)?item.tagColor as WidgetTagColor:null,
     taskStatus:checkedWidgetTaskStatus(item.taskStatus),deepTutorUrl:(()=>{try{return checkedDeepTutorUrl(item.deepTutorUrl??defaults.deepTutorUrl)}catch{return defaults.deepTutorUrl}})(),browserUrl:item.type==='browser'&&typeof item.browserUrl==='string'?(()=>{try{return normalizeUrl(item.browserUrl)}catch{return defaults.browserUrl}})():defaults.browserUrl,
     relaunchOverride:item.relaunchOverride==='automatic'||item.relaunchOverride==='manual'?item.relaunchOverride:'follow',
-    clockPluginEnabled:item.clockPluginEnabled===true,
+    clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,
     pinPluginEnabled:item.pinPluginEnabled===true,pinned:item.pinPluginEnabled===true&&item.pinned===true,
     lockPluginEnabled:item.lockPluginEnabled===true,locked:item.lockPluginEnabled===true&&item.locked===true,
     notesStickyMode:item.type==='notes'&&item.notesStickyMode===true,

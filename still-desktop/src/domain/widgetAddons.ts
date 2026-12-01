@@ -22,6 +22,7 @@ const allWidgets=()=>true;
  * Feature behavior remains implemented by the widget and workspace modules.
  */
 export const widgetAddonCatalog:readonly WidgetAddonDefinition[]=[
+ {id:'ai',label:'aiAddon',addLabel:'addAiAddon',removeLabel:'removeAiAddon',icon:'ai',availableFor:allWidgets,isEnabled:widget=>widget.aiPluginEnabled,toggle:widget=>({aiPluginEnabled:!widget.aiPluginEnabled})},
  {
   id:'color-tag',label:'tagColor',addLabel:'addColorTagPlugin',removeLabel:'removeColorTagPlugin',icon:'stack',availableFor:allWidgets,
   isEnabled:widget=>widget.tagColor!==null,

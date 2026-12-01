@@ -653,6 +653,7 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
  box-shadow:inset 0 1px 0 rgba(255,255,255,.62),inset 1px 0 0 rgba(255,255,255,.18),inset -1px 0 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(25,27,26,.2);
  transition:--reflect-x .12s ease-out,--reflect-y .12s ease-out;
 }
+.app .canvas-card.group-collapsed>.card-head{border-radius:21px;border-bottom:0}
 .app .canvas-card>.card-head::after{
  content:"";
  position:absolute;

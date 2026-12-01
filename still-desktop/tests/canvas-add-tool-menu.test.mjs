@@ -20,10 +20,10 @@ test('choosing a tool adds it to the current workspace at the pointer',()=>{
  assert.match(canvas,/type==='apps'\?pickApp\(undefined,at,extent\):add\(type,at,extent\)/);
 });
 
-test('the add-tool menu lists every built-in widget type',()=>{
+test('the add-tool menu lists favorites and saved shortcuts',()=>{
  const menu=source('../src/AddToolContextMenu.tsx');
- assert.match(menu,/import \{widgetCatalog,widgetTypes,type WidgetType\} from '\.\/domain\/widgetCatalog\.ts'/);
- assert.match(menu,/widgetTypes\.map\(type=><button/);
+ assert.match(menu,/favorites\.map/);
+ assert.match(menu,/presets\.map\(preset=><button/);
  assert.match(menu,/<Icon name=\{widgetCatalog\[type\]\.icon\}\/>/);
  assert.match(menu,/t\('widget_'\+type\)/);
  assert.match(menu,/role="menu"/);
