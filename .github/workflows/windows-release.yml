@@ -44,7 +44,7 @@ jobs:
 
       - name: Focused AI Command, Files, assistant, canvas, and workspace tests
         working-directory: still-desktop
-        run: pnpm exec tsx --test --test-concurrency=1 tests/ai-command-widget.test.mjs tests/files-browse-layout.test.mjs tests/files-preview-lifecycle.test.mjs tests/assistant-sidebar.test.mjs tests/assistant.test.mjs tests/assistant-panel.test.mjs tests/assistant-fill-layout.test.mjs tests/widget-type-addons.test.mjs tests/canvas-add-tool-menu.test.mjs tests/minimize.test.mjs tests/linked-widgets.test.mjs tests/workspace-layout.test.mjs tests/favorites-edit-mode.test.mjs tests/group-picker-new.test.mjs tests/app-panel.test.mjs
+        run: pnpm exec tsx --test --test-concurrency=1 tests/ai-command-widget.test.mjs tests/files-browse-layout.test.mjs tests/files-preview-lifecycle.test.mjs tests/assistant-sidebar.test.mjs tests/assistant.test.mjs tests/assistant-panel.test.mjs tests/assistant-fill-layout.test.mjs tests/widget-type-addons.test.mjs tests/canvas-add-tool-menu.test.mjs tests/minimize.test.mjs tests/linked-widgets.test.mjs tests/workspace-layout.test.mjs tests/favorites-edit-mode.test.mjs tests/group-picker-new.test.mjs tests/app-panel.test.mjs tests/group-tray.test.mjs tests/external-url-permission.test.mjs
 
       - name: Rust tests
         working-directory: still-desktop/src-tauri

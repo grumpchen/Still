@@ -40,5 +40,8 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 - Group links appear below widgets and open in the Windows default browser. Add a widget opens a centered Apps and Favorites picker, including installed apps and saved favorites.
 - Chrome and Firefox can open another window when a matching app is already in formā. Other applications retain the existing already-open warning.
 - The installed-app scan includes packaged application shortcuts that expose a Windows app identifier. Store applications without a physical shortcut are not yet discoverable through AppsFolder enumeration.
+- Restoring an Apps widget collected in a Group now reconnects a unique matching app window if its collection marker was lost; when multiple windows match, formā asks you to attach the intended one.
+- Collapsed Groups now use the width of two minimized widgets and no longer gain extra width from the layered outline.
+- Added the Tauri permission that lets Group links open in the Windows default browser.
 
 AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.
