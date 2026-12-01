@@ -14,6 +14,6 @@ This preview includes all accumulated workbench changes since Preview 12:
 - Group entries can be reordered by dragging their cards. Stored widget entries use the same compact metallic appearance as minimized widgets.
 - Added Previous, Play/Pause, and Next controls to the top-bar Now Playing capsule, with consistently sized album artwork and Liquid Glass controls.
 - Workspace switching now shows each workspace's widgets immediately at their saved positions without an entrance animation.
-- Console add-on switches show mixed widget states with a split track and an off-position thumb; clicking a mixed Lock switch now clears the lock across its scope.
+- Console add-on switches show mixed widget states with a split track and an off-position thumb; clicking a mixed add-on switch now enables it across its scope. The new formā mark uses a square, wave-line icon, and Groups keep room for two minimized widgets when collapsed or minimized.
 
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.

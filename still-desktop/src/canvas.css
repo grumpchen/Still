@@ -8,6 +8,7 @@
 .canvas-app .workspace-tools{margin-bottom:8px;flex-shrink:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px}.canvas-app .workspace-tools button{padding:4px 8px;font-size:11px}.canvas-app .footer{margin-top:6px;flex-shrink:0;font-size:9px}
 .canvas-system{min-height:0;flex:1;display:flex;flex-direction:column;gap:8px;position:relative}
 .workspace-surface{display:flex;flex:1;min-height:0;flex-direction:column;animation:none!important;transition:none!important}.workspace-surface[hidden]{display:none}.workspace-surface .canvas-card,.workspace-surface>.library-home,.workspace-surface .dashboard-module{animation:none!important}
+.workspace-switching,.workspace-switching *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 .tray-disclosure{display:flex;align-items:center;gap:5px;flex-shrink:0;background:transparent;border:0;padding:0;border-radius:0}
 .tray-widget-button{display:flex;align-items:center;gap:6px;padding:4px 10px;min-height:32px;cursor:grab;border-radius:12px;border:1px solid var(--border);background:var(--surface);flex-shrink:0}
 .tray-widget-button .tray-disclosure-arrow{font-size:14px;line-height:1;margin-left:2px;color:var(--muted)}
@@ -240,7 +241,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .liquid-glass .topbar-actions button{border-radius:999px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);background:rgb(248 255 248 / .64);border-color:rgb(255 255 255 / .65);text-shadow:none}
 .liquid-glass.dark .topbar-actions{background:rgb(35 51 42 / .78);border-color:rgb(230 255 236 / .22)}
 .liquid-glass .topbar-actions button:hover{background:rgb(255 255 255 / .35)}
-.group-widget{display:flex;flex-direction:column;flex:1;min-height:0}
+.group-widget{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .group-name{display:flex;flex-direction:column;gap:5px;font-size:10px;color:var(--muted);padding:12px 14px;border-bottom:1px solid var(--border)}
 .group-name input{width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--tint);padding:7px 8px;font-size:12px;color:var(--text)}
 .group-items{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:8px;flex:1;min-height:0;overflow:auto;padding:8px 10px;}

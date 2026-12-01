@@ -2,20 +2,20 @@
 export default function BrandMark(){
  return <svg className="brand-mark-art" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
   <defs>
-   <clipPath id="forma-mark-clip"><rect x="44" y="38" width="168" height="180" rx="57"/></clipPath>
+  <clipPath id="forma-mark-clip"><rect x="32" y="32" width="192" height="192" rx="66"/></clipPath>
   </defs>
-  <rect x="44" y="38" width="168" height="180" rx="57" fill="#08090a"/>
-  <rect x="44" y="38" width="168" height="180" rx="57" fill="none" stroke="#f5f6f6" strokeWidth="2.6"/>
+  <rect x="32" y="32" width="192" height="192" rx="66" fill="#08090a"/>
+  <rect x="32" y="32" width="192" height="192" rx="66" fill="none" stroke="#f5f6f6" strokeWidth="2.6"/>
   <g clipPath="url(#forma-mark-clip)" fill="none" stroke="#f5f6f6" strokeWidth="2.2" strokeLinecap="round">
-   <path d="M42 92c37 12 60 4 86-12 28-17 54-42 88-34"/>
-   <path d="M42 103c38 11 61 3 88-13 29-18 55-42 87-34"/>
-   <path d="M42 115c39 10 63 1 91-15 29-17 57-41 85-33"/>
-   <path d="M42 128c39 9 65-2 94-18 29-16 58-40 82-32"/>
-   <path d="M42 141c42 8 67-5 97-22 29-16 58-39 79-31"/>
-   <path d="M49 177c18-4 30-12 42-24 12-13 20-19 44-19h25"/>
-   <path d="M48 188c31-17 49-30 72-32 37-4 52 29 90 19"/>
-   <path d="M48 198c32-18 51-31 75-33 38-3 53 30 89 19"/>
-   <path d="M48 208c34-19 53-32 77-34 39-3 55 30 87 19"/>
+   <path d="M30 91c39 12 65 4 94-13 29-17 61-43 101-34"/>
+   <path d="M30 103c40 11 67 3 97-14 30-17 62-42 98-33"/>
+   <path d="M30 115c42 10 69 1 100-15 31-17 64-41 95-32"/>
+   <path d="M30 128c43 9 72-2 103-18 32-16 65-40 92-31"/>
+   <path d="M30 141c45 8 75-5 107-22 32-16 66-39 89-30"/>
+   <path d="M39 180c22-7 34-17 48-31 14-14 22-21 53-21h35"/>
+   <path d="M38 190c35-19 55-32 82-34 41-3 59 31 104 20"/>
+   <path d="M38 201c36-20 58-33 85-35 42-3 60 31 102 20"/>
+   <path d="M38 212c38-21 60-34 88-36 44-3 62 31 99 20"/>
   </g>
  </svg>;
 }

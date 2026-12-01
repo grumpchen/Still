@@ -97,20 +97,21 @@ export function createWidget(type: WidgetType): WidgetInstance {
     minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[] };
 }
 const MINIMIZED_WIDTH=136,MINIMIZED_HEIGHT=42;
-const GROUP_COLLAPSED_WIDTH=204,GROUP_COLLAPSED_HEIGHT=43;
-function compactPlacement(value:unknown,canvasWidth=20020,canvasHeight=20020):Placement{
+const GROUP_COLLAPSED_WIDTH=280,GROUP_COLLAPSED_HEIGHT=43;
+function compactPlacement(value:unknown,canvasWidth=20020,canvasHeight=20020,compactWidth=MINIMIZED_WIDTH):Placement{
  const p=value&&typeof value==='object'?value as Partial<Placement>:{};
- const width=Math.max(1,Math.min(MINIMIZED_WIDTH,Math.floor(canvasWidth)-20,Number.isFinite(p.width)?Math.round(p.width!):MINIMIZED_WIDTH));
+ const savedWidth=Number.isFinite(p.width)?Math.round(p.width!):compactWidth;
+ const width=Math.max(1,Math.min(compactWidth===MINIMIZED_WIDTH?Math.min(compactWidth,savedWidth):Math.max(compactWidth,savedWidth),Math.floor(canvasWidth)-20));
  const height=Math.max(1,Math.min(MINIMIZED_HEIGHT,Math.floor(canvasHeight)-20,Number.isFinite(p.height)?Math.round(p.height!):MINIMIZED_HEIGHT));
  return{x:Math.max(0,Math.min(Math.floor(canvasWidth)-width-20,Number.isFinite(p.x)?Math.round(p.x!):0)),y:Math.max(0,Math.min(Math.floor(canvasHeight)-height-20,Number.isFinite(p.y)?Math.round(p.y!):0)),width,height};
 }
 export function minimizeWidgetInstance(widget:WidgetInstance,canvasWidth:number,canvasHeight:number):WidgetInstance{
  const restore=widget.minimized?widget.restorePlacement:widget.placement;
- return{...widget,minimized:true,restorePlacement:placement(widget.type,restore),placement:compactPlacement(widget.placement,canvasWidth,canvasHeight)};
+ return{...widget,minimized:true,restorePlacement:placement(widget.type,restore),placement:compactPlacement(widget.placement,canvasWidth,canvasHeight,widget.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH)};
 }
 export function moveMinimizedWidgetInstance(widget:WidgetInstance,at:{x:number;y:number},canvasWidth:number,canvasHeight:number):WidgetInstance{
  if(!widget.minimized)return widget;
- const moved=compactPlacement({...widget.placement,...at},canvasWidth,canvasHeight),restore=widget.restorePlacement??widget.placement;
+ const moved=compactPlacement({...widget.placement,...at},canvasWidth,canvasHeight,widget.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH),restore=widget.restorePlacement??widget.placement;
  return{...widget,placement:moved,restorePlacement:{...restore,x:moved.x,y:moved.y}};
 }
 /** Arrange ordinary open widgets and compact/Group widgets in separate cascades. */
@@ -228,7 +229,7 @@ export function cloneGlobalWorkspaceLayout(layout:Pick<GlobalWorkspaceLayout,'wi
   const folderKey=source.type==='files'&&!source.folderKey&&source.folderName&&source.folderName!=='formā Downloads'?source.id:source.folderKey;
   const remaining=source.end===null?source.remaining:Math.max(0,Math.ceil((source.end-Date.now())/1000));
   const geometry=mode==='append'?{...source.placement,x:source.placement.x+offset,y:source.placement.y+offset}:source.placement;
-  const copy:WidgetInstance={...structuredClone(source),id,type:source.type,instanceNumber:nextInstanceNumber(source.type,existing),placement:source.minimized?compactPlacement(geometry,canvasWidth,canvasHeight):source.type==='group'&&source.groupCollapsed?constrainGroupCollapsedPlacement(geometry,canvasWidth,canvasHeight):constrainPlacement(source.type,geometry,canvasWidth,{},canvasHeight),groupId:source.groupId?groupIds.get(source.groupId)??null:null,folderKey,notesLibraryKey:null,notesLibraryName:undefined,noteDocuments,flashcardDecks,activeNoteDocumentId:noteIds.get(source.activeNoteDocumentId)??noteDocuments[0]?.id??'',remaining,end:null,appPanelOpen:false,appWasCollected:false};existing.push(copy);
+  const copy:WidgetInstance={...structuredClone(source),id,type:source.type,instanceNumber:nextInstanceNumber(source.type,existing),placement:source.minimized?compactPlacement(geometry,canvasWidth,canvasHeight,source.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):source.type==='group'&&source.groupCollapsed?constrainGroupCollapsedPlacement(geometry,canvasWidth,canvasHeight):constrainPlacement(source.type,geometry,canvasWidth,{},canvasHeight),groupId:source.groupId?groupIds.get(source.groupId)??null:null,folderKey,notesLibraryKey:null,notesLibraryName:undefined,noteDocuments,flashcardDecks,activeNoteDocumentId:noteIds.get(source.activeNoteDocumentId)??noteDocuments[0]?.id??'',remaining,end:null,appPanelOpen:false,appWasCollected:false};existing.push(copy);
   return copy;
  };
  const widgets=layout.widgets.map(copyWidget),groups=layout.groups.map(group=>({...structuredClone(group),id:groupIds.get(group.id)!,widgets:group.widgets.map(entry=>{
@@ -488,7 +489,7 @@ function checkedWidget(value: unknown): WidgetInstance {
   const minimized=item.minimized===true&&restorePlacement!==null&&!legacyMinimizedGroup;
   const groupCollapsed=item.type==='group'&&(item.groupCollapsed===true||legacyMinimizedGroup);
   const groupExpandedPlacement=item.type==='group'?(checkedRestorePlacement('group',legacyMinimizedGroup?restorePlacement:item.groupExpandedPlacement)??(groupCollapsed?placement('group',{x:(item.placement as Placement|undefined)?.x,y:(item.placement as Placement|undefined)?.y}):null)):null;
-  const checkedPlacement=minimized?compactPlacement(item.placement):groupCollapsed?constrainGroupCollapsedPlacement(item.placement as Placement,20000,20000):placement(item.type as WidgetType,item.placement);
+  const checkedPlacement=minimized?compactPlacement(item.placement,20000,20000,item.type==='group'?GROUP_COLLAPSED_WIDTH:MINIMIZED_WIDTH):groupCollapsed?constrainGroupCollapsedPlacement(item.placement as Placement,20000,20000):item.type==='group'?constrainPlacement('group',placement('group',item.placement),20000,{},20000):placement(item.type as WidgetType,item.placement);
   if(checkedAppPanelOpen&&!minimized){if(appMinWidth!==undefined)checkedPlacement.width=Math.max(checkedPlacement.width,appMinWidth);if(appMinHeight!==undefined)checkedPlacement.height=Math.max(checkedPlacement.height,appMinHeight)}
   if (item.text !== undefined && typeof item.text !== 'string') throw new Error('Invalid note');
   const noteDocuments=item.type==='notes'?checkedNoteDocuments(item.noteDocuments,{id:`legacy-${item.id.slice(0,70)}`,title:typeof item.title==='string'?item.title:'',text:typeof item.text==='string'?item.text:defaults.text}):[];
