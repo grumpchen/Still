@@ -42,7 +42,7 @@ export interface WidgetInstance {
   tagColor:WidgetTagColor|null;
   taskStatus:WidgetTaskStatus|null;
   relaunchOverride:WidgetRelaunchOverride;
-  clockPluginEnabled:boolean;aiPluginEnabled:boolean;linkedWidgetId?:string|null;linkedWidgetSide?:'left'|'right'|'top'|'bottom'|null;
+  clockPluginEnabled:boolean;aiPluginEnabled:boolean;linkedWidgetId?:string|null;linkedWidgetSide?:'left'|'right'|'top'|'bottom'|null;linkedWidgetOffset?:number;
   pinPluginEnabled:boolean;pinned:boolean;
   lockPluginEnabled:boolean;locked:boolean;
   noteFont:'sans'|'serif'|'mono';noteFontSize:number;notesStickyMode?:boolean;
@@ -321,7 +321,7 @@ function parseGroupEntries(value:unknown):GroupWidgetEntry[]{
   const item=groupWidgetEntry({id:typeof v.id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(v.id)&&!ids.has(v.id)?v.id:undefined,type:v.type,name:v.name,icon:typeof v.icon==='string'?v.icon:undefined,iconData:typeof v.iconData==='string'?v.iconData:undefined,appSourceId:typeof v.appSourceId==='string'?v.appSourceId:undefined});ids.add(item.id);return[item];
  }catch{return []}});
 }
-const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','aiPluginEnabled','linkedWidgetId','linkedWidgetSide','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
+const PERSISTED_WIDGET_FIELDS:(keyof WidgetInstance)[]=['id','type','span','instanceNumber','title','tagColor','taskStatus','relaunchOverride','clockPluginEnabled','aiPluginEnabled','linkedWidgetId','linkedWidgetSide','linkedWidgetOffset','pinPluginEnabled','pinned','lockPluginEnabled','locked','noteFont','noteFontSize','notesStickyMode','noteDocuments','activeNoteDocumentId','flashcardDecks','notesLibraryKey','notesLibraryName','fileNotes','fileReadingStatus','deepTutorUrl','browserUrl','text','remaining','end','folderName','folderKey','fileKey','fileName','fileKind','appKey','appName','appIconData','appPanelOpen','appWasCollected','appReuseExisting','appMinWidth','appMinHeight','placement','minimized','restorePlacement','shortcuts','schedule','calendarEvents','groupId'];
 function persistentWidgetSnapshot(value:unknown):WidgetInstance {
  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid collected widget.');
  const source=value as Record<string,unknown>,filtered=Object.fromEntries(PERSISTED_WIDGET_FIELDS.filter(key=>key in source).map(key=>[key,source[key]]));
@@ -502,6 +502,7 @@ function checkedWidget(value: unknown): WidgetInstance {
     relaunchOverride:item.relaunchOverride==='automatic'||item.relaunchOverride==='manual'?item.relaunchOverride:'follow',
     clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,linkedWidgetId:typeof item.linkedWidgetId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(item.linkedWidgetId)&&item.linkedWidgetId!==item.id?item.linkedWidgetId:null,
     linkedWidgetSide:item.linkedWidgetSide==='left'||item.linkedWidgetSide==='right'||item.linkedWidgetSide==='top'||item.linkedWidgetSide==='bottom'?item.linkedWidgetSide:null,
+    linkedWidgetOffset:typeof item.linkedWidgetOffset==='number'&&Number.isFinite(item.linkedWidgetOffset)?Math.max(-3000,Math.min(3000,Math.round(item.linkedWidgetOffset))):0,
     pinPluginEnabled:item.pinPluginEnabled===true,pinned:item.pinPluginEnabled===true&&item.pinned===true,
     lockPluginEnabled:item.lockPluginEnabled===true,locked:item.lockPluginEnabled===true&&item.locked===true,
     notesStickyMode:item.type==='notes'&&item.notesStickyMode===true,

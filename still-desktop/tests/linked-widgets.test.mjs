@@ -29,3 +29,20 @@ test('all four sides place the second widget against the first',async()=>{
  const {adjacentWidget}=await import('../src/domain/widgetLinks.ts');const a={x:100,y:100,width:200,height:100},b={x:0,y:0,width:50,height:30};
  assert.deepEqual(adjacentWidget(a,b,'left'),{...b,x:50,y:100});assert.deepEqual(adjacentWidget(a,b,'right'),{...b,x:300,y:100});assert.deepEqual(adjacentWidget(a,b,'top'),{...b,x:100,y:70});assert.deepEqual(adjacentWidget(a,b,'bottom'),{...b,x:100,y:200});
 });
+
+test('dragging near any widget edge finds the nearest snap and ignores distant widgets',async()=>{
+ const {findWidgetLinkSnap}=await import('../src/domain/widgetLinks.ts');const target=createWorkspace('Study',['notes']).widgets[0];target.placement={x:300,y:300,width:200,height:100};
+ const moving={x:0,y:0,width:80,height:60};
+ assert.equal(findWidgetLinkSnap({...moving,x:223,y:310},[target]).side,'left');
+ assert.equal(findWidgetLinkSnap({...moving,x:503,y:310},[target]).side,'right');
+ assert.equal(findWidgetLinkSnap({...moving,x:310,y:243},[target]).side,'top');
+ assert.equal(findWidgetLinkSnap({...moving,x:310,y:403},[target]).side,'bottom');
+ assert.equal(findWidgetLinkSnap({...moving,x:100,y:100},[target]),null);
+});
+
+test('snapping preserves manual offset along the edge',async()=>{
+ const {findWidgetLinkSnap,setLinkedWidgetCompact}=await import('../src/domain/widgetLinks.ts');const [target,moving]=createWorkspace('Study',['notes','desmos']).widgets;
+ target.placement={x:300,y:200,width:250,height:200};moving.placement={x:552,y:270,width:150,height:80};const snap=findWidgetLinkSnap(moving.placement,[target]);assert.equal(snap.side,'right');assert.equal(snap.placement.x,550);assert.equal(snap.placement.y,270);
+ target.linkedWidgetId=moving.id;target.linkedWidgetSide='right';target.linkedWidgetOffset=70;moving.linkedWidgetId=target.id;moving.linkedWidgetSide='left';moving.linkedWidgetOffset=-70;moving.placement=snap.placement;
+ const minimized=setLinkedWidgetCompact([target,moving],target.id,false,1600,900);assert.equal(minimized[1].placement.y-minimized[0].placement.y,70);
+});

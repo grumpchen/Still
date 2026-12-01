@@ -170,7 +170,7 @@ export function layoutFingerprint(workspace:Workspace):string {
 }
 export function layoutContext(workspace:Workspace,width:number,height:number) {
   return {canvas:{width,height,padding:20},widgets:workspace.widgets.map(w=>({
-    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,
+    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,linkedWidgetOffset:w.linkedWidgetOffset??0,
     minimumWidth:Math.max(widgetCatalog[w.type].minWidth,w.appPanelOpen?w.appMinWidth??0:0),
     minimumHeight:Math.max(widgetCatalog[w.type].minHeight,w.appPanelOpen?w.appMinHeight??0:0),
   }))};
@@ -1260,7 +1260,7 @@ export function validateLayout(workspace:Workspace,items:LayoutItem[],width:numb
     if([item.x,item.y,item.width,item.height].some(n=>!Number.isSafeInteger(n))||item.x<0||item.y<0||item.width<minimumWidth||item.height<minimumHeight||item.width>3000||item.height>3000||item.x+item.width>width-20||item.y+item.height>height-20)throw new Error('The proposed layout does not fit the canvas or widget minimum sizes. Try requesting a different arrangement.');
   }
   const rectangles=[...items,...workspace.widgets.filter(w=>w.minimized).map(w=>({...w.placement,id:w.id}))];
-  for(const widget of workspace.widgets){if(!widget.linkedWidgetId||!widget.linkedWidgetSide)continue;const other=workspace.widgets.find(peer=>peer.id===widget.linkedWidgetId&&peer.linkedWidgetId===widget.id),first=rectangles.find(rect=>rect.id===widget.id),second=rectangles.find(rect=>rect.id===other?.id);if(!other||!first||!second)continue;const desired=adjacentWidget(first,second,widget.linkedWidgetSide);if(second.x!==desired.x||second.y!==desired.y)throw new Error('Linked widgets must stay together. Unlink them or request a different layout.');}
+  for(const widget of workspace.widgets){if(!widget.linkedWidgetId||!widget.linkedWidgetSide)continue;const other=workspace.widgets.find(peer=>peer.id===widget.linkedWidgetId&&peer.linkedWidgetId===widget.id),first=rectangles.find(rect=>rect.id===widget.id),second=rectangles.find(rect=>rect.id===other?.id);if(!other||!first||!second)continue;const desired=adjacentWidget(first,second,widget.linkedWidgetSide,widget.linkedWidgetOffset??0);if(second.x!==desired.x||second.y!==desired.y)throw new Error('Linked widgets must stay together. Unlink them or request a different layout.');}
   for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++){
     const a=rectangles[i],b=rectangles[j];
     if(a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+a.height>b.y)throw new Error('The proposed layout overlaps widgets. Nothing was changed. Try a different arrangement.');

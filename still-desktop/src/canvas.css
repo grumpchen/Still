@@ -899,3 +899,5 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .link-widget-backdrop{position:fixed;inset:0;z-index:20000;display:grid;place-items:center;background:#0006}
 .link-widget-dialog{width:min(440px,calc(100vw - 32px));max-height:70vh;overflow:auto;padding:20px;border:1px solid #ffffff80;border-radius:18px;background:var(--panel-bg,#e7ece9);color:var(--text,#1d2e29);box-shadow:0 18px 60px #0005}
 .link-widget-dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.link-widget-dialog>div{display:flex;flex-wrap:wrap;gap:8px}.link-widget-dialog button{display:inline-flex;align-items:center;gap:8px}
+
+.canvas-card.widget-link-armed{outline:2px solid var(--accent,#2876ff);outline-offset:3px}

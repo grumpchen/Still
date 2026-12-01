@@ -63,6 +63,10 @@ test('rendered AppsWidgets hide only lower native content under a higher card an
   const beforeRemove=presentations('app-b').length;layoutPanel.remove();await waitFor(()=>presentations('app-b').length>beforeRemove);
   assert.deepEqual(presentations('app-b').at(-1).args.occlusions,[],'removing a layout panel removes its native cutout');
   assert.equal(presentations('app-b').at(-1).args.visible,true,'removing the layout panel restores the complete app region');
+  const menu=window.document.createElement('div');menu.setAttribute('data-app-panel-occlusion','');menu.setAttribute('data-app-panel-hide','');window.document.querySelector('.canvas-view-shell').append(menu);await waitFor(()=>presentations('app-b').at(-1).args.visible===false);
+  const beforeMenuRemoval=presentations('app-b').length;menu.remove();await waitFor(()=>presentations('app-b').length>beforeMenuRemoval&&presentations('app-b').at(-1).args.visible===true);
+  const dock=window.document.createElement('section');window.document.querySelector('.canvas-view-shell').append(dock);dock.setAttribute('data-app-panel-occlusion','');dock.setAttribute('data-app-panel-hide','');await waitFor(()=>presentations('app-b').at(-1).args.visible===false);
+  const beforeDockClose=presentations('app-b').length;dock.removeAttribute('data-app-panel-occlusion');dock.removeAttribute('data-app-panel-hide');await waitFor(()=>presentations('app-b').length>beforeDockClose&&presentations('app-b').at(-1).args.visible===true);dock.remove();
   assert.deepEqual(calls.filter(call=>call.command==='app_panel_open').map(call=>call.args.id).sort(),['app-a','app-b'],'visibility changes do not attach another window');
   assert.equal(calls.filter(call=>call.command==='app_panel_release').length,0,'visibility changes do not release either attached window');
  }finally{

@@ -221,24 +221,39 @@ test('choosing a layout temporarily disables canvas scrolling until layout mode 
  }finally{await app.cleanup()}
 });
 
-test('link add-on attaches a chosen side and moves, minimizes and restores both widgets',async()=>{
+test('link add-on snaps by dragging and moves, minimizes and restores both widgets',async()=>{
  const first=createWidget('notes'),second=createWidget('desmos');first.id='linked-notes';second.id='linked-calculator';first.title='Notes A';second.title='Calculator B';first.placement={...first.placement,x:50,y:50};second.placement={...second.placement,x:650,y:50};
  const app=await setup([first,second]);
  try{
   const click=async node=>{assert.ok(node);await act(async()=>node.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})))};
   await click(app.window.document.querySelector('#widget-linked-notes .widget-customize-control'));
   await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Link widgets')));
-  await click([...app.window.document.querySelectorAll('.link-widget-dialog button')].find(node=>node.textContent.includes('Calculator B')));
-  await click([...app.window.document.querySelectorAll('.link-widget-directions button')].find(node=>node.textContent==='Right'));
+  const dragged=app.window.document.querySelector('#widget-linked-notes .widget-move');
+  const delta=second.placement.x-(first.placement.x+first.placement.width);
+  await act(async()=>dragged.dispatchEvent(app.pointer('pointerdown',100,100)));
+  await act(async()=>dragged.dispatchEvent(app.pointer('pointerup',100+delta-8,100)));
+  assert.equal(app.window.document.querySelector('.link-widget-dialog'),null);
   let a=app.currentState.widgets.find(w=>w.id===first.id),b=app.currentState.widgets.find(w=>w.id===second.id);
   assert.equal(a.linkedWidgetId,b.id);assert.equal(b.linkedWidgetId,a.id);assert.equal(b.placement.x,a.placement.x+a.placement.width);
   const header=app.window.document.querySelector('#widget-linked-notes .widget-move');
   await act(async()=>header.dispatchEvent(app.pointer('pointerdown',100,100)));
   await act(async()=>header.dispatchEvent(app.pointer('pointerup',130,120)));
-  a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.placement.x,80);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+  a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.placement.x,second.placement.x-first.placement.width+30);assert.equal(b.placement.x,a.placement.x+a.placement.width);
   await click(app.window.document.querySelector('#widget-linked-notes [aria-label="Minimize Notes A"]'));
   a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,true);assert.equal(b.minimized,true);assert.equal(b.placement.x,a.placement.x+a.placement.width);
   const compact=app.window.document.querySelector('#widget-linked-notes .widget-minimized-button');await act(async()=>compact.dispatchEvent(new app.window.MouseEvent('dblclick',{bubbles:true})));
   a=app.currentState.widgets.find(w=>w.id===first.id);b=app.currentState.widgets.find(w=>w.id===second.id);assert.equal(a.minimized,false);assert.equal(b.minimized,false);assert.equal(b.placement.x,a.placement.x+a.placement.width);
+ }finally{await app.cleanup()}
+});
+
+test('link mode can snap by dragging the other widget and can be cancelled',async()=>{
+ const first=createWidget('notes'),second=createWidget('desmos');first.id='anchor';second.id='moving';first.title='Anchor';second.title='Moving';first.placement={...first.placement,x:450,y:100};second.placement={...second.placement,x:20,y:100};const app=await setup([first,second]);
+ try{
+  const click=async node=>{assert.ok(node);await act(async()=>node.dispatchEvent(new app.window.MouseEvent('click',{bubbles:true})))};
+  await click(app.window.document.querySelector('#widget-anchor .widget-customize-control'));await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Link widgets')));
+  const header=app.window.document.querySelector('#widget-moving .widget-move');const delta=first.placement.x-(second.placement.x+second.placement.width);
+  await act(async()=>header.dispatchEvent(app.pointer('pointerdown',30,130)));await act(async()=>header.dispatchEvent(app.pointer('pointerup',30+delta-8,130)));
+  const a=app.currentState.widgets.find(w=>w.id==='anchor'),b=app.currentState.widgets.find(w=>w.id==='moving');assert.equal(a.linkedWidgetId,b.id);assert.equal(b.placement.x+b.placement.width,a.placement.x);
+  await click(app.window.document.querySelector('#widget-anchor .widget-customize-control'));await click([...app.window.document.querySelectorAll('.widget-plugin-menu button')].find(node=>node.textContent.includes('Unlink widgets')));assert.equal(app.currentState.widgets.find(w=>w.id==='anchor').linkedWidgetId,null);
  }finally{await app.cleanup()}
 });
