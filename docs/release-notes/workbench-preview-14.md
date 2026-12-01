@@ -45,3 +45,5 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 - Added the Tauri permission that lets Group links open in the Windows default browser.
 
 AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.
+
+Windows x64 SHA-256: `e8b039fc7a1951993e8e954b166b01e3cb832b088f7f1cc462aba304abcffae9`
