@@ -905,3 +905,11 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .canvas-card .widget-controls .widget-link-toggle{color:var(--accent,#2876ff)}
 .widget-minimized-link{position:absolute;z-index:2;top:7px;right:8px;display:grid;place-items:center;width:27px;height:27px;padding:5px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--accent,#2876ff);cursor:pointer}
 .widget-minimized-link svg{width:15px;height:15px}
+
+.topbar-media{display:flex;align-items:center;gap:8px;min-width:0}
+@media(max-width:820px){.canvas-app .topbar{grid-template-columns:minmax(0,1fr) auto auto}.topbar-media{gap:0}}
+
+.group-widget-row{display:flex;align-items:center;flex:0 0 auto;min-width:0;cursor:grab}
+.group-widget-linked-row{flex-wrap:nowrap;gap:5px}
+.group-linked-marker{display:grid;place-items:center;flex:0 0 18px;color:var(--text)}
+.group-linked-marker svg{width:15px;height:15px}

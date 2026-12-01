@@ -263,7 +263,7 @@ test('failed native hide prevents collecting an attached Apps widget and rollbac
  const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');
  const native=readFileSync(new URL('../src-tauri/src/app_panel.rs',import.meta.url),'utf8');
  assert.match(app,/const suspended=await appPanel\.suspendForCollection\(widget\.id\);if\(widget\.appPanelOpen&&!suspended\)throw new Error/);
- assert.match(app,/appPanel\.cancelCollection\(widget\.id\)/);
+ assert.match(app,/appPanel\.cancelCollection\(id\)/);
  assert.match(native,/fn mark_collected\([\s\S]*?SetPropW\([\s\S]*?ShowWindow\(hwnd,SW_HIDE\)/);
  assert.match(native,/if cancel_collection==Some\(true\)\{prepare_collection_resume\([\s\S]*?place\(&app,&mut panels\)/);
 });

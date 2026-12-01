@@ -282,28 +282,27 @@ export function saveWidgetToGroup(workspace:Workspace,widget:WidgetInstance,grou
 export function collectWidgetIntoGroup(workspace:Workspace,widgetId:string,groupId?:string,originalPlacement?:Placement):Workspace {
  const source=workspace.widgets.find(item=>item.id===widgetId);
  if(!source)throw new Error('This widget is no longer on the workspace.');
- if(source.lockPluginEnabled&&source.locked)throw new Error('Unlock this widget before moving it into a Group.');
- if(source.type==='group')throw new Error('Groups cannot be collected inside another Group.');
- if(workspace.groups.some(group=>group.widgets.some(item=>item.kind==='collected'&&item.id===widgetId)))throw new Error('This widget is already collected.');
+ const peer=workspace.widgets.find(item=>item.id===source.linkedWidgetId&&item.linkedWidgetId===source.id),sources=peer?[source,peer]:[source];
+ if(sources.some(item=>item.lockPluginEnabled&&item.locked))throw new Error('Unlock both widgets before moving them into a Group.');
+ if(sources.some(item=>item.type==='group'))throw new Error('Groups cannot be collected inside another Group.');
+ if(workspace.groups.some(group=>group.widgets.some(item=>item.kind==='collected'&&sources.some(source=>source.id===item.id))))throw new Error('This widget is already collected.');
  const target=groupId?workspace.groups.find(item=>item.id===groupId):undefined;
  if(groupId&&!target)throw new Error('This group is no longer available.');
- if(target&&target.widgets.length>=200)throw new Error('This group has reached its widget limit.');
+ if(target&&target.widgets.length+sources.length>200)throw new Error('This group has reached its widget limit.');
  if(!target&&workspace.groups.length>=200)throw new Error('This workspace has reached its group limit.');
- const snapshot=persistentWidgetSnapshot({...source,...(originalPlacement?{placement:placement(source.type,originalPlacement)}:{})});
- let entry:GroupWidgetEntry={id:snapshot.id,type:snapshot.type as Exclude<WidgetType,'group'>,name:snapshot.title.trim()||widgetCatalog[snapshot.type].name,icon:widgetCatalog[snapshot.type].name.slice(0,2).toUpperCase(),kind:'collected',instance:snapshot};
- if(!groupIconBudget(workspace.groups,entry)){const {appIconData:_ignored,...instance}=snapshot;entry={...entry,instance}}
- const groups=target?updateSavedGroup(workspace,target.id,{widgets:[...target.widgets,entry],expanded:true}).groups:[...workspace.groups,{id:crypto.randomUUID(),name:'',shortcuts:[],widgets:[entry],expanded:true}];
- return{...workspace,groups,widgets:workspace.widgets.filter(item=>item.id!==widgetId)};
+ const entries=sources.map(item=>{const snapshot=persistentWidgetSnapshot({...item,...(item.id===widgetId&&originalPlacement?{placement:placement(item.type,originalPlacement)}:{})});let entry:GroupWidgetEntry={id:snapshot.id,type:snapshot.type as Exclude<WidgetType,'group'>,name:snapshot.title.trim()||widgetCatalog[snapshot.type].name,icon:widgetCatalog[snapshot.type].name.slice(0,2).toUpperCase(),kind:'collected',instance:snapshot};if(!groupIconBudget(workspace.groups,entry)){const {appIconData:_ignored,...instance}=snapshot;entry={...entry,instance}}return entry});
+ const groups=target?updateSavedGroup(workspace,target.id,{widgets:[...target.widgets,...entries],expanded:true}).groups:[...workspace.groups,{id:crypto.randomUUID(),name:'',shortcuts:[],widgets:entries,expanded:true}];
+ return{...workspace,groups,widgets:workspace.widgets.filter(item=>!sources.some(source=>source.id===item.id))};
 }
 export function restoreCollectedWidget(workspace:Workspace,entryId:string,canvasWidth=20000,canvasHeight=20000):Workspace {
  const group=workspace.groups.find(item=>item.widgets.some(entry=>entry.id===entryId&&entry.kind==='collected'));
  const entry=group?.widgets.find(item=>item.id===entryId&&item.kind==='collected');
  if(!group||!entry?.instance)throw new Error('This collected widget is no longer available.');
- if(workspace.widgets.some(item=>item.id===entry.id))throw new Error('This widget is already on the workspace.');
- let restored=structuredClone(entry.instance);
- if(restored.minimized)restored=moveMinimizedWidgetInstance(restored,{x:restored.placement.x,y:restored.placement.y},canvasWidth,canvasHeight);
- else restored={...restored,placement:constrainPlacement(restored.type,restored.placement,canvasWidth,{width:restored.type==='apps'&&restored.appPanelOpen?restored.appMinWidth:undefined,height:restored.type==='apps'&&restored.appPanelOpen?restored.appMinHeight:undefined},canvasHeight)};
- return{...workspace,widgets:[...workspace.widgets,restored],groups:workspace.groups.map(item=>item.id===group.id?{...item,widgets:item.widgets.filter(saved=>saved.id!==entryId)}:item)};
+ const peer=group.widgets.find(item=>item.kind==='collected'&&item.id===entry.instance?.linkedWidgetId&&item.instance?.linkedWidgetId===entry.id),entries=peer?[entry,peer]:[entry];
+ if(entries.some(saved=>workspace.widgets.some(item=>item.id===saved.id)))throw new Error('This widget is already on the workspace.');
+ const restored=entries.map(saved=>{let widget=structuredClone(saved.instance!);if(widget.minimized)widget=moveMinimizedWidgetInstance(widget,{x:widget.placement.x,y:widget.placement.y},canvasWidth,canvasHeight);else widget={...widget,placement:constrainPlacement(widget.type,widget.placement,canvasWidth,{width:widget.type==='apps'&&widget.appPanelOpen?widget.appMinWidth:undefined,height:widget.type==='apps'&&widget.appPanelOpen?widget.appMinHeight:undefined},canvasHeight)};return widget});
+ if(restored.length===2&&restored[0].linkedWidgetSide){const first=restored[0],second=restored[1],side=first.linkedWidgetSide,offset=first.linkedWidgetOffset??0,p=first.placement,q=second.placement;const desired={...q,x:side==='left'?p.x-q.width:side==='right'?p.x+p.width:p.x+offset,y:side==='top'?p.y-q.height:side==='bottom'?p.y+p.height:p.y+offset};const adjusted=second.minimized?moveMinimizedWidgetInstance(second,desired,canvasWidth,canvasHeight):{...second,placement:constrainPlacement(second.type,desired,canvasWidth,{width:second.type==='apps'&&second.appPanelOpen?second.appMinWidth:undefined,height:second.type==='apps'&&second.appPanelOpen?second.appMinHeight:undefined},canvasHeight)};if(adjusted.placement.x!==desired.x||adjusted.placement.y!==desired.y)throw new Error('Not enough room to restore both linked widgets.');restored[1]=adjusted}
+ return{...workspace,widgets:[...workspace.widgets,...restored],groups:workspace.groups.map(item=>item.id===group.id?{...item,widgets:item.widgets.filter(saved=>!entries.some(entry=>entry.id===saved.id))}:item)};
 }
 function parseGroupEntries(value:unknown):GroupWidgetEntry[]{
  if(!Array.isArray(value))return [];const ids=new Set<string>();
