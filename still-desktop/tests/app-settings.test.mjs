@@ -104,12 +104,10 @@ test('General settings expose the three app shutdown choices and auto-save prefe
  assert.match(app,/showWidgetExportPngAction=\{state\.showWidgetExportPngAction\}/);
 });
 
-test('Appearance settings offer selectable workspace surfaces and current metal effects',()=>{
- assert.match(appearance,/option value="solid">\{t\('solid'\)\}/);assert.match(appearance,/option value="transparent">\{t\('transparent'\)\}/);
- for(const effect of ['liquid-chrome','line-waves'])assert.ok(appearance.includes('option value="'+effect+'"'),effect+' remains selectable');
- assert.match(appearance,/value=\{state\.glass\.backgroundEffect==='wave-wallpaper'\?'still':'dynamic'\}/,'the static wave wallpaper is offered through the current background type selector');
- assert.doesNotMatch(appearance,/leaf-photo|your leaf photo/);
- assert.equal(parseGlass({backgroundEffect:'line-waves'}).backgroundEffect,'line-waves');
+test('Appearance offers three static backgrounds and two widget materials',()=>{
+ for(const choice of ["'dark'","'light'","'transparent'","'minimal'","'liquid-glass'"])assert.ok(appearance.includes(choice),choice);
+ assert.equal(parseGlass({backgroundEffect:'line-waves'}).backgroundEffect,'wave-wallpaper');
+ assert.equal(parseGlass({backgroundEffect:'light-wallpaper'}).backgroundEffect,'light-wallpaper');
  assert.equal(parseGlass({backgroundEffect:'wave-wallpaper'}).backgroundEffect,'wave-wallpaper');
 });
 

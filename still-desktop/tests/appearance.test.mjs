@@ -8,7 +8,8 @@ test('glass choices persist and older profiles gain the appearance without losin
   const study=state.workspaces.find(workspace=>workspace.role==='study'),notes=study.widgets.find(widget=>widget.type==='notes');notes.placement={x:73,y:88,width:400,height:340};
   setNoteText(notes,'My saved notes');
   state.appearance='minimal';state.glass={blur:9,saturation:63,opacity:82,widgetHeaders:false,backgroundEffect:'liquid-chrome'};
-  let restored=parseState(JSON.stringify(state));assert.equal(restored.appearance,'minimal');assert.deepEqual(restored.glass,state.glass);
+  let restored=parseState(JSON.stringify(state));assert.equal(restored.appearance,'minimal');assert.deepEqual(restored.glass,{...state.glass,backgroundEffect:'wave-wallpaper'});
+  assert.equal(parseGlass({backgroundEffect:'light-wallpaper'}).backgroundEffect,'light-wallpaper');
   delete state.appearance;delete state.glass;restored=parseState(JSON.stringify(state));
   assert.equal(restored.appearance,'liquid-glass');assert.deepEqual(restored.glass,defaultGlass());
   const restoredStudy=restored.workspaces.find(workspace=>workspace.role==='study'),restoredNotes=restoredStudy.widgets.find(widget=>widget.type==='notes');

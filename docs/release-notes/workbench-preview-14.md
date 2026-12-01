@@ -20,4 +20,6 @@ This preview includes all accumulated workbench changes since Preview 12:
 - Add widget types to Favorites using the star in each widget header; open them from the Shortcuts dock or the canvas context menu. Existing saved shortcuts remain available.
 - formā AI can remove all widget add-ons across widget types and workspaces while preserving lock state.
 
+- Appearance now offers dark and light static wallpapers or a transparent background, with Solid or Transparent widget material. The light wallpaper uses a soft gray abstract design.
+
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.

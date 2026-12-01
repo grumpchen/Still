@@ -433,3 +433,7 @@ dialog:has(.shared-notes-home){width:min(870px,calc(100vw - 36px));max-width:non
 .dashboard-module-head .dashboard-clock-control { display:grid;place-items:center;padding:6px; }
 .dashboard-clock-control svg { width:17px;height:17px; }
 .dashboard-clock-popover { position:fixed;inset:56px 16px auto auto;margin:0; }
+
+.light-wallpaper-backdrop{background:#e7e7e9 url('./assets/light-flow-wallpaper.png') center/cover no-repeat}.light-wallpaper-backdrop::after{display:none}
+
+.app.canvas-app{position:relative;isolation:isolate;background:transparent}html.native-transparent body:not(.transparent-background) .app.canvas-app{background:transparent}
