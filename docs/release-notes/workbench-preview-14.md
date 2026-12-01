@@ -48,4 +48,4 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 
 AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.
 
-Windows x64 SHA-256: `e8b039fc7a1951993e8e954b166b01e3cb832b088f7f1cc462aba304abcffae9`
+Windows x64 SHA-256: `db4c95d78b17d04bb5f317a3559fd8802c673db16749f6a5ace650019a1eb52c`
