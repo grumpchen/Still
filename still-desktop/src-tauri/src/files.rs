@@ -75,7 +75,7 @@ pub(crate) struct StillInbox { listing:FolderListing,path:String }
 pub(crate) struct FileMoveResult { source_path:String, destination_path:String }
 #[derive(Deserialize)]
 #[serde(tag="type",rename_all="camelCase")]
-pub(crate) enum ManagedFileAction { Rename{name:String},Move{destination_folder:String},Delete,EditText{text:String,expected_text:String},CreateText{text:String} }
+pub(crate) enum ManagedFileAction { Rename{name:String},Move{destination_folder:String},Delete,EditText{text:String,expected_text:String},CreateText{text:String},CreateFolder }
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct ManagedFileResult { action:String,source_path:String,destination_path:String }
@@ -585,8 +585,20 @@ fn create_text_within_root(root:&Path,relative:&str,text:&str)->Result<ManagedFi
 fn name_collision(parent:&Path,name:&str)->Result<bool,String>{
     for entry in fs::read_dir(parent).map_err(|_|"Could not inspect the destination folder")?{let entry=entry.map_err(|_|"Could not inspect the destination folder")?;if entry.file_name().to_string_lossy().eq_ignore_ascii_case(name){return Ok(true)}}Ok(false)
 }
+fn create_folder_within_root(root:&Path,relative:&str)->Result<ManagedFileResult,String>{
+    if relative.is_empty()||relative.len()>1000||relative.split('/').any(|part|!valid_filing_segment(part)){
+        return Err("Choose a safe folder name within the selected Files folder.".into())
+    }
+    let (parent_relative,name)=relative.rsplit_once('/').unwrap_or(("",relative));
+    let parent=managed_folder(root,parent_relative)?;
+    if name_collision(&parent,name)?{return Err("An item with that name already exists. Nothing was replaced.".into())}
+    fs::create_dir(parent.join(name)).map_err(|error|if error.kind()==std::io::ErrorKind::AlreadyExists{
+        "An item with that name already exists. Nothing was replaced."
+    }else{"Could not create this folder in the selected Files library."})?;
+    Ok(ManagedFileResult{action:"createFolder".into(),source_path:relative.into(),destination_path:relative.into()})
+}
 pub(crate) fn manage_resource_within_root(root:&Path,source_relative:&str,action:ManagedFileAction)->Result<ManagedFileResult,String>{
-    let action=match action{ManagedFileAction::CreateText{text}=>return create_text_within_root(root,source_relative,&text),other=>other};
+    let action=match action{ManagedFileAction::CreateText{text}=>return create_text_within_root(root,source_relative,&text),ManagedFileAction::CreateFolder=>return create_folder_within_root(root,source_relative),other=>other};
     let root=root.canonicalize().map_err(|_|"The selected folder is unavailable. Choose it again.")?;let source=managed_resource(&root,source_relative)?;
     let (action_name,destination_path)=match action{
         ManagedFileAction::Rename{name}=>{
@@ -610,7 +622,7 @@ pub(crate) fn manage_resource_within_root(root:&Path,source_relative:&str,action
             let current=fs::read_to_string(&source).map_err(|_|"This text file is unavailable or is not valid UTF-8")?;if current!=expected_text{return Err("This file changed since it was opened. Reload it before saving.".into())}
             fs::write(&source,text).map_err(|_|"Could not save this text file. Check that it is writable")?;("editText",source_relative.into())
         }
-        ManagedFileAction::CreateText{..}=>unreachable!("handled before resolving an existing source"),
+        ManagedFileAction::CreateText{..}|ManagedFileAction::CreateFolder=>unreachable!("handled before resolving an existing source"),
     };
     Ok(ManagedFileResult{action:action_name.into(),source_path:source_relative.into(),destination_path})
 }
@@ -623,6 +635,19 @@ pub async fn files_manage_resource(webview:Webview,roots:State<'_,FolderRoots>,i
 mod tests {
     use super::*;
     fn temp_root(label:&str)->PathBuf{let root=std::env::temp_dir().join(format!("still-library-{label}-{}",uuid::Uuid::new_v4()));fs::create_dir_all(&root).unwrap();root}
+    #[test]
+    fn managed_create_folder_is_scoped_and_never_replaces_an_item(){
+        let root=temp_root("create-folder");
+        fs::create_dir(root.join("Course")).unwrap();
+        let path="Course/Week 3";
+        let result=manage_resource_within_root(&root,path,ManagedFileAction::CreateFolder).unwrap();
+        assert_eq!(result.destination_path,path);
+        assert!(root.join(path).is_dir());
+        for path in ["Course/Week 3","Course/week 3","../escape","C:/escape","missing/child","Course/CON"]{
+            assert!(manage_resource_within_root(&root,path,ManagedFileAction::CreateFolder).is_err(),"{path}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn managed_files_rename_move_edit_delete_and_reject_escape(){
         let root=temp_root("managed");fs::write(root.join("draft.md"),"old").unwrap();fs::create_dir(root.join("Course")).unwrap();

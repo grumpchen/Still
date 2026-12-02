@@ -53,13 +53,18 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    delete:id=>{const api=runnerRef.current;if(!api)throw new Error('Rules are still starting.');api.deleteRule(id);const loaded=loadAutomationState(storage);if(!loaded.ok)throw new Error(loaded.message);if(loaded.state.rules.some(item=>item.id===id))throw new Error('The automation rule could not be deleted.');return'Deleted the automation rule.'},
    runDue:async()=>{const api=runnerRef.current;if(!api)throw new Error('Rules are still starting.');return api.runDueNow()},
   },
+  currentFilesTarget:(owner,selectedIds)=>currentFilesView(owner,selectedIds),
   getCaptureEvent:async id=>{const result=automationCaptureInbox.get(id);if(!result.ok)throw new Error(result.message);return result.value},
   searchFiles:async(ids,query)=>{const state=latest.current.getState();await Promise.allSettled(ids.map(async id=>{const widget=state.workspaces.flatMap(w=>w.widgets).find(w=>w.id===id);if(widget?.folderKey&&widget.folderKey!=='still-downloads-inbox')await localFiles.reuse(id,widget.folderKey)}));return localFiles.searchLibrary(ids,query)},
   widgetAction:(action,prompt)=>{if(!latest.current.widgetAction)throw new Error('The widget operation handler is unavailable.');return latest.current.widgetAction(action,prompt)},storage,
  }));
  useEffect(()=>{configureCollectionOperationHost({getState:()=>latest.current.getState(),commitState:next=>latest.current.commitState(next)})},[]);
  const runner=useAutomationRunner({storage,getCatalog,getService:()=>service.automationService});runnerRef.current=runner;
- const executeWorkbench=async(actions:WorkbenchAction[],prompt:string)=>{const receipts=await service.executeWorkbenchActions(actions,prompt);lastResults.current=receipts;return receipts.map(describeReceipt).join('\n\n')};
+ const executeWorkbench=async(actions:WorkbenchAction[],prompt:string,selectedIds:string[]=[])=>{
+  const receipts=await service.executeWorkbenchActions(actions,prompt,selectedIds);
+  lastResults.current=receipts;
+  return receipts.map(describeReceipt).join('\n\n');
+ };
  const pendingRename=useRef<{workspaceId:string;widgetId:string;path:string}|null>(null);
  const renameReplyName=(prompt:string)=>prompt.trim().match(/^(?:to\s+|改成|改为)?[“"']?([^\\/:*?"<>|\r\n]+\.[a-z0-9]{1,12})[”"']?$/i)?.[1];
  const canHandleDirectWorkbenchRequest=(prompt:string)=>isDirectRuleRequest(prompt)||isIntervalAutomationRequest(prompt)||isFilesLocationQuestion(prompt)||!!currentFileRequest(prompt)||!!(pendingRename.current&&renameReplyName(prompt));
@@ -98,7 +103,7 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    }
    if(!name){
     pendingRename.current={workspaceId:workspace!.id,widgetId:view.widgetId,path:source!};
-    return{handled:true,message:`What should I rename “${source!.split('/').at(-1)}” to? Include the file extension in the new name.`};
+    return{handled:true,clarification:true,message:`What should I rename “${source!.split('/').at(-1)}” to? Include the file extension in the new name.`};
    }
    if(/[\\/:*?"<>|]/.test(name)||name==='.'||name==='..'||name.length>120)return{handled:true,message:'Enter a file name without a folder path or Windows reserved characters.'};
    const action:WorkbenchAction=request.kind==='rename'
@@ -111,7 +116,7 @@ export function useStillWorkbench(host:StillWorkbenchHost){
   if(result.kind==='unsupported')return{handled:true,message:result.message};
   if(result.kind==='rule')return{handled:true,message:'Saved the automation rule. You can see its execution results in Rules.',receipt:true};
   if(result.kind==='clarification'&&result.code==='layout-mode-required')latest.current.onRuleModeRequired?.(ruleRequestText(prompt));
-  return{handled:true,message:result.message};
+  return{handled:true,clarification:result.kind==='clarification',message:result.message};
  };
  return{runner,catalog:getCatalog(),service,executeWorkbench,directWorkbenchRequest,resetDirectWorkbench:()=>{pendingRename.current=null},canHandleDirectWorkbenchRequest,workbenchContext:(prompt:string,selectedIds:string[])=>{
   const state=latest.current.getState(),workspace=state.workspaces.find(item=>item.id===state.activeId);

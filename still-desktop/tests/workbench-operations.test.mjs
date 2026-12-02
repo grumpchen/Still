@@ -129,3 +129,45 @@ test('rule.save succeeds only when saveRule returns a saved rule',async()=>{
  const state=createInitialState(),service=createWorkbenchService({getState:()=>state,commitState(){},layoutHandlers:emptyLayoutHandlers,saveRule:async text=>text==='valid'?{kind:'rule',rule:{id:'rule-1'}}:{kind:'clarification',message:'Choose a target.'},getCaptureEvent:async()=>null});
  const [saved]=await service.executeWorkbenchActions([{operation:'rule.save',text:'valid'}]);const [question]=await service.executeWorkbenchActions([{operation:'rule.save',text:'ambiguous'}]);assert.equal(saved.status,'succeeded');assert.equal(question.status,'needs_clarification');
 });
+
+test('file.createFolder writes only to the selected current Files view and checks the native receipt',async()=>{
+ installStorage();
+ const {state,source}=stateWithCourses(),files=createWidget('files');
+ state.activeId=source.id;source.widgets.push(files);
+ configureCollectionOperationHost({getState:()=>state,commitState(){}});
+ const original=localFiles.manageResource,requests=[];
+ let nativeOutcome='succeeded';
+ localFiles.manageResource=async(widgetId,path,action)=>{
+  requests.push({widgetId,path,action});
+  if(nativeOutcome==='failed')throw new Error('This folder already exists.');
+  return{action:'createFolder',sourcePath:path,destinationPath:nativeOutcome==='uncertain'?'incorrect/path':path};
+ };
+ try{
+  const service=createWorkbenchService({
+   getState:()=>state,commitState(){},layoutHandlers:emptyLayoutHandlers,
+   saveRule:async()=>({kind:'error',message:'unsupported'}),getCaptureEvent:async()=>null,
+   currentFilesTarget:(owner,selectedIds)=>owner===source&&selectedIds.includes(files.id)?{widgetId:files.id,folder:'Course'}:undefined,
+  });
+  const action={operation:'file.createFolder',widgetId:files.id,parentPath:'Course',name:'Week 3'};
+  const target=[files.id],prompt='Create a folder named Week 3 in this Files folder.';
+  for(const [proposal,text,selection] of [
+   [action,'How do I create a folder named Week 3?',target],
+   [action,prompt,[]],
+   [{...action,parentPath:'Other'},prompt,target],
+   [{...action,name:'Wrong'},prompt,target],
+  ]){
+   const [receipt]=await service.executeWorkbenchActions([proposal],text,selection);
+   assert.equal(receipt.status,'needs_clarification');
+  }
+  assert.equal(requests.length,0);
+  const [created]=await service.executeWorkbenchActions([action],prompt,target);
+  assert.deepEqual(requests,[{widgetId:files.id,path:'Course/Week 3',action:{type:'createFolder'}}]);
+  assert.equal(created.status,'succeeded');assert.equal(created.changed,true);assert.match(created.summary,/Created Course\/Week 3/);
+  nativeOutcome='failed';
+  const [failed]=await service.executeWorkbenchActions([action],prompt,target);
+  assert.equal(failed.status,'failed');assert.match(failed.summary,/already exists/);
+  nativeOutcome='uncertain';
+  const [uncertain]=await service.executeWorkbenchActions([action],prompt,target);
+  assert.equal(uncertain.status,'outcome_unknown');
+ }finally{localFiles.manageResource=original}
+});

@@ -202,11 +202,20 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
         }
     };
     let value = read_chat_response(builder.try_clone().ok_or("Could not prepare the AI request.")?.json(&body), provider, &key).await?;
-    if provider == Provider::Deepseek && assistant_protocol::deepseek_returned_blank_chat(&value) {
-        let fallback = assistant_protocol::deepseek_text_body(body, request.mode_instructions.as_deref());
-        let retry = builder.timeout(std::time::Duration::from_secs(15)).json(&fallback);
-        let value = read_chat_response(retry, provider, &key).await?;
-        return assistant_protocol::parse_deepseek_text_reply(value);
+    if provider == Provider::Deepseek && assistant_protocol::deepseek_needs_structured_retry(&value) {
+        let repair = builder.try_clone().ok_or("Could not retry the AI request.")?
+            .timeout(std::time::Duration::from_secs(30)).json(&assistant_protocol::deepseek_repair_body(body.clone()));
+        let repaired = read_chat_response(repair, provider, &key).await?;
+        // Text-only recovery is only available when neither request returned content and no layout was requested.
+        let layout_request = serde_json::from_str::<serde_json::Value>(&request.context).ok()
+            .is_some_and(|context|context.get("canvasAndWidgets").is_some());
+        if !request.reply_only && !layout_request && assistant_protocol::deepseek_returned_blank_chat(&value)
+            && assistant_protocol::deepseek_returned_blank_chat(&repaired) {
+            let fallback = assistant_protocol::deepseek_text_body(body, request.mode_instructions.as_deref());
+            let retry = builder.timeout(std::time::Duration::from_secs(15)).json(&fallback);
+            return assistant_protocol::parse_deepseek_text_reply(read_chat_response(retry, provider, &key).await?);
+        }
+        return assistant_protocol::parse_deepseek_response(repaired);
     }
     match provider {
         Provider::Gemini => assistant_protocol::parse_response(value),

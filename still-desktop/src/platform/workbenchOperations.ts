@@ -2,7 +2,7 @@ import type {AutomationAction,AutomationOperationContext,AutomationOperationResu
 import {parseWorkbenchActions,validateWorkbenchActionBatch,type LinkOrigin,type NoteIdentity,type InterfaceAction,type WorkbenchAction} from '../domain/workbenchActions.ts';
 import type {CollectionOperationRequest,CollectionOperationResult} from '../domain/collectionOperations.ts';
 import type {CaptureInboxEvent} from '../domain/captureInbox.ts';
-import {createWidget,deleteSavedGroup,nextInstanceNumber,saveGroupName,type GlobalWorkspaceLayout,type WorkspaceState} from '../domain/workspaces.ts';
+import {createWidget,deleteSavedGroup,nextInstanceNumber,saveGroupName,type GlobalWorkspaceLayout,type Workspace,type WorkspaceState} from '../domain/workspaces.ts';
 import {nextPlacement} from '../domain/layout.ts';
 import {setTypeAddon,widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon} from '../domain/widgetTypeAddons.ts';
 import {translate} from '../localization.tsx';
@@ -38,6 +38,7 @@ export interface WorkbenchServiceOptions {
  searchFiles?:(widgetIds:string[],query:string)=>Promise<LibrarySearchResponse>;
  interfaceAction?:(action:InterfaceAction)=>string;
  viewport?:()=>{width:number;height:number};
+ currentFilesTarget?:(workspace:Workspace,selectedIds:string[])=>{widgetId:string;folder:string}|undefined;
  ruleAdmin?:WorkbenchRuleAdmin;
  widgetAction?:(action:WidgetWorkbenchAction,prompt:string)=>Promise<string>;
  deleteNote?:(identity:NoteIdentity,expectedRevision:string)=>void|string|Promise<void|string>;
@@ -46,7 +47,7 @@ export interface WorkbenchServiceOptions {
 const JOURNAL_KEY='still.workbench-automation-operations.v1',MAX_JOURNAL=5000;
 type JournalEntry={key:string;signature:string;state:'running'|'complete';result:AutomationOperationResult};
 function memoryStorage():AutomationStorage{return{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}};
-function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
+function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'app.addInstalled'|'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
  switch(action.operation){
   case'link.create':return{type:'link.create',workspaceId:action.workspaceId,...(action.groupId?{groupId:action.groupId}:{}),name:action.name,url:action.url};
   case'link.rename':return{type:'link.rename',origin:action.origin,linkId:action.linkId,name:action.name};
@@ -61,6 +62,7 @@ function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|Files
   case'file.move':return{type:'file.move',widgetId:action.widgetId,path:action.path,destinationFolder:action.destinationFolder};
   case'file.delete':return{type:'file.delete',widgetId:action.widgetId,path:action.path};
   case'file.editText':return{type:'file.editText',widgetId:action.widgetId,path:action.path,text:action.text,expectedText:action.expectedText};
+  case'file.createFolder':return{type:'file.createFolder',widgetId:action.widgetId,parentPath:action.parentPath,name:action.name};
   case'file.createText':return{type:'file.createText',widgetId:action.widgetId,path:action.path,text:action.text};
   case'note.quickCapture':return{type:'note.quickCapture',workspaceId:action.workspaceId,...(action.notesWidgetId?{notesWidgetId:action.notesWidgetId}:{}),title:action.title,text:action.text};
  }
@@ -84,12 +86,24 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
   const state=options.getState(),dashboard=state.workspaces.find(workspace=>workspace.role==='dashboard'),visibleDashboard=new Set(dashboard?dashboardOrder(dashboard):[]),rules=options.ruleAdmin?.list();
   return{workspaces:state.workspaces.map(workspace=>({id:workspace.id,name:workspace.name,role:workspace.role,files:workspace.widgets.filter(widget=>widget.type==='files').map(widget=>({widgetId:widget.id,name:widget.fileName||widget.folderName||widget.title||'Files',kind:widget.fileKey?'document':'folder',connected:!!(widget.fileKey||widget.folderKey||widget.folderName)})),links:[...workspace.groups.flatMap(group=>group.shortcuts.map(link=>({id:link.id,name:link.name,url:link.url,origin:{kind:'group' as const,workspaceId:workspace.id,groupId:group.id}}))),...workspace.widgets.filter(widget=>widget.type==='browser'||widget.type==='group'&&!workspace.groups.some(group=>group.id===(widget.groupId??widget.id))).flatMap(widget=>widget.shortcuts.map(link=>({id:link.id,name:link.name,url:link.url,origin:{kind:'browser' as const,workspaceId:workspace.id,widgetId:widget.id}})))],groups:workspace.groups.map(group=>({id:group.id,name:group.name,shortcutCount:group.shortcuts.length,widgetCount:group.widgets.length})),...(workspace.role==='dashboard'?{dashboardModules:workspace.widgets.map(widget=>({id:widget.id,type:widget.type,title:widget.title||widget.type,visible:visibleDashboard.has(widget.id)}))}:{})})),layouts:getLayouts().map(layout=>({id:layout.id,name:layout.name,createdAt:layout.createdAt,widgetCount:layout.widgets.length,groupCount:layout.groups.length})),...(rules?{automationRules:rules}:{})};
  }
- async function executeWorkbenchActions(raw:WorkbenchAction[],prompt=''):Promise<WorkbenchReceipt[]>{
+ async function executeWorkbenchActions(raw:WorkbenchAction[],prompt='',selectedIds:string[]=[]):Promise<WorkbenchReceipt[]>{
   const actions=parseWorkbenchActions(raw);validateWorkbenchActionBatch(actions);const receipts:WorkbenchReceipt[]=[];
-  for(const action of actions){try{receipts.push(await executeOne(action,prompt))}catch(error){const readOnly=action.operation==='widgetTypeAddon.list'||action.operation==='layout.list'||action.operation==='layout.find'||action.operation==='resource.find'||action.operation==='note.find'||action.operation==='dashboard.list'||action.operation==='group.list'||action.operation==='rule.list';receipts.push({operation:action.operation,status:readOnly?'failed':'outcome_unknown',summary:error instanceof Error?error.message:String(error)})}}
+  for(const action of actions){try{receipts.push(await executeOne(action,prompt,selectedIds))}catch(error){const readOnly=action.operation==='widgetTypeAddon.list'||action.operation==='layout.list'||action.operation==='layout.find'||action.operation==='resource.find'||action.operation==='note.find'||action.operation==='dashboard.list'||action.operation==='group.list'||action.operation==='rule.list';receipts.push({operation:action.operation,status:readOnly?'failed':'outcome_unknown',summary:error instanceof Error?error.message:String(error)})}}
   return receipts;
  }
- async function executeOne(action:WorkbenchAction,prompt:string):Promise<WorkbenchReceipt>{
+ async function executeOne(action:WorkbenchAction,prompt:string,selectedIds:string[]):Promise<WorkbenchReceipt>{
+  if(action.operation==='file.createFolder'){
+   const state=options.getState(),owner=state.workspaces.find(item=>item.id===state.activeId);
+   const view=owner&&options.currentFilesTarget?.(owner,selectedIds);
+   const creatingFolder=/\b(?:create|make|add|new)\b[^.!?]*\b(?:folder|directory)\b|(?:新建|创建|添加)[^。！？]*(?:文件夹|目录)/i.test(prompt);
+   const words=prompt.normalize('NFKC').toLocaleLowerCase(),name=action.name.normalize('NFKC').toLocaleLowerCase();
+   const nameMentioned=words.includes(name);
+   if(!creatingFolder||!nameMentioned||/^(?:how|where|why|what)\b|\b(?:do not|don.t|never|instead of)\b|不要|别创建|怎么|如何/i.test(prompt.trim()))
+    return clarification(action,'State the exact new folder name and ask to create it in Files.');
+   if(!view||view.widgetId!==action.widgetId||view.folder!==action.parentPath)
+    return clarification(action,'Open or select the destination folder in Files and retry.');
+  }
+  if(action.operation==='app.addInstalled')return clarification(action,'Add an installed app from the active assistant conversation.');
   if(action.operation.startsWith('widget.')||action.operation.startsWith('calendar.')){
    const widgetAction=action as WidgetWorkbenchAction,state=options.getState(),owner=state.workspaces.find(item=>item.id===state.activeId),widget=owner?.widgets.find(item=>item.id===widgetAction.widgetId);
    if(!owner||!widget)return{operation:action.operation,status:'needs_clarification',summary:'The selected widget is no longer available. Select the current widget and try again.'};
@@ -292,7 +306,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
   if(action.operation==='rule.save'){
    const result=await options.saveRule(action.text);return result.kind==='rule'?{operation:action.operation,status:'succeeded',summary:'Automation saved.',data:result.rule,changed:true}:result.kind==='clarification'?clarification(action,result.message):{operation:action.operation,status:'failed',summary:result.message};
   }
-  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
+  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'app.addInstalled'|'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
   const result=await collection(request,{source:'assistant'});
   return{operation:action.operation,status:result.status==='failed'&&result.changed?'outcome_unknown':result.status,summary:result.summary,receiptId:result.receiptId,changed:result.changed,...(result.resource?{data:result.resource}:{})};
  }

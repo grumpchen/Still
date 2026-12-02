@@ -11,7 +11,7 @@ import {shortcutError,shortcutsError,type Shortcut,type WorkspaceShortcuts} from
 import {parseWorkbenchActions,validateWorkbenchActionBatch,type WorkbenchAction} from './workbenchActions.ts';
 
 export type AssistantProvider = 'gemini' | 'openai' | 'opencode' | 'deepseek' | 'chatgpt';
-export type ChatMessage = {role:'user'|'model'; text:string};
+export type ChatMessage = {role:'user'|'model'; text:string; kind?:'status'|'receipt'; needsWording?:boolean};
 export function resolveAcceptedNotesOffer(prompt:string,messages:ChatMessage[]):{action:AssistantAction;intent:string}|null{
   if(!/^(?:yes|yeah|yep|sure|ok|okay|please|do it|go ahead|yes please)[.!?]*$/i.test(prompt.trim()))return null;
   const previousAssistant=messages.at(-1);
@@ -74,15 +74,16 @@ export function assistantKeyError(reason:unknown):string {
   return detail.trim()||'Could not verify the API key.';
 }
 /** Resolve an in-chat confirmation in place so the provider history remains user/model alternating. */
-export function settleAssistantConfirmation(messages:ChatMessage[],text:string):ChatMessage[]{
+export function settleAssistantConfirmation(messages:ChatMessage[],text:string,kind:NonNullable<ChatMessage['kind']>='status'):ChatMessage[]{
   const last=messages.length-1;
-  if(last<0||messages[last].role!=='model')return [...messages,{role:'model',text}];
-  const next=[...messages];next[last]={...next[last],text};return next;
+  const receipt:ChatMessage={role:'model',text,kind,needsWording:true};
+  if(last<0||messages[last].role!=='model'||!messages[last].needsWording)return [...messages,receipt];
+  return [...messages.slice(0,last),receipt];
 }
 /** Keep complete user/assistant turns within the transport's UTF-8 budget. */
 export function prepareAssistantHistory(messages:ChatMessage[]):ChatMessage[]{
   const encoder=new TextEncoder(),recent:ChatMessage[]=[];
-  for(const message of messages.slice(-HISTORY_LIMIT)){
+  for(const message of messages.filter(message=>!message.needsWording).slice(-HISTORY_LIMIT)){
     const text=message.text.trim()?message.text:message.role==='model'?'No response was recorded for the previous message.':'No message text was recorded.';
     const previous=recent.at(-1);
     if(previous?.role===message.role)previous.text+='\n\n'+text;
@@ -170,7 +171,7 @@ export function layoutFingerprint(workspace:Workspace):string {
 }
 export function layoutContext(workspace:Workspace,width:number,height:number) {
   return {canvas:{width,height,padding:20},widgets:workspace.widgets.map(w=>({
-    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,linkedWidgetOffset:w.linkedWidgetOffset??0,
+    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,locked:!!(w.lockPluginEnabled&&w.locked),linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,linkedWidgetOffset:w.linkedWidgetOffset??0,
     minimumWidth:Math.max(widgetCatalog[w.type].minWidth,w.appPanelOpen?w.appMinWidth??0:0),
     minimumHeight:Math.max(widgetCatalog[w.type].minHeight,w.appPanelOpen?w.appMinHeight??0:0),
   }))};
@@ -270,17 +271,14 @@ export function parseAssistantReply(value:unknown):AssistantReply {
   if(calendarProposals.length&&(items.length||actions.length))throw new Error('The AI mixed calendar event proposals with workspace changes. Nothing was changed. Try again.');
   if(actions.filter(action=>action.type==='add_widget'||action.type==='open_saved').reduce((total,action)=>total+action.ids.length,0)>MAX_ASSISTANT_BATCH)throw new Error('The AI returned too many widget actions. Nothing was changed. Try a smaller request.');
   if(actions.filter(action=>action.type==='edit_widget'||action.type==='set_widget_plugin'||action.type==='set_sidebar_plugin').reduce((total,action)=>total+action.ids.length,0)>MAX_ASSISTANT_BATCH)throw new Error('The AI returned too many workspace changes. Nothing was changed. Try a smaller request.');
-  const conflictingLegacyProposal=!intent&&items.length>0&&actions.length>0;
-  const safeIntent:AssistantResponseIntent|undefined=conflictingLegacyProposal?'clarification':intent;
+  if(!intent&&items.length&&actions.length)throw new Error('The AI returned conflicting workspace proposals. Nothing was changed.');
+  const safeIntent=intent;
   const safeLayout=safeIntent==='chat'||safeIntent==='clarification'||safeIntent==='workspace_action'?[]:items;
   const safeActions=safeIntent==='chat'||safeIntent==='clarification'||safeIntent==='layout'?[]:actions;
-  if(!reply.trim()&&!safeActions.length&&!safeLayout.length&&!workbenchActions.length&&!calendarProposals.length&&!libraryProposal)throw new Error('The AI returned no reply. Try again.');
-  const normalizedReply=conflictingLegacyProposal
-    ?'I received conflicting workspace suggestions, so I did not change anything. What would you like me to do?'
-    :reply.trim()?reply:libraryProposal?'Review the proposed Library changes before applying them.':workbenchActions.length?'formā will report the outcome of the requested change.':safeActions.length?'Workspace actions requested.':calendarProposals.length?'Review the proposed calendar events before adding them.':'Workspace layout proposal.';
+  if(!reply.trim()&&!safeActions.length&&!safeLayout.length&&!workbenchActions.length&&!fileProposals.length&&!calendarProposals.length&&!libraryProposal)throw new Error('The AI returned no reply. Try again.');
    const safeFileProposals=safeIntent==='clarification'?[]:fileProposals;
    const safeCalendarProposals=safeIntent==='clarification'?[]:calendarProposals;
-   return {...(safeIntent?{intent:safeIntent}:{}),...(libraryProposal&&safeIntent!=='clarification'?{libraryProposal}:{}),reply:normalizedReply,layout:safeLayout,actions:safeActions,...(workbenchActions.length?{workbenchActions}:{}),...(safeFileProposals.length?{fileProposals:safeFileProposals}:{}),...(safeCalendarProposals.length?{calendarProposals:safeCalendarProposals}:{})};
+   return {...(safeIntent?{intent:safeIntent}:{}),...(libraryProposal&&safeIntent!=='clarification'?{libraryProposal}:{}),reply:reply.trim(),layout:safeLayout,actions:safeActions,...(workbenchActions.length?{workbenchActions}:{}),...(safeFileProposals.length?{fileProposals:safeFileProposals}:{}),...(safeCalendarProposals.length?{calendarProposals:safeCalendarProposals}:{})};
 }
 /** Structural validation only: snapshot binding and native authorization remain mandatory at review/apply. */
 export function checkedAssistantLibraryProposal(value:unknown):AssistantLibraryProposal{

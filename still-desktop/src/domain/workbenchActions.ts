@@ -52,6 +52,8 @@ export type WorkbenchAction = InterfaceAction| WorkspaceCommand|FilesViewCommand
  | {operation:'file.delete';widgetId:string;path:string}
  | {operation:'file.editText';widgetId:string;path:string;text:string;expectedText:string}
  | {operation:'file.createText';widgetId:string;path:string;text:string}
+ | {operation:'app.addInstalled';name:string}
+ | {operation:'file.createFolder';widgetId:string;parentPath:string;name:string}
  | {operation:'widget.aiCommand.edit';widgetId:string;title?:string;text?:string}
  | {operation:'widget.taskStatus.set';widgetId:string;status:'todo'|'in-progress'|'done'|'none'}
  | {operation:'widget.pin.set';widgetId:string;enabled:boolean;pinned?:boolean}
@@ -203,6 +205,13 @@ function parseOne(raw:unknown):WorkbenchAction{
   case 'file.move':fields(raw,['operation','widgetId','path','destinationFolder']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:relativePath(raw.path),destinationFolder:relativePath(raw.destinationFolder,true)};
   case 'file.delete':fields(raw,['operation','widgetId','path']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:relativePath(raw.path)};
   case 'file.editText':fields(raw,['operation','widgetId','path','text','expectedText']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:relativePath(raw.path),text:content(raw.text,1_000_000,true),expectedText:content(raw.expectedText,1_000_000,true)};
+  case 'app.addInstalled':fields(raw,['operation','name']);return{operation:raw.operation,name:text(raw.name,1,120)};
+  case 'file.createFolder':{
+   fields(raw,['operation','widgetId','parentPath','name']);
+   const parentPath=relativePath(raw.parentPath,true),name=fileName(raw.name);
+   if(raw.name!==name||[...name].length>100||parentPath&&parentPath.split('/').some(part=>fileName(part)!==part))return invalid();
+   return{operation:raw.operation,widgetId:id(raw.widgetId),parentPath,name};
+  }
   case 'file.createText':fields(raw,['operation','widgetId','path','text']);return{operation:raw.operation,widgetId:id(raw.widgetId),path:createTextPath(raw.path),text:createTextContent(raw.text)};
   case 'widget.aiCommand.edit':{
    fields(raw,['operation','widgetId'],['title','text']);if(raw.title===undefined&&raw.text===undefined)return invalid();

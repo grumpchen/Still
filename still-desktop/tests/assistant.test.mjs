@@ -557,9 +557,7 @@ test('assistant response intent separates freeform conversation from workspace o
   assert.deepEqual(parseAssistantReply({intent:'workspace_action',reply:'I can update that note.',layout,actions}),{intent:'workspace_action',reply:'I can update that note.',layout:[],actions});
   assert.deepEqual(parseAssistantReply({intent:'layout',reply:'Here is a layout proposal.',layout,actions}),{intent:'layout',reply:'Here is a layout proposal.',layout,actions:[]});
   assert.throws(()=>parseAssistantReply({intent:'unrecognized',reply:'Hello',layout:[],actions:[]}));
-  assert.deepEqual(parseAssistantReply({reply:'Done',layout,actions}),{
-    intent:'clarification',reply:'I received conflicting workspace suggestions, so I did not change anything. What would you like me to do?',layout:[],actions:[],
-  },'legacy mixed proposals become a safe follow-up instead of a provider-format error');
+  assert.throws(()=>parseAssistantReply({reply:'Done',layout,actions}),/conflicting workspace proposals/);
 });
 test('assistant workspace operations are parsed as explicit, exclusive actions',()=>{
   assert.deepEqual(parseAssistantReply({reply:'Done',layout:[],actions:[{type:'minimize',ids:['notes-1','focus-1']},{type:'save_to_tray',ids:['notes-1']}]}),{
@@ -571,8 +569,7 @@ test('assistant workspace operations are parsed as explicit, exclusive actions',
   assert.deepEqual(parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'set_timer',ids:['focus-1'],seconds:300}]}).actions,[{type:'set_timer',ids:['focus-1'],seconds:300}]);
   assert.throws(()=>parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'set_timer',ids:['focus-1'],seconds:0}]}),/action/);
   assert.throws(()=>parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'minimize',ids:['focus-1'],seconds:300}]}),/action/);
-  const conflicting=parseAssistantReply({reply:'Done',layout:[{id:'notes-1',x:0,y:0,width:200,height:200}],actions:[{type:'minimize',ids:['notes-1']}]});
-  assert.equal(conflicting.intent,'clarification');assert.deepEqual(conflicting.layout,[]);assert.deepEqual(conflicting.actions,[]);
+  assert.throws(()=>parseAssistantReply({reply:'Done',layout:[{id:'notes-1',x:0,y:0,width:200,height:200}],actions:[{type:'minimize',ids:['notes-1']}]}),/conflicting workspace proposals/);
   assert.deepEqual(parseAssistantReply({reply:'Added Notes',layout:[],actions:[{type:'add_widget',ids:['notes']}]}).actions,[{type:'add_widget',ids:['notes']}]);
   assert.deepEqual(parseAssistantReply({reply:'Opened shortcut',layout:[],actions:[{type:'open_saved',ids:['preset-123']}]}).actions,[{type:'open_saved',ids:['preset-123']}]);
   assert.deepEqual(parseAssistantReply({reply:'Removing Focus',layout:[],actions:[{type:'remove_widget',ids:['focus-1']}]}).actions,[{type:'remove_widget',ids:['focus-1']}]);
@@ -649,7 +646,7 @@ test('asking whether Still can edit a timetable must not create a timetable',()=
 });
 test('valid action-only responses do not require invented assistant prose',()=>{
   assert.deepEqual(parseAssistantReply({reply:'',layout:[],actions:[{type:'add_widget',ids:['notes']}]}),{
-    reply:'Workspace actions requested.',layout:[],actions:[{type:'add_widget',ids:['notes']}],
+    reply:'',layout:[],actions:[{type:'add_widget',ids:['notes']}],
   });
   assert.throws(()=>parseAssistantReply({reply:'',layout:[],actions:[]}));
 });
@@ -720,11 +717,11 @@ test('the assistant only shows a layout proposal when layout was requested',()=>
   assert.equal(unsupportedAssistantRequest('How do I delete a saved tray item?'),null);
 });
 test('settling a destructive-action confirmation preserves valid provider chat history',()=>{
-  const pending=[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Confirm below to continue.'}];
+  const pending=[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Confirm below to continue.',kind:'status',needsWording:true}];
   const settled=settleAssistantConfirmation(pending,'Removed saved items.');
-  assert.deepEqual(settled,[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Removed saved items.'}]);
+  assert.deepEqual(settled,[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Removed saved items.',kind:'status',needsWording:true}]);
   assert.deepEqual([...settled,{role:'user',text:'hi'}].map(message=>message.role),['user','model','user']);
-  assert.deepEqual(settleAssistantConfirmation(pending.slice(0,1),'Canceled.'),[pending[0],{role:'model',text:'Canceled.'}]);
+  assert.deepEqual(settleAssistantConfirmation(pending.slice(0,1),'Canceled.'),[pending[0],{role:'model',text:'Canceled.',kind:'status',needsWording:true}]);
 });
 test('added widgets get a real reply and a prior blank reply cannot poison provider history',()=>{
   const {workspace}=fixture(),actions=[{type:'add_widget',ids:['focus','notes']}];
