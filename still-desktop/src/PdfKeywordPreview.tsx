@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type MouseEvent,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
+import {useEffect,useRef,useState,type MouseEvent,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import type {PDFDocumentProxy,PDFPageProxy} from 'pdfjs-dist';
 import {useLocale} from './localization.tsx';
@@ -11,13 +11,8 @@ function loadPdfJs(){return pdfJsPromise??=import('pdfjs-dist').then(pdfjs=>{pdf
 const ignoreMatches=()=>{};
 const operations=['+','−','×','÷'] as const;
 type Operation=typeof operations[number];
-type Wheel={x:number;y:number;pointerId:number;values:number[]};
+type Wheel={x:number;y:number;values:number[]};
 
-function wheelOperation(wheel:Wheel,event:PointerEvent):Operation|null{
-  const dx=event.clientX-wheel.x,dy=event.clientY-wheel.y;
-  if(Math.hypot(dx,dy)<18)return null;
-  return Math.abs(dx)>=Math.abs(dy)?(dx>0?'+':'×'):(dy>0?'−':'÷');
-}
 
 function markNumberLayer(layer:HTMLElement,root:HTMLElement,pageNumber:number,selected:ReadonlyMap<string,string>){
   const overlay=document.createElement('div');
@@ -114,38 +109,34 @@ function PdfPage({documentProxy,pageNumber,width,terms,onMatches,scroller,number
 export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageCount,loadingLabel,pageLimitLabel,numberMode}:{file:Blob;numberMode:boolean;terms:readonly string[];targetPage?:number;onError:(error:string)=>void;onPageCount:(count:number)=>void;loadingLabel:string;pageLimitLabel:(shown:number,total:number)=>string}){
   const zh=useLocale()==='zh-CN';
   const [numbers,setNumbers]=useState(new Map<string,string>()),[numberStatus,setNumberStatus]=useState('');
-  const [wheel,setWheel]=useState<Wheel|null>(null),[activeOperation,setActiveOperation]=useState<Operation|null>(null);
-  useEffect(()=>{
+  const [wheel,setWheel]=useState<Wheel|null>(null),[calculation,setCalculation]=useState<{values:number[];operation:Operation;result:number|null}|null>(null);
+  function calculate(operation:Operation){
     if(!wheel)return;
-    const move=(event:PointerEvent)=>{if(event.pointerId===wheel.pointerId)setActiveOperation(wheelOperation(wheel,event))};
-    const cancel=()=>setWheel(null);
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')cancel()};
-    const release=(event:PointerEvent)=>{
-      if(event.pointerId!==wheel.pointerId||event.button!==2)return;
-      const operation=wheelOperation(wheel,event);
-      cancel();
-      if(!operation)return;
-      const result=wheel.values.slice(1).reduce((total,value)=>{
-        if(operation==='+')return total+value;
-        if(operation==='−')return total-value;
-        if(operation==='×')return total*value;
-        return total/value;
-      },wheel.values[0]);
-      setNumberStatus(Number.isFinite(result)?`${wheel.values.join(` ${operation} `)} = ${Number(result.toPrecision(15))}`:(zh?'无法计算':'Cannot calculate this result'));
+    const result=wheel.values.slice(1).reduce((total,value)=>{
+      if(operation==='+')return total+value;
+      if(operation==='−')return total-value;
+      if(operation==='×')return total*value;
+      return total/value;
+    },wheel.values[0]);
+    setCalculation({values:wheel.values,operation,result:Number.isFinite(result)?Number(result.toPrecision(15)):null});
+    setWheel(null);
+  }
+  useEffect(()=>{
+    if(!numberMode)return;
+    const handleKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){setWheel(null);return}
+      if(event.key!=='Tab'||!event.ctrlKey||!scroller.current?.contains(document.activeElement))return;
+      if(!numbers.size||event.shiftKey||event.altKey||event.metaKey||event.repeat)return;
+      event.preventDefault();
+      event.stopPropagation();
+      const values=[...numbers.values()].map(text=>scanPdfNumbers(text)[0]?.value);
+      if(values.some(value=>!Number.isFinite(value)))return;
+      const rect=scroller.current.getBoundingClientRect();
+      setWheel({x:rect.left+rect.width/2,y:rect.top+Math.min(rect.height/2,140),values});
     };
-    window.addEventListener('pointermove',move);
-    window.addEventListener('pointerup',release);
-    window.addEventListener('pointercancel',cancel);
-    window.addEventListener('blur',cancel);
-    window.addEventListener('keydown',escape);
-    return()=>{
-      window.removeEventListener('pointermove',move);
-      window.removeEventListener('pointerup',release);
-      window.removeEventListener('pointercancel',cancel);
-      window.removeEventListener('blur',cancel);
-      window.removeEventListener('keydown',escape);
-    };
-  },[wheel,zh]);
+    window.addEventListener('keydown',handleKey,true);
+    return()=>window.removeEventListener('keydown',handleKey,true);
+  },[numberMode,numbers]);
   const numberSelection=useRef<ReadonlyMap<string,string>>(numbers);
   numberSelection.current=numbers;
   const scroller=useRef<HTMLDivElement>(null),documentRef=useRef<PDFDocumentProxy|null>(null),[width,setWidth]=useState(560),[documentProxy,setDocumentProxy]=useState<PDFDocumentProxy|null>(null),[error,setError]=useState('');
@@ -157,7 +148,7 @@ export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageC
   },[]);
   useEffect(()=>{
     let active=true;setDocumentProxy(null);setError('');
-    setNumbers(new Map());setNumberStatus('');setWheel(null);
+    setNumbers(new Map());setNumberStatus('');setWheel(null);setCalculation(null);
     // The desktop CSP blocks fetches of blob URLs. Read the local file directly.
     async function load(){
       try{
@@ -185,7 +176,7 @@ export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageC
       button.setAttribute('aria-pressed',String(numbers.has(button.dataset.pdfNumberId!)));
     }
   },[numbers]);
-  useEffect(()=>{if(!numberMode){setNumbers(new Map());setNumberStatus('');setWheel(null)}},[numberMode]);
+  useEffect(()=>{if(!numberMode){setNumbers(new Map());setNumberStatus('');setWheel(null);setCalculation(null)}},[numberMode]);
   function selectNumber(event:MouseEvent<HTMLDivElement>){
     if(!numberMode||!(event.target instanceof HTMLElement))return;
     const {pdfNumberId:id,pdfNumberText:text}=event.target.dataset;
@@ -198,21 +189,6 @@ export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageC
       return next;
     });
   }
-  function openWheel(event:ReactPointerEvent<HTMLDivElement>){
-    if(!numberMode||event.button!==2||!(event.target instanceof HTMLElement))return;
-    const {pdfNumberId:id,pdfNumberText:raw}=event.target.dataset;
-    if(!id||!raw)return;
-    event.preventDefault();
-    event.stopPropagation();
-    const selection=new Map(numbers);
-    selection.set(id,raw);
-    const values=[...selection.values()].map(text=>scanPdfNumbers(text)[0]?.value);
-    if(values.some(value=>!Number.isFinite(value)))return;
-    setNumbers(selection);
-    setNumberStatus('');
-    setActiveOperation(null);
-    setWheel({x:event.clientX,y:event.clientY,pointerId:event.pointerId,values});
-  }
   async function copyNumbers(){
     try{
       await navigator.clipboard.writeText([...numbers.values()].join('\n'));
@@ -221,18 +197,23 @@ export default function PdfKeywordPreview({file,terms,targetPage,onError,onPageC
   }
   return <div className={'pdf-preview-frame'+(numberMode?' detecting-numbers':'')}>
     {documentProxy&&numberMode&&<div className="pdf-number-tools">
-      <span>{numbers.size?[...numbers.values()].join(' · '):zh?'Ctrl 点击多选，按住右键并拖向运算符。':'Ctrl-click to select numbers. Hold right-click and drag toward an operation.'}</span>
+      <span>{numbers.size?[...numbers.values()].join(' · '):zh?'Ctrl 点击多选，然后按 Ctrl+Tab。':'Ctrl-click to select numbers, then press Ctrl+Tab.'}</span>
         {numbers.size>0&&<button type="button" onClick={()=>void copyNumbers()}>{zh?'复制数字':'Copy numbers'}</button>}
         {numberStatus&&<small role="status">{numberStatus}</small>}
     </div>}
-    <div className="pdf-keyword-view" ref={scroller} onClick={selectNumber} onPointerDown={openWheel} onContextMenu={event=>{
-      if(numberMode&&event.target instanceof HTMLElement&&event.target.dataset.pdfNumberId){event.preventDefault();event.stopPropagation()}
-    }}>
+    <div className="pdf-keyword-view" ref={scroller} onClick={selectNumber}>
       {error?<p className="files-message">{error}</p>:documentProxy?Array.from({length:Math.min(documentProxy.numPages,30)},(_,index)=><PdfPage key={index+1} documentProxy={documentProxy} pageNumber={index+1} width={width} terms={terms} onMatches={ignoreMatches} scroller={scroller.current} numberMode={numberMode} numberSelection={numberSelection}/>):<p className="files-message">{loadingLabel}</p>}
       {documentProxy&&documentProxy.numPages>30&&<p className="pdf-page-limit">{pageLimitLabel(30,documentProxy.numPages)}</p>}
     </div>
-    {numberMode&&wheel&&createPortal(<div className="pdf-operation-wheel" style={{left:wheel.x,top:wheel.y}} aria-hidden="true">
-      {operations.map((operation,index)=><span key={operation} className={`pdf-wheel-operation pos-${index}${activeOperation===operation?' is-active':''}`}>{operation}</span>)}
+    {numberMode&&calculation&&<aside className="pdf-calculation-result" aria-label={zh?'计算结果':'Calculation result'}>
+      <button type="button" aria-label={zh?'关闭':'Close'} onClick={()=>setCalculation(null)}>×</button>
+      <strong>{zh?'计算':'Calculation'}</strong>
+      <p>{calculation.values.join(` ${calculation.operation} `)}</p>
+      <output aria-live="polite">{calculation.result===null?(zh?'无法计算':'Cannot calculate'):calculation.result}</output>
+    </aside>}
+    {numberMode&&wheel&&createPortal(<div className="pdf-operation-wheel" style={{left:wheel.x,top:wheel.y}} role="group" aria-label={zh?'选择运算':'Choose calculation'}>
+      <button className="pdf-wheel-close" type="button" aria-label={zh?'关闭':'Close'} onClick={()=>setWheel(null)}>×</button>
+      {operations.map((operation,index)=><button type="button" key={operation} className={`pdf-wheel-operation pos-${index}`} onClick={()=>calculate(operation)}>{operation}</button>)}
     </div>,document.body)}
   </div>;
 }

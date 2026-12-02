@@ -919,3 +919,16 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .pdf-operation-wheel{position:fixed;z-index:100000;transform:translate(-50%,-50%)}
 .pdf-wheel-operation{pointer-events:none;display:grid;place-items:center}
 .pdf-number-tools [role=status]{flex:1;overflow-wrap:anywhere;max-height:4em;overflow:auto}
+.pdf-wheel-operation{pointer-events:auto;cursor:pointer}
+.liquid-glass.light-wallpaper .canvas-card.widget-files .files-widget{--text:#263c35;--muted:#465a52;--accent:#145cff;color:var(--text)}
+.liquid-glass.light-wallpaper .files-widget :is(.file-name,.files-location span,.files-status,.files-message,.folder-file-preview-head strong,.files-reading-status label,.file-list .file-row){color:#263c35}
+.liquid-glass.light-wallpaper .files-widget :is(.file-note,.files-reading-status label,.file-list small){color:#465a52}
+.liquid-glass.light-wallpaper .files-widget .pdf-number-tools{color:#263c35;background:rgba(245,248,245,.92)}
+.pdf-preview-frame{position:relative}
+.pdf-calculation-result{position:absolute;right:18px;top:58px;z-index:12;min-width:190px;max-width:min(320px,80%);padding:14px 16px;border:1px solid #ffffffaa;border-radius:15px;background:rgba(250,252,250,.96);color:#24352e;box-shadow:0 8px 24px #0003}
+.pdf-calculation-result>button{float:right;border:0;background:transparent;color:#33473f}
+.pdf-calculation-result p{margin:8px 0;overflow-wrap:anywhere}
+.pdf-calculation-result output{display:block;font-size:22px;font-weight:600;overflow-wrap:anywhere}
+.pdf-wheel-close{position:absolute;left:43px;top:43px;width:30px;height:30px;border:0;border-radius:50%;background:#555;color:#fff;pointer-events:auto}
+
+.liquid-glass.light-wallpaper .canvas-card.widget-notes :is(.note-title,.note-status,.note-home-tab-content){color:#263c35}
