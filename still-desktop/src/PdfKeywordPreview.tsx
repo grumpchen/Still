@@ -38,7 +38,7 @@ function markNumberLayer(layer:HTMLElement,root:HTMLElement,pageNumber:number,se
       button.dataset.pdfNumberText=number.raw;
       button.setAttribute('aria-label',number.raw);
       button.setAttribute('aria-pressed',String(selected.has(id)));
-      Object.assign(button.style,{left:`${(rect.left-pageRect.left)*sx}px`,top:`${(rect.top-pageRect.top)*sy}px`,width:`${rect.width*sx}px`,height:`${rect.height*sy}px`});
+      Object.assign(button.style,{left:`${(rect.left-pageRect.left)*sx-2}px`,top:`${(rect.top-pageRect.top)*sy-2}px`,width:`${rect.width*sx+4}px`,height:`${rect.height*sy+4}px`});
       overlay.append(button);
     }
     index++;

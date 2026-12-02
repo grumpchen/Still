@@ -932,3 +932,8 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .pdf-wheel-close{position:absolute;left:43px;top:43px;width:30px;height:30px;border:0;border-radius:50%;background:#555;color:#fff;pointer-events:auto}
 
 .liquid-glass.light-wallpaper .canvas-card.widget-notes :is(.note-title,.note-status,.note-home-tab-content){color:#263c35}
+.files-new-folder{display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:8px 12px}
+.files-new-folder label{display:grid;gap:4px;min-width:140px;flex:1}
+.pdf-number-overlay .pdf-number-target{border:1px solid #1e5dea;background:rgba(40,112,255,.22);box-shadow:0 0 0 1px rgba(255,255,255,.8)}
+.pdf-number-overlay .pdf-number-target:hover,.pdf-number-overlay .pdf-number-target:focus-visible{background:rgba(40,112,255,.38);outline:2px solid #164cd0;z-index:2}
+.pdf-number-overlay .pdf-number-target[aria-pressed="true"]{background:rgba(40,112,255,.5);outline:2px solid #164cd0;z-index:3}
