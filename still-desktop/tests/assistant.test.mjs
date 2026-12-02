@@ -97,17 +97,17 @@ test('Still AI can create bounded note documents inside a clearly targeted Notes
  validateAssistantActions(next,[openAction]);validateAssistantActionIntent(openPrompt,next,[openAction]);
  const reopened=applyAssistantWidgetActions(next,[openAction],900,700).widgets.find(widget=>widget.id===note.id);assert.equal(reopened.title,'Kinetics');assert.equal(reopened.text,'Reaction rates');
  assert.equal(assistantActionRequest('open the Notes widget').includes('open_note_document'),false);assert.equal(assistantActionRequest('open Notes library').includes('open_note_document'),false);
- assert.match(assistantNoteDocumentClarification('open Algebra note',next),/Which note should I open/);
- assert.match(assistantNoteDocumentClarification('open a note',next),/Which note should I open/);
+ assert.match(assistantNoteDocumentClarification('open Algebra note',next),/Missing: note document to open/);
+ assert.match(assistantNoteDocumentClarification('open a note',next),/Missing: note document to open/);
  const combinedPrompt='make two note files in Notes and add a Focus widget',combined=[{type:'create_note_document',ids:[note.id],title:'One'},{type:'create_note_document',ids:[note.id],title:'Two'},{type:'add_widget',ids:['focus']}];
  assert.deepEqual(assistantActionRequest(combinedPrompt),['create_note_document','add_widget']);validateAssistantActionIntent(combinedPrompt,workspace,combined);
  assert.equal(assistantNoteDocumentClarification('make a note file in Notes',workspace,[note.id]),null);
  const second=createWidget('notes');second.title='Notes 2';workspace.widgets.push(second);
- assert.match(assistantNoteDocumentClarification('make a note file in Notes',workspace),/Which Notes widget/);
+ assert.match(assistantNoteDocumentClarification('make a note file in Notes',workspace),/Missing: Notes widget/);
  assert.equal(assistantNoteDocumentClarification('make a note file in Notes',workspace,[second.id]),null);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'create_note_document',ids:[workspace.widgets[1].id],title:'Bad target'}]),/inside a Notes widget/);
  const full=createWidget('notes');full.noteDocuments=Array.from({length:40},(_,index)=>({...full.noteDocuments[0],id:`doc-${index}`}));workspace.widgets.push(full);
- assert.match(assistantNoteDocumentClarification('make a note file in Notes 3',workspace,[full.id]),/already has 40 open documents/);
+ assert.match(assistantNoteDocumentClarification('make a note file in Notes 3',workspace,[full.id]),/40 open of 40 allowed/);
  assert.equal(assistantRequestLimitError('make eleven note files in Notes'), 'formā AI can create at most 10 note documents in one request. Nothing was changed.');
 });
 test('Still AI distinguishes a blank note document from a new Notes widget',()=>{
@@ -133,7 +133,7 @@ test('Still AI closes only a clearly identified note tab and asks before an ambi
  assert.equal(updated.noteDocuments.some(document=>document.id===kinetics.id),false);
  assert.equal(updated.noteDocuments.length,2);
  assert.equal(updated.title,'Equilibrium','closing an inactive tab leaves the selected tab untouched');
- assert.match(assistantNoteDocumentClarification('close a note tab',created),/Which note tab should I close/);
+ assert.match(assistantNoteDocumentClarification('close a note tab',created),/Missing: note tab to close/);
  assert.deepEqual(assistantActionRequest('close the current note'),['close_note_document']);
  const current=resolveDirectAssistantActions('close the current note',created,[]);
  assert.equal(current[0].ids[1],created.widgets[0].activeNoteDocumentId);
@@ -143,7 +143,7 @@ test('Still AI closes only a clearly identified note tab and asks before an ambi
  assert.throws(()=>validateAssistantActionIntent('close the current note',both,[current[0]]),/did not match your request/,'multiple Notes widgets need a target');
  validateAssistantActionIntent('close the current note',both,current,[],[],[note.id]);
  const second=createWidget('notes');second.title='Notes 2';workspace.widgets.push(second);
- assert.match(assistantNoteDocumentClarification(prompt,workspace),/Which Notes widget contains/);
+ assert.match(assistantNoteDocumentClarification(prompt,workspace),/Missing: Notes widget containing/);
  assert.throws(()=>validateAssistantActions(created,[{type:'close_note_document',ids:[note.id]}]),/one Notes widget and one existing note document/);
 });
 test('sharing a selected widget omits grants, URLs, bookmarks, and unrelated content',()=>{
@@ -181,9 +181,9 @@ test('widget content edits work from workspace data without an @ selection',()=>
   assert.equal(applyAssistantWidgetActions(workspace,[action],900,700).widgets[0].text,action.text);
 });
 test('underspecified edits get a clarifying question before any widget action',()=>{
-  assert.match(assistantEditClarification('edit the timetable'),/what.*change.*timetable/i);
+  assert.match(assistantEditClarification('edit the timetable'),/Missing: timetable change/i);
   assert.equal(assistantEditClarification('can you edit it?'),null,'unscoped follow-ups go to the provider with conversation history');
-  assert.match(assistantEditClarification('make the notes better'),/what.*change/i);
+  assert.match(assistantEditClarification('make the notes better'),/Missing: note change/i);
   assert.equal(assistantEditClarification('edit the timetable to add Chemistry on Monday at 9'),null);
   assert.equal(assistantEditClarification('change the Notes title to Revision'),null);
   assert.equal(assistantEditClarification('make a Notes widget'),null,'clear creation requests are not treated as vague edits');
@@ -226,7 +226,7 @@ test('the assistant can rename the current workspace and manage built-in sidebar
   assert.doesNotThrow(()=>validateAssistantActionIntent('add Lock plugin to Notes',workspace,lock));
   const locked=applyAssistantWidgetActions(workspace,lock,900,700).widgets[0];
   const another=createWidget('notes');another.instanceNumber=2;const multiple={...workspace,widgets:[...workspace.widgets,another]};
-  assert.match(assistantWidgetPluginClarification('add Lock plugin to Notes',multiple,[]),/Which widget/);
+  assert.match(assistantWidgetPluginClarification('add Lock plugin to Notes',multiple,[]),/Missing: widget/);
   const second=resolveDirectAssistantActions('add Lock plugin to Notes 2',multiple,[]);assert.deepEqual(second[0].ids,[another.id]);
   validateAssistantActionIntent('add Lock plugin to Notes 2',multiple,second);
   assert.throws(()=>validateAssistantActionIntent('add Lock plugin to Notes 2',multiple,[{...second[0],ids:[another.id,workspace.widgets[1].id]}]),/did not match/);
@@ -268,7 +268,7 @@ test('Still AI controls one existing Focus or Clock timer and clarifies ambiguou
  assert.equal(resetWidget.end,null);assert.equal(resetWidget.remaining,1500);
  const second=createWidget('notes');second.title='Clock study';second.clockPluginEnabled=true;
  const multiple={...workspace,widgets:[...workspace.widgets,second]};
- assert.match(assistantTimerControlClarification('pause timer',multiple),/Which timer/);
+ assert.match(assistantTimerControlClarification('pause timer',multiple),/Missing: one timer/);
  assert.deepEqual(resolveDirectAssistantActions('pause Clock study timer',multiple,[]),[{type:'control_timer',ids:[second.id],operation:'pause'}]);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'control_timer',ids:[workspace.widgets[0].id],operation:'pause'}]),/Focus widget/);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'control_timer',ids:[focus.id],operation:'launch'}]),/pause, resume, or reset/);
@@ -285,7 +285,7 @@ test('Still AI can change Notes font and size through the same bounded edit acti
  const sizeChanged=applyAssistantWidgetActions(workspace,size,900,700).widgets[0];assert.equal(sizeChanged.noteFontSize,20);
  const relative=resolveDirectAssistantActions('make Notes text bigger',workspace,[]);assert.deepEqual(relative,[{type:'edit_widget',ids:[note.id],noteFontSize:16}]);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'edit_widget',ids:[note.id],noteFontSize:22}]),/12px to 28px/);
- const second=createWidget('notes');second.title='Lecture notes';const multiple={...workspace,widgets:[...workspace.widgets,second]};assert.match(assistantNoteStyleClarification(fontPrompt,multiple),/Which Notes widget/);
+ const second=createWidget('notes');second.title='Lecture notes';const multiple={...workspace,widgets:[...workspace.widgets,second]};assert.match(assistantNoteStyleClarification(fontPrompt,multiple),/Missing: Notes widget/);
  assert.throws(()=>validateAssistantActionIntent(fontPrompt,workspace,[{type:'edit_widget',ids:[note.id],noteFont:'mono'}]),/did not match/);
  const context=assistantWorkspaceContext(workspace,900,700,[]);assert.ok(context.capabilities.editableFields.notes.includes('noteFontSize'));
 });
@@ -324,7 +324,7 @@ test('Still AI changes a bounded set of reversible app preferences and rejects u
  }
  assert.equal(resolveAssistantSetting('set the theme to neon'),null);
  assert.equal(resolveAssistantSetting('enable the relaunch button'),null);
- assert.match(assistantRemovedControlReply('enable the relaunch button'),/has been removed/);
+ assert.match(assistantRemovedControlReply('enable the relaunch button'),/no longer exposes/);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['showWidgetRelaunchAction'],settingValue:'on'}]),/supported formā setting/);
  assert.equal(resolveDirectAssistantActions('change theme to dark and add a Notes widget',workspace,[]),null,'mixed operations are sent through the complete typed action path');
  assert.throws(()=>validateAssistantActions(workspace,[{type:'set_setting',ids:['startAtSignIn'],settingValue:'on'}]),/supported formā setting/);
@@ -341,7 +341,7 @@ test('Still AI can create a named workspace with bounded starting widgets and as
  const blankWithWidgetWord=resolveDirectAssistantActions('create a blank workspace called Course Focus',workspace,[]);
  assert.deepEqual(blankWithWidgetWord,[{type:'create_workspace',ids:[],title:'Course Focus'}]);
  assert.doesNotThrow(()=>validateAssistantActionIntent('create a blank workspace called Course Focus',workspace,blankWithWidgetWord));
- assert.equal(assistantWorkspaceClarification('create a workspace'), 'What would you like to name the new workspace? I will leave it unchanged until you tell me.');
+ assert.equal(assistantWorkspaceClarification('create a workspace'), 'Missing: new workspace name.');
  assert.equal(assistantWorkspaceClarification('create a workspace named Chemistry'),null);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'create_workspace',ids:['powershell'],title:'Chemistry'}]),/valid starting widgets/);
  assert.throws(()=>validateAssistantActionIntent('create a workspace named Chemistry',workspace,[{type:'create_workspace',ids:['notes'],title:'Physics'}]),/did not match/);
@@ -369,7 +369,7 @@ test('assistant links and unlinks one exact course environment without changing 
  const linked=applyAssistantWidgetActions(workspace,action,900,700);assert.equal(linked.widgets[0].schedule[0].workspaceId,destination.id);assert.equal(linked.widgets[0].schedule[1].workspaceId,undefined);
  const unlinkPrompt='unlink CHEM111 from its environment',unlink=resolveDirectAssistantActions(unlinkPrompt,linked,[],[],choices);validateAssistantActionIntent(unlinkPrompt,linked,unlink,[],choices);
  const unlinked=applyAssistantWidgetActions(linked,unlink,900,700);assert.equal(unlinked.widgets[0].schedule[0].workspaceId,undefined);assert.equal(unlinked.widgets[0].schedule[0].autoOpen,undefined);
- const duplicate=structuredClone(workspace);duplicate.widgets[0].schedule.push({...duplicate.widgets[0].schedule[0],id:'chem-2'});assert.match(assistantCourseEnvironmentClarification(prompt,duplicate,[],choices),/Which course/);
+ const duplicate=structuredClone(workspace);duplicate.widgets[0].schedule.push({...duplicate.widgets[0].schedule[0],id:'chem-2'});assert.match(assistantCourseEnvironmentClarification(prompt,duplicate,[],choices),/Missing: exact course/);
  assert.throws(()=>validateAssistantActions(workspace,[{...action[0],workspaceId:'missing'}],[],choices),/no longer available/);
 });
 test('assistant changes automatic opening only for the uniquely named linked course',()=>{
@@ -385,10 +385,10 @@ test('assistant changes automatic opening only for the uniquely named linked cou
  validateAssistantActions(workspace,action,[],[{id:linked.id,name:linked.name}]);validateAssistantActionIntent(prompt,workspace,action);
  const edited=applyAssistantWidgetActions(workspace,action,900,700);assert.equal(edited.widgets[0].schedule[0].autoOpen,false);assert.equal(edited.widgets[0].schedule[1].autoOpen,true);
  const duplicate=structuredClone(workspace);duplicate.widgets[0].schedule.push({...duplicate.widgets[0].schedule[0],id:'chem-2'});
- assert.match(assistantCourseAutoOpenClarification(prompt,duplicate,[]),/Which linked course/);
+ assert.match(assistantCourseAutoOpenClarification(prompt,duplicate,[]),/Missing: exact linked course/);
  assert.throws(()=>validateAssistantActionIntent(prompt,duplicate,action),/did not match/);
  const secondTimetable=createWidget('timetable');secondTimetable.schedule=[{...timetable.schedule[0],id:'other-chem'}];const twoTimetables={...workspace,widgets:[timetable,secondTimetable]};
- assert.match(assistantCourseAutoOpenClarification(prompt,twoTimetables,[]),/Which linked course/);
+ assert.match(assistantCourseAutoOpenClarification(prompt,twoTimetables,[]),/Missing: exact linked course/);
  const selectedPrompt='@Timetable 1 turn off automatic opening for CHEM111';assert.deepEqual(resolveDirectAssistantActions(selectedPrompt,twoTimetables,[timetable.id]),action);
  validateAssistantActionIntent(selectedPrompt,twoTimetables,action,[],[],[timetable.id]);
  assert.deepEqual(assistantActionRequest("don't disable automatic course environments for CHEM111"),[]);
@@ -401,8 +401,8 @@ test('Still AI switches only to an exact existing workspace and clarifies unknow
  assert.doesNotThrow(()=>validateAssistantActions(workspace,action,[],workspaces));
  assert.doesNotThrow(()=>validateAssistantActionIntent('switch to Chemistry workspace',workspace,action,[],workspaces));
  assert.equal(assistantWorkspaceClarification('switch to Chemistry workspace',workspaces),null);
- assert.match(assistantWorkspaceClarification('switch workspace',workspaces),/Which workspace/);
- assert.match(assistantWorkspaceClarification('switch to Chem workspace',workspaces),/Which workspace/);
+ assert.match(assistantWorkspaceClarification('switch workspace',workspaces),/Missing: destination workspace/);
+ assert.match(assistantWorkspaceClarification('switch to Chem workspace',workspaces),/Missing: destination workspace/);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'switch_workspace',ids:['missing']}],[],workspaces),/no longer exists/);
  assert.throws(()=>validateAssistantActionIntent('switch to Chemistry workspace',workspace,[{type:'switch_workspace',ids:['workspace-chemistry']}],[],[{id:workspace.id,name:'Study'}]),/did not match/);
  const parsed=parseAssistantReply({reply:'Switching.',intent:'workspace_action',layout:[],actions:[{type:'switch_workspace',ids:['workspace-chemistry']}]});
@@ -423,7 +423,7 @@ test('Still AI can replay the tutorial and change one safe keyboard shortcut',()
  const action=resolveDirectAssistantActions('set the shortcut for workspace 2 to Ctrl+Alt+K',workspace,[]);
  assert.deepEqual(action,[{type:'set_shortcut',ids:['workspace-2'],shortcut:{key:'K',ctrl:true,alt:true,shift:false}}]);
  validateAssistantActions(workspace,action);validateAssistantActionIntent('set the shortcut for workspace 2 to Ctrl+Alt+K',workspace,action);
- assert.match(assistantShortcutClarification('change shortcut'),/Which formā shortcut/);
+ assert.match(assistantShortcutClarification('change shortcut'),/Missing: supported shortcut/);
  assert.equal(assistantShortcutClarification('set the shortcut for workspace 2 to Ctrl+Alt+K'),null);
  assert.throws(()=>updateAssistantShortcut({up:{key:'U',ctrl:true,alt:false,shift:false},down:{key:'D',ctrl:true,alt:false,shift:false},overview:{key:'M',ctrl:true,alt:false,shift:false},clickThrough:{key:'P',ctrl:true,alt:false,shift:true},commandPalette:{key:'K',ctrl:true,alt:false,shift:false},undo:{key:'Z',ctrl:true,alt:false,shift:false},numbered:Array.from({length:9},(_,i)=>({key:String(i+1),ctrl:true,alt:false,shift:false})),minimizeModifiers:{ctrl:true,alt:false,shift:true}},'workspace-2',{key:'K',ctrl:true,alt:false,shift:false}),/reserved|different shortcut/);
  assert.throws(()=>validateAssistantActions(workspace,[...action,{type:'run_tutorial',ids:['tutorial']}]),/one at a time/);
@@ -434,8 +434,8 @@ test('Still AI can safely move one workspace widget to an exact other workspace'
  const action=resolveDirectAssistantActions(prompt,workspace,[],[],workspaces);
  assert.deepEqual(action,[{type:'move_widget',ids:[workspace.widgets[0].id],workspaceId:destination.id}]);
  validateAssistantActions(workspace,action,[],workspaces);validateAssistantActionIntent(prompt,workspace,action,[],workspaces);
- assert.match(assistantMoveClarification('move Notes widget to another workspace',workspace,[],workspaces),/Which workspace/);
- assert.match(assistantMoveClarification('move widget to Chemistry workspace',workspace,[],workspaces),/Which widget/);
+ assert.match(assistantMoveClarification('move Notes widget to another workspace',workspace,[],workspaces),/Missing: destination workspace/);
+ assert.match(assistantMoveClarification('move widget to Chemistry workspace',workspace,[],workspaces),/Missing: widget/);
  assert.throws(()=>validateAssistantActions(workspace,[{type:'move_widget',ids:[workspace.widgets[0].id],workspaceId:'missing'}],[],workspaces),/another existing workspace/);
  assert.throws(()=>validateAssistantActions(workspace,[...action,{type:'undo',ids:[workspace.id]}],[],workspaces),/one at a time/);
 });
@@ -477,7 +477,7 @@ test('ambiguous note-file creation asks before acting and spelled-out counts obe
   assert.deepEqual(assistantActionRequest(prompt),['create_note_document']);
   assert.equal(assistantNoteDocumentClarification(prompt,workspace),null);
   workspace.widgets.push(createWidget('notes'));
-  assert.match(assistantNoteDocumentClarification(prompt,workspace),/Which Notes widget/);
+  assert.match(assistantNoteDocumentClarification(prompt,workspace),/Missing: Notes widget/);
   assert.match(assistantRequestLimitError('make eleven note documents in Notes'),/at most 10 note documents/i);
   assert.match(assistantRequestLimitError('make one hundred thousand notes widgets'),/at most 10 widgets/i);
   assert.match(assistantRequestLimitError('add ten thousand saved widgets'),/at most 10 saved items/i);
@@ -495,7 +495,7 @@ test('resize requests use a reviewed layout and preserve other widgets',()=>{
  assert.throws(()=>validateAssistantLayoutIntent('make Notes 1 wider',workspace,resized,[]),/requested dimension/);
  assert.throws(()=>validateAssistantLayoutIntent('resize Notes 1 to 500 x 400',workspace,resized,[]),/dimensions do not match/);
  const another=createWidget('notes');another.instanceNumber=2;const multiple={...workspace,widgets:[...workspace.widgets,another]};
- assert.match(assistantResizeClarification('make Notes bigger',multiple,[]),/Which expanded widget/);
+ assert.match(assistantResizeClarification('make Notes bigger',multiple,[]),/Missing: one expanded widget/);
  assert.equal(assistantResizeClarification('make Notes bigger',multiple,[another.id]),null);
  assert.equal(assistantLayoutRequested('@Notes 2 make it taller'),true);
  assert.equal(assistantResizeClarification('@Notes 2 make it taller',multiple,[another.id]),null);
@@ -557,9 +557,7 @@ test('assistant response intent separates freeform conversation from workspace o
   assert.deepEqual(parseAssistantReply({intent:'workspace_action',reply:'I can update that note.',layout,actions}),{intent:'workspace_action',reply:'I can update that note.',layout:[],actions});
   assert.deepEqual(parseAssistantReply({intent:'layout',reply:'Here is a layout proposal.',layout,actions}),{intent:'layout',reply:'Here is a layout proposal.',layout,actions:[]});
   assert.throws(()=>parseAssistantReply({intent:'unrecognized',reply:'Hello',layout:[],actions:[]}));
-  assert.deepEqual(parseAssistantReply({reply:'Done',layout,actions}),{
-    intent:'clarification',reply:'I received conflicting workspace suggestions, so I did not change anything. What would you like me to do?',layout:[],actions:[],
-  },'legacy mixed proposals become a safe follow-up instead of a provider-format error');
+  assert.throws(()=>parseAssistantReply({reply:'Done',layout,actions}),/conflicting workspace proposals/);
 });
 test('assistant workspace operations are parsed as explicit, exclusive actions',()=>{
   assert.deepEqual(parseAssistantReply({reply:'Done',layout:[],actions:[{type:'minimize',ids:['notes-1','focus-1']},{type:'save_to_tray',ids:['notes-1']}]}),{
@@ -571,8 +569,7 @@ test('assistant workspace operations are parsed as explicit, exclusive actions',
   assert.deepEqual(parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'set_timer',ids:['focus-1'],seconds:300}]}).actions,[{type:'set_timer',ids:['focus-1'],seconds:300}]);
   assert.throws(()=>parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'set_timer',ids:['focus-1'],seconds:0}]}),/action/);
   assert.throws(()=>parseAssistantReply({reply:'Starting timer',layout:[],actions:[{type:'minimize',ids:['focus-1'],seconds:300}]}),/action/);
-  const conflicting=parseAssistantReply({reply:'Done',layout:[{id:'notes-1',x:0,y:0,width:200,height:200}],actions:[{type:'minimize',ids:['notes-1']}]});
-  assert.equal(conflicting.intent,'clarification');assert.deepEqual(conflicting.layout,[]);assert.deepEqual(conflicting.actions,[]);
+  assert.throws(()=>parseAssistantReply({reply:'Done',layout:[{id:'notes-1',x:0,y:0,width:200,height:200}],actions:[{type:'minimize',ids:['notes-1']}]}),/conflicting workspace proposals/);
   assert.deepEqual(parseAssistantReply({reply:'Added Notes',layout:[],actions:[{type:'add_widget',ids:['notes']}]}).actions,[{type:'add_widget',ids:['notes']}]);
   assert.deepEqual(parseAssistantReply({reply:'Opened shortcut',layout:[],actions:[{type:'open_saved',ids:['preset-123']}]}).actions,[{type:'open_saved',ids:['preset-123']}]);
   assert.deepEqual(parseAssistantReply({reply:'Removing Focus',layout:[],actions:[{type:'remove_widget',ids:['focus-1']}]}).actions,[{type:'remove_widget',ids:['focus-1']}]);
@@ -649,7 +646,7 @@ test('asking whether Still can edit a timetable must not create a timetable',()=
 });
 test('valid action-only responses do not require invented assistant prose',()=>{
   assert.deepEqual(parseAssistantReply({reply:'',layout:[],actions:[{type:'add_widget',ids:['notes']}]}),{
-    reply:'Workspace actions requested.',layout:[],actions:[{type:'add_widget',ids:['notes']}],
+    reply:'',layout:[],actions:[{type:'add_widget',ids:['notes']}],
   });
   assert.throws(()=>parseAssistantReply({reply:'',layout:[],actions:[]}));
 });
@@ -700,7 +697,7 @@ test('explicit all-widget tray requests resolve to real workspace IDs without re
 
 test('widget deletion needs a unique target unless the user explicitly says all',()=>{
  const {workspace}=fixture(),second=createWidget('notes');workspace.widgets.push(second);
- assert.match(assistantRemovalClarification('remove notes',workspace,[]),/Which widget should I remove/);
+ assert.match(assistantRemovalClarification('remove notes',workspace,[]),/Missing: removal scope/);
  assert.equal(assistantRemovalClarification('remove notes',workspace,[second.id]),null,'an exact selected widget is sufficient');
  assert.equal(assistantRemovalClarification('remove all notes widgets',workspace,[]),null,'an explicit type-wide request resolves all matching widgets');
  assert.equal(assistantRemovalClarification('how do I remove a note widget?',workspace,[]),null,'questions remain informational');
@@ -720,11 +717,11 @@ test('the assistant only shows a layout proposal when layout was requested',()=>
   assert.equal(unsupportedAssistantRequest('How do I delete a saved tray item?'),null);
 });
 test('settling a destructive-action confirmation preserves valid provider chat history',()=>{
-  const pending=[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Confirm below to continue.'}];
+  const pending=[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Confirm below to continue.',kind:'status',needsWording:true}];
   const settled=settleAssistantConfirmation(pending,'Removed saved items.');
-  assert.deepEqual(settled,[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Removed saved items.'}]);
+  assert.deepEqual(settled,[{role:'user',text:'delete all items in widget tray'},{role:'model',text:'Removed saved items.',kind:'status',needsWording:true}]);
   assert.deepEqual([...settled,{role:'user',text:'hi'}].map(message=>message.role),['user','model','user']);
-  assert.deepEqual(settleAssistantConfirmation(pending.slice(0,1),'Canceled.'),[pending[0],{role:'model',text:'Canceled.'}]);
+  assert.deepEqual(settleAssistantConfirmation(pending.slice(0,1),'Canceled.'),[pending[0],{role:'model',text:'Canceled.',kind:'status',needsWording:true}]);
 });
 test('added widgets get a real reply and a prior blank reply cannot poison provider history',()=>{
   const {workspace}=fixture(),actions=[{type:'add_widget',ids:['focus','notes']}];
@@ -830,7 +827,17 @@ test('bulk removal exceptions preserve the named type and validate the exact com
  }
  for(const ambiguous of ['delete all widgets except a mystery widget','delete all widgets except','delete all widgets in Design except ai command']){
   assert.equal(resolveDirectAssistantActions(ambiguous,workspace,[]),null);
-  assert.match(assistantRemovalClarification(ambiguous,workspace,[]),/Which widget should I keep/);
+  assert.match(assistantRemovalClarification(ambiguous,workspace,[]),/Missing: widget to keep/);
   assert.equal(unsupportedAssistantRequest(ambiguous),null);
  }
+});
+
+
+test('layout validation rejects swapped named sides even when all dimensions are valid',()=>{
+  const workspace=createWorkspace('Study',['apps','notes']),[app,note]=workspace.widgets;
+  app.title='Browser';note.title='Lecture Notes';
+  const original=[{id:app.id,...app.placement,x:600},{id:note.id,...note.placement,x:20}];
+  const prompt='Put Browser on the left, and Lecture Notes on the right.';
+  assert.throws(()=>validateAssistantLayoutIntent(prompt,workspace,original,[]),/requested left and right sides/);
+  assert.doesNotThrow(()=>validateAssistantLayoutIntent(prompt,workspace,[{...original[0],x:20},{...original[1],x:600}],[]));
 });

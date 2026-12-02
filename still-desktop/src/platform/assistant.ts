@@ -4,7 +4,7 @@ import {parseAssistantReply,type AssistantProvider,type AssistantReply,type Chat
 import {runAgentLoop,resumeAgentLoop,createAgentToolDispatcher,type AgentLoopOptions,type AgentLoopResult,type AgentToolCall,type AgentToolCallResult,type AgentToolExecution,type AgentToolHandler,type AgentToolDispatchResult} from '../domain/agentLoop.ts';
 import type {AddNotesWidgetProposal,AssistantMemoryProposal,SafeWorkspaceActionProposal,StillWorkspaceToolRegistry} from '../domain/assistantTools.ts';
 
-export type AssistantRequest = {provider:AssistantProvider;model:string;messages:ChatMessage[];context:string;mode_instructions?:string;image?:string;session_id?:string};
+export type AssistantRequest = {provider:AssistantProvider;model:string;messages:ChatMessage[];context:string;reply_only?:boolean;mode_instructions?:string;image?:string;session_id?:string};
 export type ProviderAgentMessage = {role:'user';content:string}|{role:'assistant';content?:string|null;tool_calls?:{id:string;type:'function';function:{name:string;arguments:string}}[];gemini_content?:unknown;plan_reasoning?:unknown}|{role:'tool';tool_call_id:string;content:string};
 export type ProviderAgentCall = {id:string;name:string;input:unknown};
 export type ProviderAgentTurn = {kind:'final';response:unknown}|{kind:'tool_calls';assistantMessage:ProviderAgentMessage;calls:ProviderAgentCall[]};

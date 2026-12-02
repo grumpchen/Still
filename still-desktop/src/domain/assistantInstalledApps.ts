@@ -25,6 +25,15 @@ export function installedAppRequest(prompt:string){
  return {name,alias,explicit:!!match[1]||/\.exe$/i.test(name),...(external?{external:true}:{})};
 }
 
+export function assistantAppAdditionAuthorized(prompt:string,previousUserPrompt:string|undefined,name:string):boolean{
+ const target=normalized(name),current=normalized(prompt).replace(/[.!?。！？]+$/u,'');
+ if(!target||/\b(?:how|why|what|don.t|do not|never|instead of)\b|不要|别添加|如何|怎么/u.test(current))return false;
+ const add=/^(?:(?:please|can you|could you|would you)\s+)*(?:add|attach|embed)\s+|^(?:请|帮我)?(?:添加|加入|嵌入)/iu;
+ if(add.test(current)&&current.includes(target))return true;
+ const previous=previousUserPrompt?normalized(previousUserPrompt).replace(/[.!?。！？]+$/u,''):'';
+ return current===target&&/^(?:(?:please|can you|could you|would you)\s+)*(?:add|attach|embed) (?:one|it|an? (?:app|application|widget|app widget)|a new (?:app|widget))(?: instead)?$|^(?:请|帮我)?(?:添加|加入|嵌入)(?:一个|应用|一个应用|一个组件)$/iu.test(previous);
+}
+
 export function matchInstalledApp(apps:InstalledAppChoice[],query:NonNullable<ReturnType<typeof installedAppRequest>>){
  const name=normalized(query.name);
  const namedFiles=apps.filter(app=>app.fileName&&normalized(app.fileName)===name);

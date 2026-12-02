@@ -10,6 +10,6 @@ const response=p=>({intent:'chat',reply:'Review these changes.',layout:[],action
 test('Library proposals survive chat parsing without becoming actions',()=>{
   const p=proposal(),result=parseAssistantReply(response(p));
   assert.deepEqual(result.libraryProposal,p); assert.deepEqual(result.actions,[]);
-  assert.equal(parseAssistantReply({...response(p),reply:''}).reply,'Review the proposed Library changes before applying them.');
+  assert.equal(parseAssistantReply({...response(p),reply:''}).reply,'');
   assert.equal(parseAssistantReply({...response(p),intent:'clarification'}).libraryProposal,undefined);
 });
