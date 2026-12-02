@@ -271,7 +271,7 @@ fn valid_assistant_actions(actions:&[AssistantAction])->bool {
         if !matches!(action.action_type,ActionType::AddWidget|ActionType::CreateWorkspace)&&unique.len()!=action.ids.len() { return false; }
         match action.action_type {
             ActionType::AddWidget=>{
-                if action.ids.iter().any(|id|!matches!(id.as_str(),"group"|"desmos"|"notes"|"focus"|"files"|"apps"|"timetable"|"ai")) { return false; }
+                if action.ids.iter().any(|id|!matches!(id.as_str(),"group"|"desmos"|"notes"|"flashcards"|"focus"|"files"|"apps"|"timetable"|"calendar"|"ai"|"aiCommand"|"deeptutor")) { return false; }
                 batch_size+=action.ids.len();
             },
             ActionType::OpenSaved=>{
@@ -281,7 +281,7 @@ fn valid_assistant_actions(actions:&[AssistantAction])->bool {
             ActionType::LinkWidget=>{if action.ids.len()!=2||action.side.as_deref().is_none_or(|side|!matches!(side,"left"|"right"|"top"|"bottom")){return false}},
             ActionType::UnlinkWidget=>{if !(1..=2).contains(&action.ids.len())||action.side.is_some(){return false}},
             ActionType::CreateWorkspace=>{
-                if action.ids.len()>10||action.ids.iter().any(|id|!matches!(id.as_str(),"group"|"desmos"|"notes"|"focus"|"files"|"apps"|"timetable"|"ai"))||!action.title.as_deref().is_some_and(|name|!name.trim().is_empty()&&name.chars().count()<=60){return false}
+                if action.ids.len()>10||action.ids.iter().any(|id|!matches!(id.as_str(),"group"|"desmos"|"notes"|"flashcards"|"focus"|"files"|"apps"|"timetable"|"calendar"|"ai"|"aiCommand"|"deeptutor"))||!action.title.as_deref().is_some_and(|name|!name.trim().is_empty()&&name.chars().count()<=60){return false}
             },
             _=>{}
         }
@@ -806,7 +806,18 @@ fn validate_reply(mut reply:Reply,provider:&str)->Result<Reply,String>{
         Some(ResponseIntent::Layout)=>reply.actions.clear(),
         None=>(),
     }
-    if reply.layout.iter().any(|item|item.id.is_empty()||item.id.len()>80)||!valid_assistant_actions(&reply.actions){return Err(format!("{provider} returned an invalid workspace action or exceeded the 10-item creation limit. Nothing was changed."));}
+    if reply.layout.iter().any(|item|item.id.is_empty()||item.id.len()>80){return Err(format!("{provider} returned a layout with a missing or invalid widget ID. Nothing was changed."));}
+    if !valid_assistant_actions(&reply.actions){
+        let count:usize=reply.actions.iter().filter(|action|matches!(action.action_type,ActionType::AddWidget|ActionType::OpenSaved)).map(|action|action.ids.len()).sum();
+        if count>10{return Err(format!("{provider} requested {count} new or saved widgets; the limit is 10. Nothing was changed."));}
+        for action in &reply.actions {
+            if action.action_type==ActionType::AddWidget&&action.ids.iter().any(|id|!matches!(id.as_str(),"group"|"desmos"|"notes"|"flashcards"|"focus"|"files"|"apps"|"timetable"|"calendar"|"ai"|"aiCommand"|"deeptutor")){
+                return Err(format!("{provider} returned an unsupported widget type for add_widget. Nothing was changed."));
+            }
+            if !valid_assistant_actions(std::slice::from_ref(action)){return Err(format!("{provider} returned an invalid workspace action or parameters. Nothing was changed."));}
+        }
+        return Err(format!("{provider} returned actions that cannot be combined or exceed an operation limit. Nothing was changed."));
+    }
     if reply.reply.trim().is_empty()&&reply.actions.is_empty()&&reply.layout.is_empty()&&reply.workbench_actions.is_empty()
         &&reply.file_proposals.is_empty()&&reply.library_proposal.is_none()&&reply.calendar_proposals.is_empty(){
         return Err(format!("{provider} returned no reply or workspace action. Try again."));
@@ -1133,6 +1144,17 @@ mod tests {
         let mut mixed=proposal;mixed["actions"]=json!([{"type":"remove_widget","ids":["notes-1"]}]);assert!(validate_reply(serde_json::from_value(mixed).unwrap(),"Gemini").is_err());
     }
     fn request() -> Request { Request {provider:Provider::Gemini,model:"gemini-2.5-flash".into(),messages:vec![Message {role:"user".into(),text:"Hello".into()}],context:String::new(),mode_instructions:None,reply_only:false,image:None,session_id:None} }
+    #[test]
+    fn every_creatable_widget_type_passes_native_validation(){
+        for widget in ["group","desmos","notes","flashcards","focus","files","apps","timetable","calendar","ai","aiCommand","deeptutor"] {
+            let result=json!({"intent":"workspace_action","reply":"Adding the widget.","layout":[],"actions":[{"type":"add_widget","ids":[widget]}]});
+            assert!(validate_reply(serde_json::from_value(result).unwrap(),"DeepSeek").is_ok(),"{widget}");
+        }
+        let invalid=json!({"intent":"workspace_action","reply":"","layout":[],"actions":[{"type":"add_widget","ids":["not-a-widget"]}]});
+        assert!(validate_reply(serde_json::from_value(invalid).unwrap(),"DeepSeek").err().unwrap().contains("unsupported widget type"));
+        let excessive=json!({"intent":"workspace_action","reply":"","layout":[],"actions":[{"type":"add_widget","ids":vec!["notes";11]}]});
+        assert!(validate_reply(serde_json::from_value(excessive).unwrap(),"DeepSeek").err().unwrap().contains("limit is 10"));
+    }
     #[test]
     fn deepseek_repairs_structural_failures_without_retrying_refusals_or_unsafe_proposals(){
         let invalid=|reason:&str,content:Value|json!({"choices":[{"finish_reason":reason,"message":{"content":content}}]});

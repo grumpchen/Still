@@ -754,7 +754,19 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       }
       const feedback=requestedActions.length&&result.intent!=='chat'&&result.intent!=='clarification'?[operationMessage(t('noWorkspaceChanges'))]:[];
       setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply},...feedback]);setInput('');setMentions([]);setScreenshot(false);setPlan(layoutPlan);
-    }catch(reason){if(alive.current)explainTurnFailure(owner.id,reason)}
+    }catch(reason){
+      if(alive.current){
+        explainTurnFailure(owner.id,reason);
+        const detail=reason instanceof Error?reason.message:typeof reason==='string'?reason:'';
+        // Send only validation errors controlled by formā, never provider bodies or user data.
+        if(/^DeepSeek returned (?:an unsupported widget type|an invalid workspace action or parameters|actions that cannot be combined|a layout with a missing or invalid widget ID)/.test(detail)){
+          try{
+            const explanation=await generateOperationReply(owner.id,displayPrompt,detail+' The action was rejected before execution. No action was taken. Explain only this known result; do not invent a cause or claim the action succeeded.',messages,'status');
+            if(alive.current&&latest.current.id===owner.id)setMessages(current=>[...current,{role:'user',text:displayPrompt},explanation]);
+          }catch{/* Keep the system error visible if explanation is unavailable. */}
+        }
+      }
+    }
     finally{image=undefined;sending.current=false;if(alive.current){setBusy(false);setPending('');setScreenshot(false)}}
   }
   async function confirmPendingAction(){
