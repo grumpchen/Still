@@ -7,6 +7,7 @@ import {mockIPC,clearMocks} from '@tauri-apps/api/mocks';
 import {createServer} from 'vite';
 import {createWidget,createWorkspace} from '../src/domain/workspaces.ts';
 import {assistantAddedWidgetReceipt,validateAssistantActionIntent} from '../src/domain/assistant.ts';
+import {isClearAllFavoriteItemsCommand} from '../src/domain/assistantFavorites.ts';
 
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
 after(()=>vite.close());
@@ -509,6 +510,24 @@ test('a direct automation rule request saves without a configured provider',asyn
   await harness.send('When I capture links matching "lecture", file them to Chemistry course');
   await waitFor(()=>harness.window.document.querySelector('.assistant-log')?.textContent.includes('Saved automation rule rule-7.'));
   assert.equal(directCalls,1);assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
+ }finally{await harness.cleanup()}
+});
+
+test('a Favorites clarification keeps “all” scoped to Favorites and does not reach add-ons',async()=>{
+ let pendingFavorites=false,directCalls=0;const savedFavorites=['notes','apps'],addons={lock:true,'clock-timer':false};
+ const isFavoritesRequest=prompt=>isClearAllFavoriteItemsCommand(prompt)||/\bfavorites?\b/i.test(prompt)&&/\b(?:remove|clear|delete)\b/i.test(prompt);
+ const harness=await mountAssistantHarness({configured:false,props:{
+  canHandleDirectWorkbenchRequest:prompt=>isFavoritesRequest(prompt)||pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim()),
+  onPromptSubmitted:prompt=>{if(pendingFavorites&&!/^(?:all|everything|all of them)$/i.test(prompt.trim()))pendingFavorites=false},
+  directWorkbenchRequest:async prompt=>{directCalls++;if(pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim())){pendingFavorites=false;savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}if(isClearAllFavoriteItemsCommand(prompt)){savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}pendingFavorites=true;return{handled:true,message:'Which Favorites items? You can say all to clear Favorites only.'}}
+ }});
+ try{
+  await harness.send('remove items from Favorites');
+  assert.match(harness.window.document.querySelector('.assistant-log').textContent,/say all to clear Favorites only/);
+  await harness.send('all');
+  await waitFor(()=>harness.window.document.querySelector('.assistant-log')?.textContent.includes('Cleared Favorites only.'));
+  assert.deepEqual(savedFavorites,[]);assert.deepEqual(addons,{lock:true,'clock-timer':false});
+  assert.equal(directCalls,2);assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
  }finally{await harness.cleanup()}
 });
 

@@ -26,7 +26,7 @@ import type {WorkbenchAction} from './domain/workbenchActions.ts';
 
 type AssistantConfirmation='open_saved_apps'|'workspace_actions';
 export type AssistantActivity={busy:boolean;repeating:boolean;watching:boolean;automatic?:AutomaticRequest;stop:()=>void};
-type Props={settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;assistantFastExecutionEnabled?:boolean;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
+type Props={settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;onPromptSubmitted?:(prompt:string)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;assistantFastExecutionEnabled?:boolean;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;canFastExecuteDirectRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
 type Mention={id:string;label:string};
 type LibraryResourceSource={name:string;path:string;size:number;text:string;notes:string;fileWidgetId:string|null;fileActionAllowed:boolean;truncated:boolean};
 type LibraryResourceContext={name:string;path:string;size:number;text:string;notes:string;prompt:string;fileWidgetId:string|null;fileActionAllowed:boolean;sources:LibraryResourceSource[];noteTarget?:NoteTarget;flashcardTarget?:FlashcardTarget};
@@ -72,7 +72,7 @@ import {localizeOperationalMessage,translate,useLocale,useT} from './localizatio
 
 function formatAssistantText(template:string,values:Record<string,string>){return template.replace(/\{(\w+)\}/g,(_,key:string)=>values[key]??'')}
 
-export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,assistantFastExecutionEnabled=false,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,resetDirectWorkbench,undo}:Props){
+export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,onPromptSubmitted,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,assistantFastExecutionEnabled=false,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,canFastExecuteDirectRequest,resetDirectWorkbench,undo}:Props){
   const [libraryOrganisationContext,setLibraryOrganisationContext]=useState<LibraryOrganisationContext|null>(null),[libraryProposal,setLibraryProposal]=useState<LibraryProposal|null>(null),[libraryWorking,setLibraryWorking]=useState(false);
   const t=useT();
   const locale=useLocale();
@@ -399,6 +399,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const displayPrompt=(repeated?.prompt??input).trim();
     if(sending.current||libraryWorking||libraryProposal||!displayPrompt)return;
     if(assistantRequestLimitError(displayPrompt,trayItems))return;
+    onPromptSubmitted?.(displayPrompt);
     setTurnFailure(null);
     const owner=latest.current;
     const mentionIds=resolveAssistantWidgetMentions(displayPrompt,owner,repeated?.widgetIds??mentions.map(item=>item.id));
@@ -464,7 +465,8 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       const liveCommand=latest.current.id===owner.id&&latest.current.widgets.find(widget=>widget.id===commandSource!.widgetId&&widget.type==='aiCommand'&&widget.text.trim()===prompt&&widget.aiCommandFastExecutionEnabled===true);
       if(!liveCommand){explainTurnFailure(owner.id,'The AI Command changed while formā was deciding how to run it. Run it again.');return}
     }
-    const commandFastApproved=commandFastEnabled&&commandDecision==='fast'&&(volumeRequest?.kind==='set'||!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions));
+    const directFastApproved=commandFastEnabled&&commandDecision==='fast'&&!!canFastExecuteDirectRequest?.(prompt);
+    const commandFastApproved=commandFastEnabled&&commandDecision==='fast'&&(volumeRequest?.kind==='set'||directFastApproved||!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions));
     const commandRequiresReview=commandFastEnabled&&!commandFastApproved;
     const directVolume=!!volumeRequest&&(!commandCandidate||commandFastEnabled&&(volumeRequest.kind==='clarification'||commandFastApproved));
     if(directVolume){
@@ -484,7 +486,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     }
     const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
     const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
-    if((runWorkbench||appRequest)&&!commandFastEnabled){
+    if((runWorkbench||appRequest)&&(!commandFastEnabled||directFastApproved)){
       sending.current=true;setBusy(true);setProgressStage(runWorkbench?'checking':'applying');setPending(prompt);setError('');
       try{
         const outcome=runWorkbench?await runWorkbench(prompt,selectedIds):await openAssistantInstalledApp(appRequest!,locale==='zh-CN',embedChrome);
