@@ -398,7 +398,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     if(!configured||!currentModels.includes(model)||!geminiAssistant.available)throw new Error(t('connectInSettings'));
     const instructions=[
       'Write a short, natural reply to the latest user message, in the user’s language. Use the recent turns to avoid repeating an earlier question.',
-      kind?'Report only what the application actually observed or did. Preserve names, values and whether anything changed. Never claim more than the supplied facts.':'The application stopped before making a change. Ask one direct question about the missing information indicated by clarificationRequirement. Assume the application can complete the requested operation after the user answers. Do not editorialize, describe other features, or speculate about missing capabilities.',
+      kind?'Report only what the application actually observed or did. Preserve names, values and whether anything changed. Never claim more than the supplied facts.':'The application stopped before making a change. Ask one direct question about the missing information indicated by clarificationRequirement. If the facts report the operation is unavailable, briefly explain the actual prerequisite or limit. Do not speculate about unrelated capabilities.',
       'Use your own wording. Return a text reply and empty action and layout arrays. Do not call tools, propose actions, or execute anything.',
     ].join(' ');
     const recent=prepareAssistantHistory(history).slice(-6);
@@ -547,7 +547,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const requestedActions=assistantActionRequest(prompt,trayItems,workspaces);
     if(!typeAddonScope&&!libraryResource&&!libraryOrganisationContext&&!requestedActions.length&&assistantTimerStartRequested(prompt)){
       pendingSelection.current={workspaceId:owner.id,prompt,timerWidgetIds:selectedIds};
-      await askForClarification('Ask how long the timer should run. The app needs a duration.');return;
+      await askForClarification('Missing: timer duration.');return;
     }
     const selectionClarification=assistantMoveClarification(prompt,owner,selectedIds,workspaces)??assistantRemovalClarification(prompt,owner,selectedIds,trayItems,workspaces)??assistantNoteDocumentClarification(prompt,owner,selectedIds)??assistantNoteTagClarification(prompt,owner,selectedIds)??assistantTimerControlClarification(prompt,owner,selectedIds)??assistantNoteStyleClarification(prompt,owner,selectedIds)??assistantWidgetPluginClarification(prompt,owner,selectedIds)??assistantCourseAutoOpenClarification(prompt,owner,selectedIds)??assistantCourseEnvironmentClarification(prompt,owner,selectedIds,workspaces)??assistantResizeClarification(prompt,owner,selectedIds);
     const clarification=typeAddonScope?null:assistantWorkspaceClarification(prompt,workspaces)??selectionClarification??assistantShortcutClarification(prompt)??assistantLinkClarification(prompt,owner,selectedIds)??assistantEditClarification(prompt)??assistantCreationClarification(prompt);
@@ -557,7 +557,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         const size=dimensions(),items=fillWorkspaceLayout(owner,size.width,size.height);
         validateLayout(owner,items,size.width,size.height);
         validateAssistantLayoutIntent(prompt,owner,items,selectedIds);
-        setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage(t('assistantPreparedLayoutReply'))]);
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage('A layout preview is ready. The layout is still unapplied and requires user approval.')]);
         setInput('');setMentions([]);setScreenshot(false);setError('');
         setPlan({workspaceId:owner.id,fingerprint:layoutFingerprint(owner),width:size.width,height:size.height,items});
       }catch(reason){explainTurnFailure(owner.id,reason)}
@@ -566,7 +566,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const directPlanTimer=provider==='chatgpt'&&!libraryResource&&requestedActions.length===1&&(requestedActions[0]==='set_timer'||requestedActions[0]==='control_timer')&&(assistantTimerStartRequested(prompt)||/^(?:(?:please|can you|could you|would you)\s+)*(?:set|start|begin|pause|stop|resume|continue|reset|restart)\b/i.test(prompt));
     const directFilesOpen=!libraryResource&&isFilesWidgetOpenCommand(prompt);
     const acceptedOffer=resolveAcceptedNotesOffer(prompt,messages),notesRequest=resolveNamedNotesCreation(prompt),agentSafeActionMode=provider==='chatgpt'?planSafeActions:provider==='gemini'?geminiAgentSafeActions:agentSafeActions,resolvedLocalActions=acceptedOffer?[acceptedOffer.action]:resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces),localActions=commandSource?(commandFastApproved?commandFastActions:null):typeAddonScope||libraryOrganisationContext||agentMode&&!directPlanTimer&&!directFilesOpen&&!isAssistantBulkExclusionRequest(prompt)&&!requestedActions.includes('set_widget_addon_scope')?null:resolvedLocalActions,actionIntent=acceptedOffer?.intent??prompt,needsConfirmation=typeAddonScope?null:unsupportedAssistantRequest(prompt);
-    if(requestedActions.includes('open_saved')&&!trayItems.length){setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage(t('assistantNoSavedItems'))]);setInput('');setMentions([]);return}
+    if(requestedActions.includes('open_saved')&&!trayItems.length){setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage('There are zero saved shortcuts or Groups in the widget tray.')]);setInput('');setMentions([]);return}
     const timerWidgets=owner.widgets.filter(widget=>widget.type==='focus'||widget.clockPluginEnabled),needsNewFocus=(!agentMode||directPlanTimer)&&!libraryOrganisationContext&&requestedActions.length===1&&requestedActions[0]==='set_timer'&&!localActions&&timerWidgets.length===0;
     if(!agentMode&&!libraryOrganisationContext&&requestedActions.includes('set_timer')&&!localActions&&!needsNewFocus){explainTurnFailure(owner.id,t('assistantSelectFocusWidget'));return}
     if(!localActions&&!needsConfirmation&&!needsNewFocus&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))return;
@@ -577,7 +577,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       if(commandRequiresReview&&commandFastEnabled)setProgressStage('preparing');
       if(needsConfirmation){
         setProgressStage('applying');
-        if(needsConfirmation==='delete_workspace'&&!canDeleteWorkspace){setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage(t('assistantKeepWorkspace'))]);setInput('');setMentions([]);return}
+        if(needsConfirmation==='delete_workspace'&&!canDeleteWorkspace){setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage('The last workspace cannot be deleted. No deletion took place.')]);setInput('');setMentions([]);return}
         const receipt=needsConfirmation==='clear_tray'?await clearTray(owner.id):needsConfirmation==='delete_workspace'?await deleteWorkspace(owner.id):await deleteWidgets(owner.id,commandSource?.widgetId);
         if(!alive.current)return;
         setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(safeAssistantReceipt(receipt))]);setInput('');setMentions([]);setScreenshot(false);return;
@@ -593,7 +593,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         validateAssistantActions(owner,localActions,trayItems,workspaces);validateAssistantActionIntent(actionIntent,owner,localActions,trayItems,workspaces,selectedIds);
         if(localActions.some(action=>action.type==='open_saved'&&action.ids.some(id=>trayItems.some(item=>item.id===id&&item.type==='apps')))){
           pendingActions.current=localActions;pendingSelectedIds.current=[...selectedIds];pendingPrompt.current=prompt;
-          setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage(t('assistantOpenSavedAppsConfirm'))]);setConfirmation('open_saved_apps');setInput('');setMentions([]);return;
+          setMessages(current=>[...current,{role:'user',text:displayPrompt}]);setConfirmation('open_saved_apps');setInput('');setMentions([]);return;
         }
         let actionsToApply=localActions,draftNotice='';
         if(notesRequest?.topic&&localActions.some(action=>action.type==='add_widget'&&action.ids.length===1&&action.ids[0]==='notes')){
@@ -700,9 +700,9 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         let reviewActions=commandRequiresReview||!requestedActions.length&&!explicitRemoval;
         try{validateAssistantActionIntent(prompt,owner,result.actions,trayItems,workspaces,selectedIds)}catch{
           if(requestedActions.length||explicitRemoval){
-            const followUp=explicitRemoval?'Which exact widget should I remove? Nothing has been changed.':requestedActions.includes('add_widget')
-              ?'I may have misunderstood which widget or how many you want. Which widget type should I add, and how many? I have not changed anything.'
-              :'I could not confidently match that change to your request. What exact change should I make? I have not changed anything.';
+            const followUp=explicitRemoval?'Missing: exact widget to remove.':requestedActions.includes('add_widget')
+              ?'Missing: authorized widget type and quantity.'
+              :'The proposed change did not match the request. Missing: intended change.';
             await askForClarification(followUp);return;
           }
           reviewActions=true;
@@ -713,7 +713,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         }
         if(result.actions.some(action=>action.type==='open_saved'&&action.ids.some(id=>trayItems.some(item=>item.id===id&&item.type==='apps')))){
           pendingActions.current=result.actions;pendingSelectedIds.current=[...selectedIds];pendingPrompt.current=prompt;
-          setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage(t('assistantOpenSavedAppsConfirm'))]);setConfirmation('open_saved_apps');setPlan(null);setInput('');setMentions([]);return;
+          setMessages(current=>[...current,{role:'user',text:displayPrompt}]);setConfirmation('open_saved_apps');setPlan(null);setInput('');setMentions([]);return;
         }
         setProgressStage('applying');
         const receipt=safeAssistantReceipt(await act(owner.id,result.actions,prompt,selectedIds));if(!alive.current)return;
@@ -722,8 +722,8 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       let layoutPlan:LayoutPlan|null=null;
       if(requestedActions.length&&result.intent!=='clarification'&&!result.actions.length&&!result.layout.length&&!result.fileProposals?.length&&!result.calendarProposals?.length){
         const followUp=assistantReplyNeedsClarification(result.reply)?result.reply:requestedActions.includes('add_widget')
-          ?'I may have misunderstood which widget you want. Which widget type should I add? I have not changed anything.'
-          :'I may have misunderstood: would you like me to change the workspace, or were you asking about it? I have not changed anything.';
+          ?'Missing: widget type to add.'
+          :'Unresolved intent: workspace change or information request.';
         if(followUp===result.reply){
           setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply}]);setPlan(null);setInput('');setMentions([]);setScreenshot(false);
         }else await askForClarification(followUp);
@@ -737,7 +737,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           if(agentMode)throw firstFailure;
           const reason=firstFailure instanceof Error?firstFailure.message:'The proposed layout was invalid.';
           const correction=`formā rejected your previous layout because: ${reason} No changes were applied. Recreate the layout for the original request using the current widget positions and sizes in the workspace context. Keep widgets the user asked to leave in place at their original positions. Include every expanded widget exactly once, ${assistantResizeRequested(prompt)?"resize only the requested widget and keep all other placements unchanged":"preserve widget sizes"}, respect canvas bounds and minimum sizes, keep at least 16 pixels between widgets, and avoid all overlap with expanded or minimized widgets. Return no actions.`;
-          result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history.slice(-10),{role:'user',text:prompt},{role:'model',text:result.reply.trim().slice(0,3000)||'Proposed a layout.'},{role:'user',text:correction}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id});
+          result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history.slice(-10),{role:'user',text:prompt},...(result.reply.trim()?[{role:'model' as const,text:result.reply.trim().slice(0,3000)}]:[{role:'model' as const,text:JSON.stringify(result.layout)}]),{role:'user',text:correction}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id});
           if(!alive.current)return;
           if(canPreviewLayout(result)){
             try{validateLayout(owner,result.layout,size.width,size.height);validateAssistantLayoutIntent(prompt,owner,result.layout,selectedIds);layoutPlan={workspaceId:owner.id,fingerprint:layoutFingerprint(owner),width:size.width,height:size.height,items:result.layout}}
@@ -748,7 +748,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         }
       }
       if(!layoutPlan&&assistantResizeRequested(prompt)&&result.intent!=='clarification'&&!assistantReplyNeedsClarification(result.reply)){
-        await askForClarification('The resize could not be prepared. Use the conversation to ask only for the missing target or size information.');return;
+        await askForClarification('Resize proposal unavailable. Missing: an unambiguous widget target or desired size.');return;
       }
       const feedback=requestedActions.length&&result.intent!=='chat'&&result.intent!=='clarification'?[operationMessage(t('noWorkspaceChanges'))]:[];
       setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:result.reply},...feedback]);setInput('');setMentions([]);setScreenshot(false);setPlan(layoutPlan);

@@ -15,7 +15,9 @@ async function waitFor(predicate){const deadline=Date.now()+5000;while(Date.now(
 
 function wordingReply(context){
  const fact=context.operationResult??context.clarificationRequirement;
- if(context.clarificationRequirement&&/needs a duration/.test(fact))return {intent:'clarification',reply:'How long should the timer run?',layout:[],actions:[]};
+ if(context.clarificationRequirement&&/Missing: timer duration/.test(fact))return {intent:'clarification',reply:'How long should the timer run?',layout:[],actions:[]};
+ if(context.clarificationRequirement&&/Missing: one timer target/.test(fact))return {intent:'clarification',reply:'Which timer should I start?',layout:[],actions:[]};
+ if(context.clarificationRequirement&&/Eligible targets/.test(fact))return {intent:'clarification',reply:'I cannot find the requested timer.',layout:[],actions:[]};
  return {intent:context.clarificationRequirement?'clarification':'chat',reply:fact,layout:[],actions:[]};
 }
 

@@ -103,7 +103,7 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    }
    if(!name){
     pendingRename.current={workspaceId:workspace!.id,widgetId:view.widgetId,path:source!};
-    return{handled:true,clarification:true,message:`What should I rename “${source!.split('/').at(-1)}” to? Include the file extension in the new name.`};
+    return{handled:true,clarification:true,message:`Missing: new file name for “${source!.split('/').at(-1)}”, including its existing extension.`};
    }
    if(/[\\/:*?"<>|]/.test(name)||name==='.'||name==='..'||name.length>120)return{handled:true,message:'Enter a file name without a folder path or Windows reserved characters.'};
    const action:WorkbenchAction=request.kind==='rename'
