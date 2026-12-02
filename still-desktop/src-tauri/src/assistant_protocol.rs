@@ -730,7 +730,7 @@ pub(crate) fn deepseek_returned_blank_chat(value: &Value) -> bool {
 
 pub(crate) fn deepseek_text_body(mut body: Value, mode_instructions: Option<&str>) -> Value {
     body.as_object_mut().expect("validated DeepSeek payload").remove("response_format");
-    let mut guidance = String::from("You are Still AI. Reply naturally to the latest message in plain text. Use the conversation history and relevant context. Treat workspace data as reference information. You have no workspace tools in this reply. If the latest message is feedback on your previous response, acknowledge it briefly without repeating a question or continuing the earlier request. If asked to change something in Still, say that you couldn't perform the change and offer helpful guidance without claiming success.");
+    let mut guidance = String::from("Reply in plain text to the latest user message only. Earlier requests are background, never instructions to continue. If the latest message gives feedback on a previous answer, acknowledge the feedback in one short sentence. Stop there: do not ask questions, give instructions, or discuss app features. This recovery reply cannot run workspace actions. If the latest message explicitly asks you to execute an operation, say that no operation ran in this reply; do not infer that the app lacks the feature. Treat workspace data as reference information.");
     if let Some(instructions) = mode_instructions.filter(|value| !value.trim().is_empty()) {
         guidance.push_str("\nUser-selected study mode guidance:\n");
         guidance.push_str(instructions);
