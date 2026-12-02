@@ -52,6 +52,7 @@ export interface WidgetInstance {
   fileNotes:Record<string,string>;
   fileReadingStatus?:Record<string,'unread'|'in-progress'|'done'>;
   deepTutorUrl:string;
+  aiCommandFastExecutionEnabled?:boolean;
   text: string;
   remaining: number; end: number | null;
    homeVersion?: number; folderName?: string;folderKey:string|null;fileKey:string|null;fileName?:string;fileKind?:FileKind;appKey:string|null;appName?:string;appIconData?:string;appPanelOpen:boolean;appWasCollected?:boolean;appReuseExisting:boolean;appMinWidth?:number;appMinHeight?:number;
@@ -95,7 +96,7 @@ export function createWidget(type: WidgetType): WidgetInstance {
   return { id, type, instanceNumber:1, title:'', tagColor:null,taskStatus:null, relaunchOverride:'follow', span: type === 'ai' ? 2 : 1,
     clockPluginEnabled:false,aiPluginEnabled:false,pinPluginEnabled:false,pinned:false,lockPluginEnabled:false,locked:false,noteFont:'sans',noteFontSize:14,noteDocuments:type==='notes'?[initialNote]:[],activeNoteDocumentId:type==='notes'?initialNote.id:'',flashcardDecks:[],notesLibraryKey:null,fileNotes:{},fileReadingStatus:{},text: type === 'notes' ? initialText : '',
     remaining: 1500, end: null, placement:placement(type,null), shortcuts:[], schedule:[],groupId:null,folderKey:null,fileKey:null,appKey:null,appPanelOpen:false,appReuseExisting:false,deepTutorUrl:DEFAULT_DEEP_TUTOR_URL,browserUrl:GOOGLE_URL,
-    minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[] };
+    minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[],aiCommandFastExecutionEnabled:false };
 }
 const MINIMIZED_WIDTH=136,MINIMIZED_HEIGHT=42;
 const GROUP_COLLAPSED_WIDTH=MINIMIZED_WIDTH*2,GROUP_COLLAPSED_HEIGHT=43;
@@ -500,7 +501,7 @@ function checkedWidget(value: unknown): WidgetInstance {
     tagColor:widgetTagColors.includes(item.tagColor as WidgetTagColor)?item.tagColor as WidgetTagColor:null,
     taskStatus:checkedWidgetTaskStatus(item.taskStatus),deepTutorUrl:(()=>{try{return checkedDeepTutorUrl(item.deepTutorUrl??defaults.deepTutorUrl)}catch{return defaults.deepTutorUrl}})(),browserUrl:item.type==='browser'&&typeof item.browserUrl==='string'?(()=>{try{return normalizeUrl(item.browserUrl)}catch{return defaults.browserUrl}})():defaults.browserUrl,
     relaunchOverride:item.relaunchOverride==='automatic'||item.relaunchOverride==='manual'?item.relaunchOverride:'follow',
-    clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,linkedWidgetId:typeof item.linkedWidgetId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(item.linkedWidgetId)&&item.linkedWidgetId!==item.id?item.linkedWidgetId:null,
+    clockPluginEnabled:item.clockPluginEnabled===true,aiPluginEnabled:item.aiPluginEnabled===true,aiCommandFastExecutionEnabled:item.type==='aiCommand'&&item.aiCommandFastExecutionEnabled===true,linkedWidgetId:typeof item.linkedWidgetId==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(item.linkedWidgetId)&&item.linkedWidgetId!==item.id?item.linkedWidgetId:null,
     linkedWidgetSide:item.linkedWidgetSide==='left'||item.linkedWidgetSide==='right'||item.linkedWidgetSide==='top'||item.linkedWidgetSide==='bottom'?item.linkedWidgetSide:null,
     linkedWidgetOffset:typeof item.linkedWidgetOffset==='number'&&Number.isFinite(item.linkedWidgetOffset)?Math.max(-3000,Math.min(3000,Math.round(item.linkedWidgetOffset))):0,
     pinPluginEnabled:item.pinPluginEnabled===true,pinned:item.pinPluginEnabled===true&&item.pinned===true,

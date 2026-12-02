@@ -23,7 +23,7 @@ function Assistant(_props:WidgetProps){const t=useT();return <div className="car
 export function runAiCommand(widget: WidgetInstance) {
   const prompt = widget.text.trim();
   if (prompt) window.dispatchEvent(new CustomEvent('still-run-ai-command', {
-    detail: { prompt, widgetId: widget.id },
+    detail: { prompt, widgetId: widget.id, fastExecutionEnabled: widget.aiCommandFastExecutionEnabled===true },
   }));
 }
 
@@ -38,6 +38,7 @@ function AiCommand({ widget, update, minimize }: WidgetProps) {
     {editing ? <label className="field-label">{t('aiCommandPrompt')}
       <textarea aria-label={t('aiCommandPrompt')} maxLength={8000} rows={5} placeholder={t('aiCommandPromptPlaceholder')} value={widget.text} onChange={event=>update({text:event.target.value})}/>
     </label> : <p className="ai-command-summary">{widget.text.trim()}</p>}
+    {editing&&<label className="ai-command-fast-toggle"><span><strong>{t('aiCommandFastExecution')}</strong><small>{t('aiCommandFastExecutionDescription')}</small></span><input type="checkbox" aria-label={t('aiCommandFastExecution')} checked={widget.aiCommandFastExecutionEnabled===true} onChange={event=>update({aiCommandFastExecutionEnabled:event.target.checked})}/></label>}
     <div className="ai-command-actions">
       {editing
         ? <button type="button" disabled={!widget.text.trim()} onClick={() => minimize ? minimize() : setEditing(false)}>{t('aiCommandDone')}</button>

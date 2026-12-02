@@ -31,6 +31,19 @@ test('inspection is read-only and omits note bodies and local paths',async()=>{
   assert.doesNotMatch(json,/private note body|private document body|C:\/private/);
 });
 
+test('inspection and reviewed workspace proposals expose Apps widget linking',async()=>{
+  const state=snapshot(),app=createWidget('apps');app.id='apps-1';state.workspace.widgets.push(app);
+  let received;
+  const registry=createStillWorkspaceToolRegistry({getSnapshot:()=>state,validate(_snapshot,actions){assert.deepEqual(actions,[{type:'link_widget',ids:[state.workspace.widgets[0].id,app.id],side:'right'}])},validateIntent(){},execute:(_snapshot,actions)=>{received=actions;return 'Widgets linked.'}});
+  const inspected=await registry.tools.inspect_workspace({});
+  assert.equal(inspected.result.widgets.find(widget=>widget.id===app.id).linkedWidgetId,null);
+  const proposal=await registry.tools.propose_workspace_action({snapshotRevision:'rev-1',action:{type:'link_widget',ids:[state.workspace.widgets[0].id,app.id],side:'right'}});
+  assert.equal(proposal.status,'requires_confirmation');
+  const applied=await registry.executeConfirmedAction(proposal.proposal);
+  assert.equal(applied.status,'succeeded');
+  assert.deepEqual(received,[{type:'link_widget',ids:[state.workspace.widgets[0].id,app.id],side:'right'}]);
+});
+
 test('add_widget accepts only a fresh Notes request and stops at a proposal',async()=>{
   let validations=0,executions=0;
   const registry=createStillWorkspaceToolRegistry({getSnapshot:()=>snapshot(),validate(_state,actions){validations++;assert.deepEqual(actions,[{type:'add_widget',ids:['notes']}])},validateIntent(){},execute(){executions++;return 'Added.'}});
@@ -186,5 +199,5 @@ test('assistant memory approval reports limits and uncertain storage writes with
   const failing={getItem:()=>null,setItem(){throw new Error('quota')}};
   const uncertain=createStillWorkspaceToolRegistry({getSnapshot:()=>snapshot(),validate(){},validateIntent(){},execute(){return 'unused'},memoryStorage:failing,validateMemoryIntent(){},enableAssistantMemoryTool:true});
   const proposal=await uncertain.tools.propose_assistant_memory({text:'Another memory'});
-  assert.deepEqual(await uncertain.executeConfirmedMemory(proposal.proposal),{status:'failed',mutation:'unknown',error:'Still could not confirm whether the memory was saved. Check local assistant memory before retrying.'});
+  assert.deepEqual(await uncertain.executeConfirmedMemory(proposal.proposal),{status:'failed',mutation:'unknown',error:'formā could not confirm whether the memory was saved. Check local assistant memory before retrying.'});
 });

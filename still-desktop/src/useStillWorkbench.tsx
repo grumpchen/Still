@@ -3,7 +3,7 @@ import {widgetCatalog,widgetTypes} from './domain/widgetCatalog.ts';
 import {currentFileRequest,currentFilesView,currentWorkspaceWidget,isFilesLocationQuestion} from './platform/currentFilesView.ts';
 import {useEffect,useRef,useState} from 'react';
 import type {WorkspaceState} from './domain/workspaces.ts';
-import type {InterfaceAction,NoteIdentity,WorkbenchAction} from './domain/workbenchActions.ts';
+import {globalPluginIds,type InterfaceAction,type NoteIdentity,type WorkbenchAction} from './domain/workbenchActions.ts';
 import {loadAutomationState,type RuleCatalog} from './domain/automationRules.ts';
 import {createWorkbenchService,type WorkbenchLayoutHandlers,type WorkbenchReceipt,type WidgetWorkbenchAction} from './platform/workbenchOperations.ts';
 import {configureCollectionOperationHost} from './platform/collectionOperations.ts';
@@ -124,6 +124,7 @@ export function useStillWorkbench(host:StillWorkbenchHost){
    };
   });
   const snapshot={...boundedWorkbenchContext(service.snapshot(),lastResults.current),rulesCapabilities:RULES_CAPABILITIES,
+   globalPlugins:globalPluginIds.map(id=>({id,enabled:state.globalPluginEnabled?.[id]!==false})),
    widgetTypeAddons,widgetTypeNames:{all:'All widgets',...Object.fromEntries(widgetTypes.map(type=>[type,widgetCatalog[type].name]))}};
   const view=workspace&&currentFilesView(workspace,selectedIds);
   const active=workspace&&currentWorkspaceWidget(workspace);

@@ -4,7 +4,7 @@ import {assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assista
 import {assistantResizeClarification,validateAssistantLayoutIntent} from '../src/domain/assistant.ts';
 import {createWidget,createWorkspace} from '../src/domain/workspaces.ts';
 import {widgetTypes} from '../src/domain/widgetCatalog.ts';
-import {assistantActionRequest,assistantCreationClarification,assistantEditClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantReplyNeedsClarification,assistantLayoutRequested,assistantRequestLimitError,assistantTrayItems,unsupportedAssistantRequest,extractAssistantTimerSeconds,resolveAssistantSetting,assistantWorkspaceClarification,resolveDirectAssistantActions,resolveAcceptedNotesOffer,addFocusForAssistantTimer,settleAssistantConfirmation,assistantKeyError,assistantWorkspaceContext,preferredModel,widgetContext,layoutContext,layoutFingerprint,parseAssistantReply,validateAssistantActionIntent,validateAssistantActions,applyAssistantWidgetActions,updateAssistantShortcut,validateLayout,applyLayoutPlan,prepareAssistantHistory,serializeAssistantContext,assistantAddedWidgetReceipt,safeAssistantReceipt,MAX_ASSISTANT_BATCH,MAX_ASSISTANT_WIDGETS} from '../src/domain/assistant.ts';
+import {assistantActionRequest,assistantCreationClarification,assistantEditClarification,assistantLinkClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantReplyNeedsClarification,assistantLayoutRequested,assistantRequestLimitError,assistantTrayItems,unsupportedAssistantRequest,extractAssistantTimerSeconds,resolveAssistantSetting,assistantWorkspaceClarification,resolveDirectAssistantActions,resolveAcceptedNotesOffer,addFocusForAssistantTimer,settleAssistantConfirmation,assistantKeyError,assistantWorkspaceContext,preferredModel,widgetContext,layoutContext,layoutFingerprint,parseAssistantReply,validateAssistantActionIntent,validateAssistantActions,applyAssistantWidgetActions,updateAssistantShortcut,validateLayout,applyLayoutPlan,prepareAssistantHistory,serializeAssistantContext,assistantAddedWidgetReceipt,safeAssistantReceipt,MAX_ASSISTANT_BATCH,MAX_ASSISTANT_WIDGETS} from '../src/domain/assistant.ts';
 
 function fixture(){
   const workspace=createWorkspace('Study',[]),note=createWidget('notes'),timer=createWidget('focus');
@@ -12,6 +12,33 @@ function fixture(){
   const items=workspace.widgets.map(w=>({id:w.id,...w.placement}));
   return {workspace,items};
 }
+test('AI can link and unlink native Apps widgets through formā panels',()=>{
+ const {workspace}=fixture(),note=workspace.widgets[0],app=createWidget('apps');
+ app.placement={x:330,y:0,width:300,height:350};app.appPanelOpen=true;app.appMinWidth=300;workspace.widgets.push(app);
+ const prompt='link Notes and Apps widgets';
+ assert.deepEqual(assistantActionRequest(prompt),['link_widget']);
+ assert.equal(assistantLinkClarification(prompt,workspace,[]),null);
+ const action=resolveDirectAssistantActions(prompt,workspace,[]);
+ assert.deepEqual(action,[{type:'link_widget',ids:[note.id,app.id],side:'right'}]);
+ validateAssistantActions(workspace,action);validateAssistantActionIntent(prompt,workspace,action);
+ const linked=applyAssistantWidgetActions(workspace,action,900,700);
+ assert.equal(linked.widgets.find(widget=>widget.id===note.id).linkedWidgetId,app.id);
+ assert.equal(linked.widgets.find(widget=>widget.id===app.id).linkedWidgetId,note.id);
+ const unlinkPrompt='unlink Apps widget',unlink=resolveDirectAssistantActions(unlinkPrompt,linked,[]);
+ assert.deepEqual(unlink,[{type:'unlink_widget',ids:[app.id]}]);
+ validateAssistantActions(linked,unlink);validateAssistantActionIntent(unlinkPrompt,linked,unlink);
+ const separated=applyAssistantWidgetActions(linked,unlink,900,700);
+ assert.equal(separated.widgets.find(widget=>widget.id===note.id).linkedWidgetId,null);
+ assert.equal(separated.widgets.find(widget=>widget.id===app.id).linkedWidgetId,null);
+});
+test('AI can move an attached Apps widget to another workspace',()=>{
+ const {workspace}=fixture(),app=createWidget('apps');app.appPanelOpen=true;app.appMinWidth=300;app.placement={x:650,y:0,width:300,height:350};workspace.widgets.push(app);
+ const workspaces=[{id:workspace.id,name:'Study'},{id:'workspace-design',name:'Design'}],prompt='move Apps to Design workspace';
+ assert.equal(assistantMoveClarification(prompt,workspace,[],workspaces),null);
+ const action=resolveDirectAssistantActions(prompt,workspace,[],[],workspaces);
+ assert.deepEqual(action,[{type:'move_widget',ids:[app.id],workspaceId:'workspace-design'}]);
+ validateAssistantActions(workspace,action,[],workspaces);validateAssistantActionIntent(prompt,workspace,action,[],workspaces);
+});
 test('Still AI can show or hide only the sidebar or bottom Apps bar',()=>{
  const {workspace}=fixture();
  for(const [prompt,id,enabled] of [['hide the sidebar','sidebar',false],['show the sidebar','sidebar',true],['hide the bottom Apps bar','apps-bar',false],['show the Apps bar','apps-bar',true]]){

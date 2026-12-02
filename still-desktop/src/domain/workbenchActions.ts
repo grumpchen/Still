@@ -15,6 +15,7 @@ import type {FilesViewCommand} from '../platform/filesViewCommands.ts';
 import type {CanvasCommand} from '../platform/canvasCommands.ts';
 import {snapLayouts} from './snapLayouts.ts';
 export const workbenchPanels=['notes-home','settings','shortcuts','gallery','trayEdit','sidebarPlugins','commands','rules'] as const;
+export const globalPluginIds=['color-tag','task-status','clock-timer','sticky-note','screenshot','lock','pin-to-front'] as const;
 export type InterfaceAction={operation:'view.open';panel:typeof workbenchPanels[number]};
 export type WorkbenchAction = InterfaceAction| WorkspaceCommand|FilesViewCommand|CanvasCommand
  | {operation:'layout.list'}
@@ -26,6 +27,7 @@ export type WorkbenchAction = InterfaceAction| WorkspaceCommand|FilesViewCommand
  | {operation:'layout.delete';layoutId:string}
  | {operation:'widgetTypeAddon.list';widgetType?:WidgetTypeAddonScope}
  | {operation:'widgetTypeAddon.set';widgetType:WidgetTypeAddonScope;addonId:string;enabled:boolean}
+ | {operation:'plugin.global.set';pluginId:typeof globalPluginIds[number];enabled:boolean}
  | {operation:'dashboard.list'}
  | {operation:'dashboard.module.add';widgetType:Exclude<WidgetType,'group'>}
  | {operation:'dashboard.module.remove';widgetId:string}
@@ -172,6 +174,11 @@ function parseOne(raw:unknown):WorkbenchAction{
    const addon=widgetTypeAddonCatalog.find(definition=>definition.id===raw.addonId);
    if(!widgetType||!addon||!widgetTypesForAddon(widgetType,addon).length||typeof raw.enabled!=='boolean')return invalid();
    return{operation:raw.operation,widgetType,addonId:addon.id,enabled:raw.enabled};
+  }
+  case 'plugin.global.set':{
+   fields(raw,['operation','pluginId','enabled']);
+   if(typeof raw.pluginId!=='string'||!globalPluginIds.includes(raw.pluginId as typeof globalPluginIds[number])||typeof raw.enabled!=='boolean')return invalid();
+   return{operation:raw.operation,pluginId:raw.pluginId as typeof globalPluginIds[number],enabled:raw.enabled};
   }
   case 'dashboard.list':fields(raw,['operation']);return{operation:raw.operation};
   case 'dashboard.module.add':fields(raw,['operation','widgetType']);if(typeof raw.widgetType!=='string'||!widgetTypes.includes(raw.widgetType as WidgetType)||raw.widgetType==='group')return invalid();return{operation:raw.operation,widgetType:raw.widgetType as Exclude<WidgetType,'group'>};

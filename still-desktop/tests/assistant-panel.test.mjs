@@ -215,6 +215,55 @@ test('AI Command opens a Files widget locally with DeepSeek selected',async()=>{
  }
 });
 
+test('AI Command asks once whether a bounded batch can run fast; complex actions remain for review',async()=>{
+ async function runCase({prompt,classifier,assistantReply,expectFast}){
+  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom;
+  const globals={window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,Event:window.Event,CustomEvent:window.CustomEvent,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true};
+  const previous=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+  const providerRequests=[],mutations=[];let root;
+  try{
+   for(const [key,value] of Object.entries(globals))setGlobal(key,value);
+   window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};
+   window.localStorage.setItem('still-assistant-model','gemini::gemini-2.5-flash');window.localStorage.setItem('still-assistant-share-workspace-image','false');
+   mockIPC((command,args)=>{
+    if(command==='assistant_configured')return true;
+    if(command==='assistant_models')return ['gemini-2.5-flash'];
+    if(command==='assistant_chat'){
+     const requestText=args.request.messages.at(-1).text;providerRequests.push(requestText);
+     return requestText.startsWith('Judge whether this saved command')?{reply:classifier,layout:[],actions:[]} : typeof assistantReply==='function'?assistantReply(workspace.id):assistantReply;
+    }
+    return null;
+   },{shouldMockEvents:true});
+   const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),{widgetRegistry}=await vite.ssrLoadModule('/src/widgets.tsx');
+   const workspace=createWorkspace('Study',[]),command=createWidget('aiCommand');command.text=prompt;command.aiCommandFastExecutionEnabled=true;workspace.widgets=[command];
+   root=createRoot(window.document.querySelector('#root'));
+   const callback=async(_workspaceId,actions)=>{mutations.push(...actions);return 'Added to the canvas.'};
+   await act(async()=>root.render(createElement('div',null,
+    createElement(widgetRegistry.aiCommand.component,{widget:command,update(){},obscured:false}),
+    createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback})
+   )));
+   await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+   assert.equal(window.document.querySelector('.ai-command-fast-toggle input').checked,true);
+   await act(async()=>{
+    window.document.querySelector('.ai-command-widget button.primary').click();
+    await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=2);
+   });
+   if(expectFast){
+    assert.equal(providerRequests.length,1,'the classifier is the only model request for an eligible command');
+    assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}]);
+   }else{
+    assert.equal(providerRequests.length,2,'a review decision continues through the normal assistant response');
+    assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
+   }
+  }finally{
+   if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();
+   for(const key of previous.keys()){const descriptor=previous.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
+  }
+ }
+ await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:true});
+ await runCase({prompt:'add four Notes widgets and rename the workspace to Biology',classifier:'review',expectFast:false,assistantReply:workspaceId=>({intent:'workspace_action',reply:'I can add and rename those items.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']},{type:'rename_workspace',ids:[workspaceId],title:'Biology'}]})});
+});
+
 test('widget add commands show replies and provider chat carries complete action history',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map();
  for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));

@@ -1,6 +1,7 @@
 import type { AgentToolExecution, AgentToolHandler } from './agentLoop.ts';
 import type { AssistantAction, AssistantTrayItem, AssistantWorkspaceChoice } from './assistant.ts';
 import type { Workspace } from './workspaces.ts';
+import type { LinkSide } from './widgetLinks.ts';
 import { addAssistantMemory, ASSISTANT_MEMORY_TEXT_LIMIT, AssistantMemoryError, type AssistantMemoryEntry } from './assistantMemory.ts';
 
 /** A fresh, app-owned view of the state that existing UI operations validate against. */
@@ -22,6 +23,8 @@ export type StillWorkspaceInspection = {
     title: string;
     minimized: boolean;
     tagColor: string | null;
+    linkedWidgetId: string | null;
+    linkedWidgetSide: LinkSide | null;
     openNoteTitles?: string[];
     schedule?: Array<{ id: string; title: string; day: number; time: string }>;
   }>;
@@ -36,6 +39,8 @@ export type AddNotesWidgetProposal = {
 
 export type SafeWorkspaceAction =
   | { type: 'minimize' | 'restore'; ids: string[] }
+  | { type: 'link_widget'; ids: [string,string]; side: LinkSide }
+  | { type: 'unlink_widget'; ids: string[] }
   | { type: 'set_timer'; ids: [string]; seconds: number }
   | { type: 'control_timer'; ids: [string]; operation: 'pause' | 'resume' | 'reset' }
   | { type: 'set_ui_visibility'; ids: ['sidebar' | 'apps-bar']; enabled: boolean }
@@ -237,6 +242,8 @@ function inspect(snapshot: StillToolSnapshot): StillWorkspaceInspection {
     title: widget.title || `${widget.type} ${widget.instanceNumber}`,
     minimized: widget.minimized,
     tagColor: widget.tagColor ?? null,
+    linkedWidgetId: widget.linkedWidgetId ?? null,
+    linkedWidgetSide: widget.linkedWidgetSide ?? null,
     ...(widget.type === 'notes' ? { openNoteTitles: widget.noteDocuments.map(document => document.title) } : {}),
     ...(widget.type === 'timetable' ? { schedule: widget.schedule.slice(0, 80).map(entry => ({
       id: entry.id, title: entry.title, day: entry.day, time: entry.time,
@@ -273,6 +280,14 @@ function parseSafeWorkspaceAction(input: unknown): { revision: string; action: S
   if (type === 'minimize' || type === 'restore') {
     if (!onlyKeys('type','ids') || !Array.isArray(ids) || ids.length < 1 || ids.length > 100
       || ids.some(id => !validWidgetId(id)) || new Set(ids).size !== ids.length) throw new Error('Choose one or more current widgets to minimize or restore.');
+    return {revision:value.snapshotRevision,action:{type,ids:[...ids]}};
+  }
+  if(type==='link_widget'){
+    if(!onlyKeys('type','ids','side')||!Array.isArray(ids)||ids.length!==2||ids.some(id=>!validWidgetId(id))||ids[0]===ids[1]||!['left','right','top','bottom'].includes(String(raw.side)))throw new Error('Choose two workspace widgets and their relative side.');
+    return {revision:value.snapshotRevision,action:{type,ids:[ids[0],ids[1]],side:raw.side as LinkSide}};
+  }
+  if(type==='unlink_widget'){
+    if(!onlyKeys('type','ids')||!Array.isArray(ids)||ids.length<1||ids.length>2||ids.some(id=>!validWidgetId(id))||new Set(ids).size!==ids.length)throw new Error('Choose one linked widget or both members of a linked pair.');
     return {revision:value.snapshotRevision,action:{type,ids:[...ids]}};
   }
   if (type === 'set_timer') {

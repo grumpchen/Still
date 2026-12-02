@@ -24,6 +24,14 @@ test('workbench snapshot lists workspace resource and layout metadata without ex
  assert.equal(result.workspaces.find(item=>item.id===source.id).files[0].name,'Reading');assert.equal(result.workspaces.find(item=>item.id===source.id).files[0].connected,true,'a chosen folder remains connected when its optional folderKey is null');assert.equal(result.workspaces.find(item=>item.id===source.id).links[0].id,'saved-link');assert.deepEqual(result.layouts,[{id:'layout-1',name:'Exam setup',createdAt:12,widgetCount:0,groupCount:0}]);
 });
 
+test('Console global plugin switches update only global availability and preserve individual widget state',async()=>{
+ const {state}=stateWithCourses(),locked=state.workspaces.find(item=>item.id===state.activeId).widgets[0];locked.lockPluginEnabled=true;locked.locked=true;
+ let current=state;const service=createWorkbenchService({getState:()=>current,commitState:next=>{current=next},layoutHandlers:emptyLayoutHandlers,saveRule:async()=>({kind:'unsupported',message:'unsupported'}),getCaptureEvent:async()=>null});
+ const [receipt]=await service.executeWorkbenchActions([{operation:'plugin.global.set',pluginId:'lock',enabled:false}],'Disable Lock globally in Console');
+ assert.equal(receipt.status,'succeeded');assert.equal(current.globalPluginEnabled.lock,false);assert.equal(current.workspaces.find(item=>item.id===state.activeId).widgets[0].locked,true);
+ const [again]=await service.executeWorkbenchActions([{operation:'plugin.global.set',pluginId:'lock',enabled:false}]);assert.equal(again.changed,false);
+});
+
 test('workbench collection dispatch uses the shared pure reducer and returns the real created link receipt',async()=>{
  installStorage();const {state,source,target}=stateWithCourses();let current=state;configureCollectionOperationHost({getState:()=>current,commitState:next=>{current=next}});
  const service=createWorkbenchService({getState:()=>current,commitState:next=>{current=next},layoutHandlers:emptyLayoutHandlers,saveRule:async()=>({kind:'unsupported',message:'unsupported'}),getCaptureEvent:async()=>null});
@@ -35,7 +43,7 @@ test('workbench collection dispatch uses the shared pure reducer and returns the
 test('workbench action batches search linked URLs and files while reporting inaccessible folder roots',async()=>{
  const {state,source}=stateWithCourses();const chosenFolder=createWorkspace('Temp',['files']).widgets[0];chosenFolder.folderName='Chosen folder';chosenFolder.folderKey=null;source.widgets.push(chosenFolder);source.groups=[{id:'saved-links',name:'Saved',shortcuts:[{id:'link-1',name:'Lecture',url:'https://example.edu/chapter'}],widgets:[],expanded:false}];let searched;const service=createWorkbenchService({getState:()=>state,commitState(){},layoutHandlers:emptyLayoutHandlers,saveRule:async()=>({kind:'unsupported',message:'unsupported'}),getCaptureEvent:async()=>null,searchFiles:async(ids,query)=>{searched={ids,query};return{results:[],unavailableWidgetIds:ids,truncated:true}}});
  const result=await service.executeWorkbenchActions([{operation:'layout.list'},{operation:'resource.find',query:'chapter'}]);assert.equal(result.length,2);assert.equal(result[1].data.truncated,true);assert.match(result[1].summary,/limit/);assert.equal(result[1].data.results.some(item=>item.kind==='link'&&item.linkId==='link-1'),true);assert.equal(searched.ids.includes(chosenFolder.id),true,'chosen folders are searched even when folderKey is null');assert.equal(searched.query,'chapter');
- await assert.rejects(()=>service.executeWorkbenchActions([{operation:'link.create',workspaceId:state.activeId,name:'One',url:'https://one.example'},{operation:'link.create',workspaceId:state.activeId,name:'Two',url:'https://two.example'}]),/invalid Still action/);
+ await assert.rejects(()=>service.executeWorkbenchActions([{operation:'link.create',workspaceId:state.activeId,name:'One',url:'https://one.example'},{operation:'link.create',workspaceId:state.activeId,name:'Two',url:'https://two.example'}]),/invalid formā action/);
 });
 
 test('layout automation shares an opaque idempotency key across concurrent and restarted dispatchers',async()=>{

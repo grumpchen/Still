@@ -46,7 +46,7 @@ export interface WorkbenchServiceOptions {
 const JOURNAL_KEY='still.workbench-automation-operations.v1',MAX_JOURNAL=5000;
 type JournalEntry={key:string;signature:string;state:'running'|'complete';result:AutomationOperationResult};
 function memoryStorage():AutomationStorage{return{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}};
-function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
+function collectionRequest(action:Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>):CollectionOperationRequest{
  switch(action.operation){
   case'link.create':return{type:'link.create',workspaceId:action.workspaceId,...(action.groupId?{groupId:action.groupId}:{}),name:action.name,url:action.url};
   case'link.rename':return{type:'link.rename',origin:action.origin,linkId:action.linkId,name:action.name};
@@ -146,6 +146,12 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
     return{operation:action.operation,status:'succeeded',summary:zh
      ?`已为 ${count} 个现有${target}${action.enabled?'启用':'关闭'}「${addonName}」，并为新组件保存了相同的默认设置。`
      :`${action.enabled?'Enabled':'Disabled'} ${addonName} on ${count} existing ${target} across workspaces. New ${typeName?`widgets of this type`:`supported widgets`} will default to ${action.enabled?'on':'off'} for this add-on.`,changed:true};
+   }
+   case 'plugin.global.set': {
+    const state=options.getState(),current=state.globalPluginEnabled?.[action.pluginId]!==false;
+    if(current===action.enabled)return{operation:action.operation,status:'succeeded',summary:`${action.pluginId} is already ${action.enabled?'enabled':'disabled'} globally.`,changed:false};
+    await options.commitState({...state,globalPluginEnabled:{...state.globalPluginEnabled,[action.pluginId]:action.enabled}});
+    return{operation:action.operation,status:'succeeded',summary:`${action.enabled?'Enabled':'Disabled'} ${action.pluginId} globally. Existing widget settings and lock states were preserved.`,changed:true};
    }
    case 'view.open': {
     if(!options.interfaceAction)return {operation:action.operation,status:'failed',summary:'The workspace window is unavailable.'};
@@ -286,7 +292,7 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
   if(action.operation==='rule.save'){
    const result=await options.saveRule(action.text);return result.kind==='rule'?{operation:action.operation,status:'succeeded',summary:'Automation saved.',data:result.rule,changed:true}:result.kind==='clarification'?clarification(action,result.message):{operation:action.operation,status:'failed',summary:result.message};
   }
-  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
+  const request=collectionRequest(action as Exclude<WorkbenchAction,WorkspaceCommand|FilesViewCommand|CanvasCommand|InterfaceAction|WidgetWorkbenchAction|{operation:`layout.${string}`}|{operation:`dashboard.${string}`}|{operation:`widgetTypeAddon.${string}`}|{operation:'plugin.global.set'}|{operation:`group.${string}`}|{operation:`rule.${string}`}|{operation:'resource.find'|'note.find'|'note.rename'|'note.edit'|'note.delete'}>);
   const result=await collection(request,{source:'assistant'});
   return{operation:action.operation,status:result.status==='failed'&&result.changed?'outcome_unknown':result.status,summary:result.summary,receiptId:result.receiptId,changed:result.changed,...(result.resource?{data:result.resource}:{})};
  }

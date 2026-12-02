@@ -27,6 +27,7 @@ This preview includes all accumulated workbench changes since Preview 12:
 - Favorites now shows saved widget types and apps above a catalog for adding and removing widget types. Installed apps and app widgets have a favorite control. Earlier saved items remain stored.
 - The assistant opens below the top bar, and its widget add-on button reads AI. The assistant can add or remove a widget type or a selected saved app from Favorites.
 - The revealed sidebar and assistant reserve their screen area over attached native app windows.
+- Settings includes an AI fast-execution switch, off by default. When enabled, formā checks direct requests for simplicity before deciding whether to execute them immediately.
 
 The release workflow validates TypeScript, focused frontend tests, Rust tests, and builds the Windows x64 executable. Two real-window fixture tests are skipped on the hosted runner because it does not provide the expected desktop geometry. Live Windows GUI behavior was not tested.
 
@@ -45,7 +46,10 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 - Added the Tauri permission that lets Group links open in the Windows default browser.
 - Browser widgets now start at a larger size to reduce startup lag. Invalid or stale app-panel bounds are recovered without leaving a persistent error banner.
 - Favorite edit mode highlights selected widget types, and app favorites can be removed with a dedicated × control without opening the app. AI handles a direct “remove all favorites” request, and fast execution can be switched on or off in Settings (off by default).
+- AI can create or remove links between two named or selected widgets, including Apps widgets with attached native windows. Linked state is visible to workspace inspection; attached windows follow the widget panel. AI can move an attached Apps widget between regular workspaces.
+- Console global plugin switches are available to AI alongside per-widget-type add-on controls. Disabling a global plugin preserves individual widget settings, including each widget's lock state.
+- When workspace screenshots are shared, visual models can inspect visible native app content. Native app content actions such as clicking controls or typing into the app are not yet wired to AI.
 
-AI can inspect linked widget relationships and minimize or restore linked pairs; creating and removing links through AI is not yet supported. Native window behavior and packaged-app discovery require a Windows user verification.
+Native window behavior and packaged-app discovery require a Windows user verification.
 
 Windows x64 SHA-256: `db4c95d78b17d04bb5f317a3559fd8802c673db16749f6a5ace650019a1eb52c`

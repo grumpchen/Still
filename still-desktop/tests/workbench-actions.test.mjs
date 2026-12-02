@@ -14,6 +14,9 @@ test('workbench actions parse to the tagged canonical requests',()=>{
  const link={operation:'link.rename',origin:{kind:'browser',workspaceId:'workspace-2',widgetId:'browser-1'},linkId:'link-1',name:'Course'};
  assert.deepEqual(reply([layout]).workbenchActions,[layout]);
  assert.deepEqual(reply([link]).workbenchActions,[link]);
+ const plugin={operation:'plugin.global.set',pluginId:'lock',enabled:false};
+ assert.deepEqual(reply([plugin]).workbenchActions,[plugin]);
+ assert.throws(()=>reply([{...plugin,pluginId:'unknown'}]));
 });
 
 test('Files reference operations are distinct from physical disk actions',()=>{
@@ -45,9 +48,9 @@ test('Notes Home workbench operations require exact identity and revision tokens
 
 test('workbench mutations cannot mix with legacy workspace changes or another reply intent',()=>{
  const action={operation:'rule.save',text:'When I capture links matching lecture, file them to Chemistry once Friday 09:00 Pacific/Auckland'};
- assert.throws(()=>reply([action],{actions:[{type:'remove_widget',ids:['notes-1']}]}),/mixed Still actions/);
- assert.throws(()=>parseAssistantReply({intent:'layout',reply:'Ready.',layout:[{id:'notes-1',x:0,y:0,width:300,height:250}],actions:[],workbenchActions:[action]}),/mixed Still actions/);
- assert.throws(()=>parseAssistantReply({intent:'clarification',reply:'Which one?',layout:[],actions:[],workbenchActions:[action]}),/mixed Still actions/);
+ assert.throws(()=>reply([action],{actions:[{type:'remove_widget',ids:['notes-1']}]}),/mixed formā actions/);
+ assert.throws(()=>parseAssistantReply({intent:'layout',reply:'Ready.',layout:[{id:'notes-1',x:0,y:0,width:300,height:250}],actions:[],workbenchActions:[action]}),/mixed formā actions/);
+ assert.throws(()=>parseAssistantReply({intent:'clarification',reply:'Which one?',layout:[],actions:[],workbenchActions:[action]}),/mixed formā actions/);
 });
 
 test('resource paths, URLs, origin variants, ids and unknown fields are rejected strictly',()=>{
