@@ -914,3 +914,8 @@ dialog:has(.tray-editor){max-height:85dvh;overflow:auto}
 .group-widget-linked-row{flex-wrap:nowrap;gap:5px}
 .group-linked-marker{display:grid;place-items:center;flex:0 0 18px;color:var(--text)}
 .group-linked-marker svg{width:15px;height:15px}
+.pdf-operation-wheel{position:absolute;z-index:3;width:116px;height:116px;border:1px solid #ffffff80;border-radius:50%;background:rgba(38,41,45,.95);box-shadow:0 5px 20px #0008;pointer-events:none}
+.pdf-wheel-operation{position:absolute;width:36px;height:36px;min-width:36px;padding:0;border:1px solid #ffffff66;border-radius:50%;background:#383b40;color:white;font-size:18px;pointer-events:auto;touch-action:none}.pdf-wheel-operation.pos-0{right:0;top:40px}.pdf-wheel-operation.pos-1{bottom:0;left:40px}.pdf-wheel-operation.pos-2{left:0;top:40px}.pdf-wheel-operation.pos-3{top:0;left:40px}.pdf-wheel-operation.is-active{background:#2478ff;border-color:#9fc3ff}
+.pdf-operation-wheel{position:fixed;z-index:100000;transform:translate(-50%,-50%)}
+.pdf-wheel-operation{pointer-events:none;display:grid;place-items:center}
+.pdf-number-tools [role=status]{flex:1;overflow-wrap:anywhere;max-height:4em;overflow:auto}
