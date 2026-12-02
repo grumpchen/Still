@@ -1,6 +1,7 @@
 # formā v0.2372 Workbench Preview 15
 
 This independent preview keeps Preview 14 available and adds the following assistant fixes:
+- Volume follow-ups such as “50” go straight to the Windows volume control when the last assistant message asks for system volume. The assistant displays the new level after Windows confirms it.
 
 - The assistant can move a named widget into a named Group and restore a collected widget from that Group. It uses the same collection and recovery handlers as the canvas, preserves linked pairs, and asks when a widget, Group, or workspace is ambiguous.
 - Clearing Favorites only removes favorite widget types and app favorites. A reply of “all” to a Favorites clarification remains scoped to Favorites and leaves add-ons and ordinary saved widget shortcuts unchanged.

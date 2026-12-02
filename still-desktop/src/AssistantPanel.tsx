@@ -1,6 +1,6 @@
 import {createPortal} from 'react-dom';
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
-import {assistantVolumeRequest} from './domain/assistantVolume.ts';
+import {assistantVolumeRequest,isAssistantVolumeQuestion} from './domain/assistantVolume.ts';
 import {isStopRepeatRequest,matchesAutomaticTarget,parseAutomaticRequest,type AutomaticRequest} from './domain/assistantRepeat.ts';
 import type {Workspace,WidgetInstance,SidebarPlugin} from './domain/workspaces.ts';
 import {isWidgetTypeAddonRequest,serializeAssistantContext,assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assistantCourseAutoOpenClarification,assistantCourseEnvironmentClarification,assistantResizeClarification,assistantResizeRequested,assistantFillWorkspaceRequested,assistantRemovedControlReply,validateAssistantLayoutIntent,type AssistantReply} from './domain/assistant.ts';
@@ -441,7 +441,11 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const selectedIds=timerFollowUp&&pendingTimerWidgetIds?pendingTimerWidgetIds:mentionIds.length?mentionIds:nameMatches.length===1?[nameMatches[0].id]:focusMatches.map(widget=>widget.id);
     const selectionOnly=focusMatches.length>0||selectedIds.length===1&&(nameMatches.length===1||/^(?:|this one|this widget|this timetable)[.!?]*$/i.test(removeAssistantWidgetMention(displayPrompt,owner,selectedIds[0]).trim()));
     const prompt=timerFollowUp??(selectionOnly&&waitingForSelection?waitingForSelection.prompt:displayPrompt);
-    const volumeRequest=!libraryResource&&!libraryOrganisationContext?assistantVolumeRequest(displayPrompt,waitingForSelection?.volumeLevel===true):null;
+    const lastChatMessage=messages.at(-1);
+    const waitingForVolume=waitingForSelection?.volumeLevel===true||(
+      !waitingForSelection&&lastChatMessage?.role==='model'&&isAssistantVolumeQuestion(lastChatMessage.text)
+    );
+    const volumeRequest=!libraryResource&&!libraryOrganisationContext?assistantVolumeRequest(displayPrompt,waitingForVolume):null;
     const commandWidget=commandCandidate?.workspaceId===owner.id&&commandCandidate.prompt===displayPrompt?owner.widgets.find(widget=>widget.id===commandCandidate.widgetId&&widget.type==='aiCommand'&&widget.text.trim()===displayPrompt):undefined;
     const commandSource=commandWidget&&commandWidget.aiCommandFastExecutionEnabled===(commandCandidate?.fastExecutionEnabled===true)?commandCandidate:null;
     const commandActionTypes=commandSource?.fastExecutionEnabled?assistantActionRequest(prompt,trayItems,workspaces):[];
@@ -470,6 +474,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const commandRequiresReview=commandFastEnabled&&!commandFastApproved;
     const directVolume=!!volumeRequest&&(!commandCandidate||commandFastEnabled&&(volumeRequest.kind==='clarification'||commandFastApproved));
     if(directVolume){
+      setError('');setTurnFailure(null);
       resetDirectWorkbench?.();setError('');setPlan(null);setMentionOpen(false);
       if(volumeRequest.kind==='clarification'){
         pendingSelection.current={workspaceId:owner.id,prompt:displayPrompt,volumeLevel:true};
