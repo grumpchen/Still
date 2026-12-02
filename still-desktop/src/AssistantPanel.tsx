@@ -1,5 +1,6 @@
 import {createPortal} from 'react-dom';
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
+import {assistantVolumeRequest} from './domain/assistantVolume.ts';
 import {isStopRepeatRequest,matchesAutomaticTarget,parseAutomaticRequest,type AutomaticRequest} from './domain/assistantRepeat.ts';
 import type {Workspace,WidgetInstance,SidebarPlugin} from './domain/workspaces.ts';
 import {isWidgetTypeAddonRequest,serializeAssistantContext,assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assistantCourseAutoOpenClarification,assistantCourseEnvironmentClarification,assistantResizeClarification,assistantResizeRequested,assistantFillWorkspaceRequested,assistantRemovedControlReply,validateAssistantLayoutIntent,type AssistantReply} from './domain/assistant.ts';
@@ -7,7 +8,7 @@ import {isAssistantBulkExclusionRequest,addFocusForAssistantTimer,applyLayoutPla
 import {checkedStudyCalendarDrafts,type StudyCalendarEventDraft} from './domain/studyCalendar.ts';
 import {checkedFlashcardDeck,type FlashcardCard, type FlashcardDeck} from './domain/flashcards.ts';
 import {readFlashcardDecks,saveFlashcardDeck} from './domain/flashcardStorage.ts';
-import {chatgptPlan,geminiAssistant,runProviderAgent,widgetImage,workspaceImage,type ProviderAgentMessage,type ProviderAgentOutcome,type ProviderAgentProposal} from './platform/assistant.ts';
+import {chatgptPlan,geminiAssistant,runProviderAgent,setSystemVolume,widgetImage,workspaceImage,type ProviderAgentMessage,type ProviderAgentOutcome,type ProviderAgentProposal} from './platform/assistant.ts';
 import {createStillWorkspaceToolRegistry,type StillToolSnapshot} from './domain/assistantTools.ts';
 import type {AgentToolExecution} from './domain/agentLoop.ts';
 import {readSharedAssistantChat,SHARED_ASSISTANT_SESSION,saveAssistantChat,SAVED_CHAT_MESSAGE_LIMIT} from './domain/assistantChat.ts';
@@ -25,7 +26,7 @@ import type {WorkbenchAction} from './domain/workbenchActions.ts';
 
 type AssistantConfirmation='open_saved_apps'|'workspace_actions';
 export type AssistantActivity={busy:boolean;repeating:boolean;watching:boolean;automatic?:AutomaticRequest;stop:()=>void};
-type Props={settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
+type Props={settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;assistantFastExecutionEnabled?:boolean;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string)=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;undo:()=>void};
 type Mention={id:string;label:string};
 type LibraryResourceSource={name:string;path:string;size:number;text:string;notes:string;fileWidgetId:string|null;fileActionAllowed:boolean;truncated:boolean};
 type LibraryResourceContext={name:string;path:string;size:number;text:string;notes:string;prompt:string;fileWidgetId:string|null;fileActionAllowed:boolean;sources:LibraryResourceSource[];noteTarget?:NoteTarget;flashcardTarget?:FlashcardTarget};
@@ -71,7 +72,7 @@ import {localizeOperationalMessage,translate,useLocale,useT} from './localizatio
 
 function formatAssistantText(template:string,values:Record<string,string>){return template.replace(/\{(\w+)\}/g,(_,key:string)=>values[key]??'')}
 
-export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,resetDirectWorkbench,undo}:Props){
+export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,assistantFastExecutionEnabled=false,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,resetDirectWorkbench,undo}:Props){
   const [libraryOrganisationContext,setLibraryOrganisationContext]=useState<LibraryOrganisationContext|null>(null),[libraryProposal,setLibraryProposal]=useState<LibraryProposal|null>(null),[libraryWorking,setLibraryWorking]=useState(false);
   const t=useT();
   const locale=useLocale();
@@ -91,7 +92,7 @@ export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibr
   const visibleWidgets=useRef<{task:RepeatingTurn;ids:Set<string>}|null>(null);
   const [turnFailure,setTurnFailure]=useState<{workspaceId:string;text:string}|null>(null);
   const agentMode=provider==='chatgpt'||(provider==='gemini'?geminiAgentPreview:agentPreview);
-  const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[]}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string;fastExecutionEnabled:boolean}|null>(null),receiptMessages=useRef(new WeakSet<ChatMessage>());
+  const alive=useRef(true),sending=useRef(false),latest=useRef(workspace),latestContext=useRef({workspace,trayItems,sidebarPlugins,workspaces,dimensions}),textarea=useRef<HTMLTextAreaElement>(null),log=useRef<HTMLDivElement>(null),pendingActions=useRef<AssistantAction[]|null>(null),pendingOwner=useRef<Workspace|null>(null),pendingSelectedIds=useRef<string[]>([]),pendingPrompt=useRef(''),pendingSelection=useRef<{workspaceId:string;prompt:string;timerWidgetIds?:string[];volumeLevel?:boolean}|null>(null),aiCommandSource=useRef<{workspaceId:string;widgetId:string;prompt:string;fastExecutionEnabled:boolean}|null>(null),receiptMessages=useRef(new WeakSet<ChatMessage>());
   latest.current=workspace;
   latestContext.current={workspace,trayItems,sidebarPlugins,workspaces,dimensions};
   const visibleTurnFailure=turnFailure?.text??null;
@@ -439,10 +440,11 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const selectedIds=timerFollowUp&&pendingTimerWidgetIds?pendingTimerWidgetIds:mentionIds.length?mentionIds:nameMatches.length===1?[nameMatches[0].id]:focusMatches.map(widget=>widget.id);
     const selectionOnly=focusMatches.length>0||selectedIds.length===1&&(nameMatches.length===1||/^(?:|this one|this widget|this timetable)[.!?]*$/i.test(removeAssistantWidgetMention(displayPrompt,owner,selectedIds[0]).trim()));
     const prompt=timerFollowUp??(selectionOnly&&waitingForSelection?waitingForSelection.prompt:displayPrompt);
+    const volumeRequest=!libraryResource&&!libraryOrganisationContext?assistantVolumeRequest(displayPrompt,waitingForSelection?.volumeLevel===true):null;
     const commandWidget=commandCandidate?.workspaceId===owner.id&&commandCandidate.prompt===displayPrompt?owner.widgets.find(widget=>widget.id===commandCandidate.widgetId&&widget.type==='aiCommand'&&widget.text.trim()===displayPrompt):undefined;
     const commandSource=commandWidget&&commandWidget.aiCommandFastExecutionEnabled===(commandCandidate?.fastExecutionEnabled===true)?commandCandidate:null;
     const commandActionTypes=commandSource?.fastExecutionEnabled?assistantActionRequest(prompt,trayItems,workspaces):[];
-    const commandFastEnabled=!!commandSource?.fastExecutionEnabled&&commandActionTypes.length>0&&!libraryResource&&!libraryOrganisationContext;
+    const commandFastEnabled=assistantFastExecutionEnabled&&!!commandSource?.fastExecutionEnabled&&commandActionTypes.length>0&&!libraryResource&&!libraryOrganisationContext;
     const commandFastActions=commandFastEnabled?resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces):null;
     let commandDecision:AssistantCommandExecutionDecision|null=commandFastEnabled?assistantCommandExecutionDecision(owner.id,commandSource!.widgetId,prompt):null;
     if(commandFastEnabled&&commandDecision===null){
@@ -454,7 +456,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           modelDecision=parseAssistantCommandExecutionDecision(classification.reply);
         }catch{/* An unavailable or malformed classifier fails closed to the normal review path. */}
         finally{sending.current=false;if(alive.current){setBusy(false);setPending('')}}
-        if(modelDecision!==null){const safeFast=modelDecision==='fast'&&!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions);commandDecision=safeFast?'fast':'review';rememberAssistantCommandExecutionDecision(owner.id,commandSource!.widgetId,prompt,commandDecision)}
+        if(modelDecision!==null){const safeFast=modelDecision==='fast'&&(volumeRequest?.kind==='set'||!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions));commandDecision=safeFast?'fast':'review';rememberAssistantCommandExecutionDecision(owner.id,commandSource!.widgetId,prompt,commandDecision)}
         else commandDecision='review';
       }else commandDecision='review';
     }
@@ -462,8 +464,24 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       const liveCommand=latest.current.id===owner.id&&latest.current.widgets.find(widget=>widget.id===commandSource!.widgetId&&widget.type==='aiCommand'&&widget.text.trim()===prompt&&widget.aiCommandFastExecutionEnabled===true);
       if(!liveCommand){explainTurnFailure(owner.id,'The AI Command changed while formā was deciding how to run it. Run it again.');return}
     }
-    const commandFastApproved=commandFastEnabled&&commandDecision==='fast'&&!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions);
+    const commandFastApproved=commandFastEnabled&&commandDecision==='fast'&&(volumeRequest?.kind==='set'||!!commandFastActions&&isFastAssistantCommandActionSet(commandActionTypes,commandFastActions));
     const commandRequiresReview=commandFastEnabled&&!commandFastApproved;
+    const directVolume=!!volumeRequest&&(!commandCandidate||commandFastEnabled&&(volumeRequest.kind==='clarification'||commandFastApproved));
+    if(directVolume){
+      resetDirectWorkbench?.();setError('');setPlan(null);setMentionOpen(false);
+      if(volumeRequest.kind==='clarification'){
+        pendingSelection.current={workspaceId:owner.id,prompt:displayPrompt,volumeLevel:true};
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('assistantVolumeQuestion')}]);
+        setInput('');setMentions([]);setScreenshot(false);return;
+      }
+      pendingSelection.current=null;sending.current=true;setBusy(true);setProgressStage('applying');setPending(displayPrompt);
+      try{
+        const actual=await setSystemVolume(volumeRequest.percent);if(!alive.current)return;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(t('assistantVolumeReceipt').replace('{percent}',String(actual)))]);setInput('');setMentions([]);setScreenshot(false);
+      }catch(reason){if(alive.current)explainTurnFailure(owner.id,reason)}
+      finally{sending.current=false;if(alive.current){setBusy(false);setPending('')}}
+      return;
+    }
     const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
     const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
     if((runWorkbench||appRequest)&&!commandFastEnabled){
@@ -507,7 +525,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     }
     const directPlanTimer=provider==='chatgpt'&&!libraryResource&&requestedActions.length===1&&(requestedActions[0]==='set_timer'||requestedActions[0]==='control_timer')&&(assistantTimerStartRequested(prompt)||/^(?:(?:please|can you|could you|would you)\s+)*(?:set|start|begin|pause|stop|resume|continue|reset|restart)\b/i.test(prompt));
     const directFilesOpen=!libraryResource&&isFilesWidgetOpenCommand(prompt);
-    const acceptedOffer=resolveAcceptedNotesOffer(prompt,messages),notesRequest=resolveNamedNotesCreation(prompt),agentSafeActionMode=provider==='chatgpt'?planSafeActions:provider==='gemini'?geminiAgentSafeActions:agentSafeActions,resolvedLocalActions=acceptedOffer?[acceptedOffer.action]:resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces),localActions=commandFastEnabled?(commandFastApproved?commandFastActions:null):typeAddonScope||libraryOrganisationContext||agentMode&&!directPlanTimer&&!directFilesOpen&&!isAssistantBulkExclusionRequest(prompt)&&!requestedActions.includes('set_widget_addon_scope')?null:resolvedLocalActions,actionIntent=acceptedOffer?.intent??prompt,needsConfirmation=typeAddonScope?null:unsupportedAssistantRequest(prompt);
+    const acceptedOffer=resolveAcceptedNotesOffer(prompt,messages),notesRequest=resolveNamedNotesCreation(prompt),agentSafeActionMode=provider==='chatgpt'?planSafeActions:provider==='gemini'?geminiAgentSafeActions:agentSafeActions,resolvedLocalActions=acceptedOffer?[acceptedOffer.action]:resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces),localActions=commandFastEnabled?(commandFastApproved?commandFastActions:null):commandCandidate?.fastExecutionEnabled===true&&!assistantFastExecutionEnabled||typeAddonScope||libraryOrganisationContext||agentMode&&!directPlanTimer&&!directFilesOpen&&!isAssistantBulkExclusionRequest(prompt)&&!requestedActions.includes('set_widget_addon_scope')?null:resolvedLocalActions,actionIntent=acceptedOffer?.intent??prompt,needsConfirmation=typeAddonScope?null:unsupportedAssistantRequest(prompt);
     if(requestedActions.includes('open_saved')&&!trayItems.length){setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:t('assistantNoSavedItems')}]);setInput('');setMentions([]);return}
     const timerWidgets=owner.widgets.filter(widget=>widget.type==='focus'||widget.clockPluginEnabled),needsNewFocus=(!agentMode||directPlanTimer)&&!libraryOrganisationContext&&requestedActions.length===1&&requestedActions[0]==='set_timer'&&!localActions&&timerWidgets.length===0;
     if(!agentMode&&!libraryOrganisationContext&&requestedActions.includes('set_timer')&&!localActions&&!needsNewFocus){explainTurnFailure(owner.id,t('assistantSelectFocusWidget'));return}

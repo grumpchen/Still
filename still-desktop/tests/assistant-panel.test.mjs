@@ -20,13 +20,27 @@ async function mountAssistantHarness({response,configured=true,props={}}={}){
  for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
  window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};window.localStorage.setItem('still-assistant-share-workspace-image','false');
- mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='assistant_chat')return (typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};return null},{shouldMockEvents:true});
+ mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='assistant_chat')return (typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};if(command==='system_volume')return{percent:args.percent??40,muted:args.muted??false};return null},{shouldMockEvents:true});
  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),workspace=createWorkspace('Study',[]);root=createRoot(window.document.querySelector('#root'));
  const callback=async()=>'';
  await act(async()=>root.render(createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,...props})));
  const cleanup=async()=>{if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();for(const key of old.keys()){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}};
  return{window,workspace,calls,cleanup,send:async prompt=>{await act(async()=>setReactValue(window.document.querySelector('#ai-message'),prompt,'HTMLTextAreaElement'));await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit())}};
 }
+
+test('system volume asks for a missing level and applies explicit levels through the existing native command',async()=>{
+ const h=await mountAssistantHarness();
+ try{
+  await waitFor(()=>h.calls.some(call=>call.command==='assistant_configured'));
+  await h.send('adjust the volume');
+  assert.match(h.window.document.querySelectorAll('.assistant-message.model')[0].textContent,/What system volume level.*0 to 100/);
+  assert.equal(h.calls.filter(call=>call.command==='assistant_chat').length,0,'a local clarification does not invent a model action');
+  await h.send('30%');await waitFor(()=>h.calls.some(call=>call.command==='system_volume'));
+  assert.deepEqual(h.calls.find(call=>call.command==='system_volume').args,{percent:30});
+  assert.match([...h.window.document.querySelectorAll('.assistant-message')].at(-1).textContent,/System volume set to 30%/);
+  assert.equal(h.calls.filter(call=>call.command==='assistant_chat').length,0);
+ }finally{await h.cleanup()}
+});
 
 test('the single chat can use workspace widgets; @ is optional quick selection and screenshot target',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map();
@@ -175,10 +189,11 @@ test('AI Command opens a Files widget locally with DeepSeek selected',async()=>{
   mockIPC(command=>{
    if(command==='assistant_configured')return true;
    if(command==='assistant_models')return ['deepseek-flash'];
-   if(command==='assistant_chat'||command==='assistant_agent_turn'){
+   if(command==='assistant_chat'){
     providerCalls.push(command);
     throw new Error('DeepSeek returned an invalid answer. Try again.');
    }
+   if(command==='assistant_agent_turn'){providerCalls.push(command);throw new Error('DeepSeek returned an invalid answer. Try again.')}
    return null;
   },{shouldMockEvents:true});
   const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx');
@@ -189,7 +204,7 @@ test('AI Command opens a Files widget locally with DeepSeek selected',async()=>{
   root=createRoot(window.document.querySelector('#root'));
   await act(async()=>root.render([
    createElement(widgetRegistry.aiCommand.component,{key:'command',widget:command,update(){},obscured:false}),
-   createElement(AssistantPanel,{key:'assistant',workspace,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
+   createElement(AssistantPanel,{key:'assistant',workspace,assistantFastExecutionEnabled:false,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
     assert.equal(id,workspace.id);
     assert.equal(prompt,command.text);
     actions.push(...batch);
@@ -216,7 +231,7 @@ test('AI Command opens a Files widget locally with DeepSeek selected',async()=>{
 });
 
 test('AI Command asks once whether a bounded batch can run fast; complex actions remain for review',async()=>{
- async function runCase({prompt,classifier,assistantReply,expectFast}){
+ async function runCase({prompt,classifier,assistantReply,expectFast,globalFastEnabled=true}){
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom;
   const globals={window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,Event:window.Event,CustomEvent:window.CustomEvent,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true};
   const previous=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -240,20 +255,21 @@ test('AI Command asks once whether a bounded batch can run fast; complex actions
    const callback=async(_workspaceId,actions)=>{mutations.push(...actions);return 'Added to the canvas.'};
    await act(async()=>root.render(createElement('div',null,
     createElement(widgetRegistry.aiCommand.component,{widget:command,update(){},obscured:false}),
-    createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback})
+    createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,assistantFastExecutionEnabled:globalFastEnabled})
    )));
    await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
    assert.equal(window.document.querySelector('.ai-command-fast-toggle input').checked,true);
    await act(async()=>{
     window.document.querySelector('.ai-command-widget button.primary').click();
-    await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=2);
+    try{await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=(globalFastEnabled?2:1))}catch(error){throw new Error(`${prompt} (global fast ${globalFastEnabled}, requests ${providerRequests.length}, mutations ${mutations.length}): ${error.message}`)}
    });
    if(expectFast){
     assert.equal(providerRequests.length,1,'the classifier is the only model request for an eligible command');
     assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}]);
    }else{
-    assert.equal(providerRequests.length,2,'a review decision continues through the normal assistant response');
-    assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
+    assert.equal(providerRequests.length,globalFastEnabled?2:1,globalFastEnabled?'a review decision continues through the normal assistant response':'the disabled global switch skips classification and uses normal assistant handling');
+    if(globalFastEnabled)assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
+    else assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}],'with quick execution disabled, the normal model response handles the command');
    }
   }finally{
    if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();
@@ -262,6 +278,7 @@ test('AI Command asks once whether a bounded batch can run fast; complex actions
  }
  await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:true});
  await runCase({prompt:'add four Notes widgets and rename the workspace to Biology',classifier:'review',expectFast:false,assistantReply:workspaceId=>({intent:'workspace_action',reply:'I can add and rename those items.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']},{type:'rename_workspace',ids:[workspaceId],title:'Biology'}]})});
+ await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:false,globalFastEnabled:false,assistantReply:{intent:'workspace_action',reply:'I can add four Notes widgets.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']}]}});
 });
 
 test('widget add commands show replies and provider chat carries complete action history',async()=>{

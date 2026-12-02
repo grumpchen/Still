@@ -37,6 +37,15 @@ export const geminiAssistant = {
   },
 };
 
+/** Use the same scoped native system-volume command as the top-bar control. */
+export async function setSystemVolume(percent:number):Promise<number>{
+  if(!Number.isInteger(percent)||percent<0||percent>100)throw new Error('Choose a volume from 0 to 100 percent.');
+  if(!isTauri())throw new Error('System volume control requires the Windows desktop app.');
+  const result=await invoke<{percent:number;muted:boolean}>('system_volume',{percent});
+  if(!result||!Number.isInteger(result.percent)||result.percent<0||result.percent>100)throw new Error('formā could not confirm the system volume change. Check the current volume before retrying.');
+  return result.percent;
+}
+
 export async function runProviderAgent(options:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];sessionId:string;modeInstructions?:string;inspectWorkspace?:()=>unknown|Promise<unknown>;validateWorkspace?:()=>void;toolRegistry?:StillWorkspaceToolRegistry;enableSafeWorkspaceActionTool?:boolean;enableAssistantMemoryTool?:boolean}):Promise<ProviderAgentOutcome>{
   let oversizedWorkspaceResult=false,notesToolUsed=false,safeActionToolUsed=false,memoryToolUsed=false;
   const inspectWorkspace:AgentToolHandler=async(input:unknown):Promise<AgentToolDispatchResult>=>{
