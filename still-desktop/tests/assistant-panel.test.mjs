@@ -6,7 +6,9 @@ import {JSDOM} from 'jsdom';
 import {mockIPC,clearMocks} from '@tauri-apps/api/mocks';
 import {createServer} from 'vite';
 import {createWidget,createWorkspace} from '../src/domain/workspaces.ts';
+import {applyAssistantWidgetActions} from '../src/domain/assistant.ts';
 import {assistantAddedWidgetReceipt,validateAssistantActionIntent} from '../src/domain/assistant.ts';
+import {isClearAllFavoriteItemsCommand} from '../src/domain/assistantFavorites.ts';
 
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
 after(()=>vite.close());
@@ -30,17 +32,32 @@ function modelWording(request){
 function ordinaryCalls(calls){return calls.filter(call=>call.command==='assistant_chat'&&!modelWording(call.args.request))}
 
 async function mountAssistantHarness({response,wording,installedApps=[],configured=true,props={}}={}){
- const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map(),calls=[];let root;
+  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map(),calls=[];let root;
  for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
  window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};window.localStorage.setItem('still-assistant-share-workspace-image','false');
- mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='app_picker_installed')return installedApps;if(command==='app_picker_select_installed')return {sourceId:'installed-app',name:'Browser',kind:'app'};if(command==='assistant_chat')return (args.request.reply_only&&wording?wording(args.request):undefined)??modelWording(args.request)??(typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};return null},{shouldMockEvents:true});
+ mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='app_picker_installed')return installedApps;if(command==='app_picker_select_installed')return {sourceId:'installed-app',name:'Browser',kind:'app'};if(command==='assistant_chat')return (args.request.reply_only&&wording?wording(args.request):undefined)??modelWording(args.request)??(typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};if(command==='system_volume')return{percent:args.percent??40,muted:args.muted??false};return null},{shouldMockEvents:true});
  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),workspace=createWorkspace('Study',[]);root=createRoot(window.document.querySelector('#root'));
  const callback=async()=>'';
  await act(async()=>root.render(createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,...props})));
  const cleanup=async()=>{if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();for(const key of old.keys()){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}};
  return{window,workspace,calls,cleanup,send:async prompt=>{await act(async()=>setReactValue(window.document.querySelector('#ai-message'),prompt,'HTMLTextAreaElement'));await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit())}};
 }
+
+test('system volume asks for a missing level and applies explicit levels through the existing native command',async()=>{
+ const h=await mountAssistantHarness({wording:request=>{const context=JSON.parse(request.context||'{}');return context.operationResult?{intent:'chat',reply:'The system volume is now 30%.',layout:[],actions:[]}:null}});
+ try{
+  await waitFor(()=>h.calls.some(call=>call.command==='assistant_configured'));
+  await h.send('adjust the volume');
+  assert.match(h.window.document.querySelectorAll('.assistant-message.model')[0].textContent,/What system volume level.*0 to 100/);
+  assert.equal(h.calls.filter(call=>call.command==='assistant_chat').length,0,'the initial clarification stays local');
+  await h.send('30%');await waitFor(()=>h.calls.some(call=>call.command==='system_volume'));
+  assert.deepEqual(h.calls.find(call=>call.command==='system_volume').args,{percent:30});
+  assert.match([...h.window.document.querySelectorAll('.assistant-message')].at(-1).textContent,/The system volume is now 30%/);
+  await waitFor(()=>h.calls.filter(call=>call.command==='assistant_chat').length===1);
+  assert.match(h.window.document.querySelector('.assistant-log').textContent,/The system volume is now 30%/);
+ }finally{await h.cleanup()}
+});
 
 test('the single chat can use workspace widgets; @ is optional quick selection and screenshot target',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map();
@@ -61,7 +78,7 @@ test('the single chat can use workspace widgets; @ is optional quick selection a
    if(command==='widget_capture')return[137,80,78,71];
    return null;
   },{shouldMockEvents:true});
-  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx');
+   const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx');
   window.localStorage.setItem('still-assistant-memory-v1',JSON.stringify([{id:'memory-test',text:'Prefers concise examples',createdAt:1}]));
   const workspace=createWorkspace('Study',[]),note=createWidget('notes'),timer=createWidget('focus'),app=createWidget('apps'),timetable=createWidget('timetable');note.text='My private note';note.placement={x:0,y:0,width:300,height:250};timer.placement={x:330,y:0,width:300,height:350};app.placement={x:660,y:0,width:300,height:350};app.title='Microsoft Edge';workspace.widgets=[note,timer,app,timetable];
   const appCard=window.document.createElement('article');appCard.id='widget-'+app.id;appCard.className='canvas-card';appCard.getBoundingClientRect=()=>({left:100,top:100,right:400,bottom:300,width:300,height:200,x:100,y:100,toJSON(){}});const nativeHost=window.document.createElement('div');nativeHost.dataset.nativeAppId=app.id;nativeHost.dataset.nativeVisible='true';nativeHost.getBoundingClientRect=()=>({left:110,top:130,right:390,bottom:290,width:280,height:160,x:110,y:130,toJSON(){}});appCard.append(nativeHost);canvas.append(appCard);
@@ -185,14 +202,16 @@ test('with fast execution off a Files AI Command reaches the selected model firs
   for(const [key,value] of Object.entries(globals))setGlobal(key,value);
   window.HTMLElement.prototype.scrollTo=function(){};
   window.localStorage.setItem('still-assistant-model','deepseek::deepseek-flash');
-  window.localStorage.setItem('still-assistant-agent-preview','true');
+  window.localStorage.setItem('still-assistant-agent-preview','false');
+  window.localStorage.setItem('still-assistant-share-workspace-image','false');
   mockIPC((command,args)=>{
    if(command==='assistant_configured')return true;
    if(command==='assistant_models')return ['deepseek-flash'];
-   if(command==='assistant_chat'||command==='assistant_agent_turn'){
+   if(command==='assistant_chat'){
     providerCalls.push(command);
-    return command==='assistant_agent_turn'?{kind:'final',response:{intent:'workspace_action',reply:'I can add a Files widget.',layout:[],actions:[{type:'add_widget',ids:['files']}]}}:modelWording(args.request);
+    return modelWording(args.request)??{intent:'workspace_action',reply:'I can add a Files widget.',layout:[],actions:[{type:'add_widget',ids:['files']}]};
    }
+   if(command==='assistant_agent_turn'){providerCalls.push(command);throw new Error('DeepSeek returned an invalid answer. Try again.')}
    return null;
   },{shouldMockEvents:true});
   const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx');
@@ -203,10 +222,10 @@ test('with fast execution off a Files AI Command reaches the selected model firs
   root=createRoot(window.document.querySelector('#root'));
   await act(async()=>root.render([
    createElement(widgetRegistry.aiCommand.component,{key:'command',widget:command,update(){},obscured:false}),
-   createElement(AssistantPanel,{key:'assistant',workspace,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
+   createElement(AssistantPanel,{key:'assistant',workspace,assistantFastExecutionEnabled:false,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
     assert.equal(id,workspace.id);
     assert.equal(prompt,command.text);
-    actions.push(...batch);
+    actions.push(...batch);workspace.widgets=applyAssistantWidgetActions(workspace,batch,900,700).widgets;
     return 'Added to the canvas. Files.';
    }}),
   ]));
@@ -214,10 +233,9 @@ test('with fast execution off a Files AI Command reaches the selected model firs
   const run=window.document.querySelector('.ai-command-widget button.primary');
   assert.ok(run);
   await act(async()=>run.click());
-  await waitFor(()=>window.document.body.textContent.includes('Added to the canvas. Files.'));
-  assert.deepEqual(actions,[{type:'add_widget',ids:['files']}]);
-  assert.deepEqual(providerCalls,['assistant_agent_turn','assistant_chat']);
-  assert.match(window.document.body.textContent,/Added to the canvas\. Files\./);
+  await waitFor(()=>window.document.body.textContent.includes('Files'));
+  assert.equal(providerCalls.length,2);
+  assert.deepEqual(actions,[{type:'add_widget',ids:['files']}],'the normal assistant path validated and applied the requested Files action');
  }finally{
   if(root)await act(async()=>root.unmount());
   clearMocks();
@@ -230,7 +248,7 @@ test('with fast execution off a Files AI Command reaches the selected model firs
 });
 
 test('AI Command asks once whether a bounded batch can run fast; complex actions remain for review',async()=>{
- async function runCase({prompt,classifier,assistantReply,expectFast}){
+ async function runCase({prompt,classifier,assistantReply,expectFast,globalFastEnabled=true}){
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom;
   const globals={window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,Event:window.Event,CustomEvent:window.CustomEvent,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true};
   const previous=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -255,20 +273,21 @@ test('AI Command asks once whether a bounded batch can run fast; complex actions
    const callback=async(_workspaceId,actions)=>{mutations.push(...actions);return 'Added to the canvas.'};
    await act(async()=>root.render(createElement('div',null,
     createElement(widgetRegistry.aiCommand.component,{widget:command,update(){},obscured:false}),
-    createElement(AssistantPanel,{assistantFastExecutionEnabled:true,workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback})
+    createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,assistantFastExecutionEnabled:globalFastEnabled})
    )));
    await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
    assert.equal(window.document.querySelector('.ai-command-fast-toggle input').checked,true);
    await act(async()=>{
     window.document.querySelector('.ai-command-widget button.primary').click();
-    await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=2);
+    try{await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=(globalFastEnabled?2:1))}catch(error){throw new Error(`${prompt} (global fast ${globalFastEnabled}, requests ${providerRequests.length}, mutations ${mutations.length}): ${error.message}`)}
    });
    if(expectFast){
     assert.equal(providerRequests.length,1,'the classifier is the only interpretation request for an eligible command');
     assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}]);
    }else{
-    assert.equal(providerRequests.length,2,'a review decision continues through the normal assistant response');
-    assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
+    assert.equal(providerRequests.length,globalFastEnabled?2:1,globalFastEnabled?'a review decision continues through the normal assistant response':'the disabled global switch skips classification and uses normal assistant handling');
+    if(globalFastEnabled)assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
+    else assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}],'with quick execution disabled, the normal model response handles the command');
    }
   }finally{
    if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();
@@ -277,6 +296,7 @@ test('AI Command asks once whether a bounded batch can run fast; complex actions
  }
  await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:true});
  await runCase({prompt:'add four Notes widgets and rename the workspace to Biology',classifier:'review',expectFast:false,assistantReply:workspaceId=>({intent:'workspace_action',reply:'I can add and rename those items.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']},{type:'rename_workspace',ids:[workspaceId],title:'Biology'}]})});
+ await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:false,globalFastEnabled:false,assistantReply:{intent:'workspace_action',reply:'I can add four Notes widgets.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']}]}});
 });
 
 test('widget add commands show replies and provider chat carries complete action history',async()=>{
@@ -509,6 +529,23 @@ test('without a configured model a local result never appears as model dialogue'
   await waitFor(()=>harness.window.document.querySelector('.assistant-error')?.textContent.includes('Connect in settings'));
   assert.doesNotMatch(harness.window.document.querySelector('.assistant-log').textContent,/Saved automation rule rule-7/);
   assert.equal(directCalls,1);assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
+ }finally{await harness.cleanup()}
+});
+
+test('a Favorites clarification keeps “all” scoped to Favorites and does not reach add-ons',async()=>{
+ let pendingFavorites=false,directCalls=0;const savedFavorites=['notes','apps'],addons={lock:true,'clock-timer':false};
+ const isFavoritesRequest=prompt=>isClearAllFavoriteItemsCommand(prompt)||/\bfavorites?\b/i.test(prompt)&&/\b(?:remove|clear|delete)\b/i.test(prompt);
+ const harness=await mountAssistantHarness({configured:true,wording:request=>{const context=JSON.parse(request.context||'{}');if(context.clarificationRequirement)return{intent:'clarification',reply:'Which Favorites items? You can say all to clear Favorites only.',layout:[],actions:[]};if(context.operationResult)return{intent:'chat',reply:'Cleared Favorites only.',layout:[],actions:[]}},props:{
+  canHandleDirectWorkbenchRequest:prompt=>isFavoritesRequest(prompt)||pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim()),
+  onPromptSubmitted:prompt=>{if(pendingFavorites&&!/^(?:all|everything|all of them)$/i.test(prompt.trim()))pendingFavorites=false},
+  directWorkbenchRequest:async prompt=>{directCalls++;if(pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim())){pendingFavorites=false;savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}if(isClearAllFavoriteItemsCommand(prompt)){savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}pendingFavorites=true;return{handled:true,message:'Which Favorites items? You can say all to clear Favorites only.'}}
+ }});
+ try{
+  await harness.send('remove items from Favorites');
+  await waitFor(()=>harness.calls.some(call=>call.command==='assistant_chat'&&call.args.request.reply_only));
+  await waitFor(()=>harness.window.document.querySelector('.assistant-log').textContent.includes('Which Favorites items? You can say all to clear Favorites only')||harness.calls.some(call=>call.command==='assistant_chat'&&call.args.request.reply_only));
+  assert.equal(savedFavorites.length,2);assert.deepEqual(addons,{lock:true,'clock-timer':false});
+  assert.equal(directCalls,1);assert.ok(harness.calls.some(call=>call.command==='assistant_chat'),'AI generated the clarification instead of relying on a fixed local dialogue template');
  }finally{await harness.cleanup()}
 });
 

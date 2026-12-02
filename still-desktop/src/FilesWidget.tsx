@@ -39,7 +39,7 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
  const [folder,setFolder]=useState<FolderListing|null>(null),[inboxPath,setInboxPath]=useState(''),[busy,setBusy]=useState(false),[aiReading,setAiReading]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState(''),[searchAll,setSearchAll]=useState(false),[searchResults,setSearchResults]=useState<FileEntry[]|null>(null),[selected,setSelected]=useState<FileEntry|null>(null),[preview,setPreview]=useState<{url:string;mimeType:string;text:string|null;pdf:Blob|null}|null>(null);
  const [searchQuery,setSearchQuery]=useState(''),[searching,setSearching]=useState(false);
  const searchRequest=useRef(0);
- const [numberMode,setNumberMode]=useState(false);
+ const [numberMode,setNumberMode]=useState(false),[newFolderName,setNewFolderName]=useState<string|null>(null);
  const [highlightInstruction,setHighlightInstruction]=useState(()=>savedHighlightInstruction(widget.id)),[highlightPresets,setHighlightPresets]=useState(()=>savedHighlightPresets()),[presetName,setPresetName]=useState(''),[highlightTerms,setHighlightTerms]=useState<string[]>([]),[highlightMatchCount,setHighlightMatchCount]=useState(0),[highlightPages,setHighlightPages]=useState(0),[readingFilter,setReadingFilter]=useState<'all'|ReadingStatus>('all'),[relatedNotes,setRelatedNotes]=useState<RelatedSuggestion[]>([]),[relatedSearched,setRelatedSearched]=useState(false),[studyQuestions,setStudyQuestions]=useState<StudyQuestion[]>([]),[questionDraft,setQuestionDraft]=useState(''),[questionTarget,setQuestionTarget]=useState('');
  const [selectionMenu,setSelectionMenu]=useState<SelectionMenu|null>(null),[fileContextMenu,setFileContextMenu]=useState<FileContextMenu|null>(null),[targetPdfPage,setTargetPdfPage]=useState<number>();
  const [editingText,setEditingText]=useState(false),[textDraft,setTextDraft]=useState('');
@@ -74,6 +74,21 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
  function exitSearch(){resetSearchResults();setSearchAll(false);setSearchQuery('')}
  function cancelSearch(){exitSearch();setFilter('');setError('')}
  async function navigate(location:string,reportFailure=false){exitSearch();setBusy(true);setError('');setSelected(null);setPreview(null);setHighlightTerms([]);try{const result=await localFiles.list(widget.id,location);if(active.current){setFolder(result);setFilter('')}else if(reportFailure)throw new Error('The folder view was closed.')}catch(reason){if(active.current)setError(String(reason));if(reportFailure)throw reason}finally{if(active.current)setBusy(false)}}
+ async function createFolder(){
+  if(!folder||newFolderName===null||busy)return;
+  const name=newFolderName.trim();
+  if(!name||/[<>:"/\\|?*\u0000-\u001f]/.test(name)||/[ .]$/.test(name)||name==='.'||name==='..'){setError(zh?'请输入有效文件夹名称。':'Enter a valid folder name.');return}
+  setBusy(true);setError('');
+  try{
+   const path=folder.location?folder.location+'/'+name:name;
+   const result=await localFiles.manageResource(widget.id,path,{type:'createFolder'});
+   if(result.action!=='createFolder'||result.destinationPath!==path)throw new Error('Could not confirm folder creation. Refresh the folder before retrying.');
+   setNewFolderName(null);
+   const listing=await localFiles.list(widget.id,folder.location);
+   if(active.current)setFolder(listing);
+  }catch(reason){if(active.current)setError(String(reason))}
+  finally{if(active.current)setBusy(false)}
+ }
  async function choose(){if(!localFiles.native){picker.current?.click();return}setBusy(true);setError('');try{const result=await localFiles.choose(widget.id);if(result&&active.current){exitSearch();setFolder(result);setInboxPath('');setFilter('');setSelected(null);setPreview(null);setHighlightTerms([]);update({folderName:result.rootName,folderKey:null})}}catch(reason){setError(String(reason))}finally{setBusy(false)}}
  async function searchEverywhere(query=searchQuery.trim(),reportFailure=false){
   if(!query||busy||searching)return;
@@ -197,8 +212,14 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
    </div>}
   <div className="files-toolbar">
    {widget.folderKey!=='still-downloads-inbox'&&<button onClick={()=>void choose()} disabled={busy}>{folder?t('changeFolder'):t('chooseFolder')}</button>}
+   {folder&&localFiles.native&&<button type="button" disabled={busy} onClick={()=>setNewFolderName('')}>{zh?'新建文件夹':'New folder'}</button>}
    {folder&&<label className="files-reading-filter"><span>{t('readingListFilter')}</span><select aria-label={t('readingListFilter')} value={readingFilter} onChange={event=>setReadingFilter(event.target.value as typeof readingFilter)}><option value="all">{t('allReadingStatuses')}</option><option value="unread">{t('readingUnread')}</option><option value="in-progress">{t('readingInProgress')}</option><option value="done">{t('readingDone')}</option></select></label>}
   </div>
+  {newFolderName!==null&&<form className="files-new-folder" onSubmit={event=>{event.preventDefault();void createFolder()}}>
+   <label>{zh?'文件夹名称':'Folder name'}<input autoFocus maxLength={100} value={newFolderName} onChange={event=>setNewFolderName(event.target.value)} /></label>
+   <button type="submit" disabled={busy||!newFolderName.trim()}>{zh?'创建':'Create'}</button>
+   <button type="button" disabled={busy} onClick={()=>setNewFolderName(null)}>{t('cancel')}</button>
+  </form>}
   {widget.folderKey==='still-downloads-inbox'&&!localFiles.native?<div className="files-message" role="status"><strong>{t('downloadsInboxDesktopOnly')}</strong><p>{t('browserInboxSavedFiles')}</p></div>:folder?<>
    <div className="files-location"><button aria-label={t('parentFolder')} onClick={()=>void navigate(parent)} disabled={!folder.location||busy}>↑</button><span title={folder.rootName+'/'+folder.location}>{folder.rootName}{folder.location&&' / '+folder.location}</span></div>
    <div className={selected?'files-content-with-preview':'files-content-browse'}>

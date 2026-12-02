@@ -360,7 +360,7 @@ const assistantSettings:Record<string,string[]>={
   theme:['light','dark'],density:['comfortable','compact'],background:['solid','dots','transparent'],appearance:['minimal','liquid-glass'],canvasFrameRate:['30','60','display'],followWidgetToWorkspace:['on','off'],autoOpenCourseEnvironments:['on','off'],locale:['en','zh-CN'],
   glassOpacity:Array.from({length:46},(_,index)=>String(index+45)),glassBackgroundEffect:['wave-wallpaper','light-wallpaper'],
   appShutdownBehavior:['minimize','close','leaveOpen'],launchAtSignIn:['on','off'],closeAppOnWidgetClose:['on','off'],saveAppShortcutsOnAttach:['on','off'],showAppAttachAction:['on','off'],showAppDetachAction:['on','off'],showAppSaveAction:['on','off'],showWidgetExportPngAction:['on','off'],passThroughTransparentBackground:['on','off'],enableWholeWindowClickThrough:['on','off'],
-  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],
+  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],assistantFastExecutionEnabled:['on','off'],
   ...Object.fromEntries(widgetTagColors.flatMap(color=>[[`widgetRelaunchColor-${color}`,['follow','automatic','manual']],[`screenshotPluginColor-${color}`,['on','off']],[`screenshotPluginOverride-${color}`,['follow','on','off']],[`clockPluginColor-${color}`,['on','off']],[`clockPluginOverride-${color}`,['follow','on','off']]])),
 };
 function isSupportedSettingValue(key:string,value:unknown):value is string{return Object.hasOwn(assistantSettings,key)&&typeof value==='string'&&assistantSettings[key].includes(value)}
@@ -472,6 +472,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
     [/\b(?:set|change)\s+(?:the\s+)?(?:motion|frame)\s+rate\s+(?:to\s+)?(30|60|display refresh|smoothest)(?:\s*fps)?\b/i,'canvasFrameRate',value=>value==='30'||value==='60'?value:'display'],
     [/\b(?:set|change)\s+(?:the\s+)?language\s+(?:to\s+)?(english|simplified chinese|chinese)\b/i,'locale',value=>/^english$/i.test(value)?'en':'zh-CN'],
     [/\b(?:turn|switch)\s+(?:the\s+)?(?:follow widget to workspace|workspace following)\s+(on|off)\b/i,'followWidgetToWorkspace',value=>value.toLowerCase()],
+    [/\b(?:turn|switch)\s+(?:the\s+)?(?:global\s+)?(?:ai command\s+)?(?:fast|quick) execution\s+(on|off)\b/i,'assistantFastExecutionEnabled',value=>value.toLowerCase()],
     [/\b(?:set|change)\s+(?:the\s+)?(?:(?:liquid\s+)?glass\s+)?opacity\s+(?:to\s+)?(\d{2})\s*%?\b/i,'glassOpacity',value=>value],
     [/\b(?:set|change)\s+(?:the\s+)?background\s+(?:effect\s+)?(?:to\s+)?(light|dark)\s+wallpaper\b/i,'glassBackgroundEffect',value=>/light/i.test(value)?'light-wallpaper':'wave-wallpaper'],
     [/\b(?:set|change)\s+(?:the\s+)?(?:when still closes|still closing|attached app close behavior)\s+(?:to\s+)?(minimize(?: attached apps)?|close(?: attached apps)?|leave(?: attached apps)? open)\b/i,'appShutdownBehavior',value=>/^minimize/i.test(value)?'minimize':/^close/i.test(value)?'close':'leaveOpen'],
@@ -490,6 +491,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(toggle){const verb=toggle[1].toLowerCase(),label=toggle[2].toLowerCase().replace(/\s+/g,' ').trim(),value=verb==='on'||verb==='enable'?'on':'off';let key:string|null=null;
     if(/^(?:automatic course environments|automatic(?:ally)? open(?:ing)? (?:linked )?course environments)$/.test(label))key='autoOpenCourseEnvironments';
     else if(/\b(?:launch|start|open) still\b[\s\S]*\bsign[- ]?in\b|\b(?:launch|start|open) at (?:windows )?sign[- ]?in\b|^still (?:at|when) (?:windows )?sign[- ]?in\b/.test(label))key='launchAtSignIn';
+    else if(/(?:global )?(?:ai command )?(?:fast|quick) execution/.test(label))key='assistantFastExecutionEnabled';
     else if(/save (?:app )?shortcut on attach/.test(label))key='saveAppShortcutsOnAttach';
     else if(/attach button/.test(label))key='showAppAttachAction';else if(/detach button/.test(label))key='showAppDetachAction';else if(/save(?: to tray)? button/.test(label))key='showAppSaveAction';else if(/export(?: png)? button/.test(label))key='showWidgetExportPngAction';
     else if(/transparent (?:background )?clicks?/.test(label))key='passThroughTransparentBackground';else if(/whole window click through/.test(label))key='enableWholeWindowClickThrough';
@@ -505,7 +507,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(pluginColor){const key=`${pluginColor[3].toLowerCase()==='clock'?'clockPluginColor':'screenshotPluginColor'}-${pluginColor[2].toLowerCase()}`,value=pluginColor[1].toLowerCase();return{key,value}}
   return null;
 }
-function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in)\b/i.test(text)}
+function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in|global fast execution|quick execution)\b/i.test(text)}
 function assistantWorkspaceName(text:string):string|null{
   const match=text.match(/\b(?:workspace|space)\s+(?:named|called|to)\s+["'“]?([\s\S]+?)\s*["'”]?[.!?]*$/i);
   const name=match?.[1]?.split(/\s+(?:with|including)\b/i)[0]?.trim();
