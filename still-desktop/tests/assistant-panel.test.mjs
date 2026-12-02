@@ -694,18 +694,21 @@ test('a model layout keeps the locked timer at its existing placement until expl
   {id:notes.id,...notes.placement,x:530},
   {id:timer.id,...timer.placement},
  ];
- const applied=[];
+ const applied=[];let proposals=0;
  const h=await mountAssistantHarness({
   response:request=>{
    const canvas=JSON.parse(request.context).canvasAndWidgets;
    assert.equal(canvas.widgets.find(widget=>widget.id===timer.id).locked,true);
+   assert.deepEqual(JSON.parse(request.context).layoutConstraints.namedSides,[{id:browser.id,side:'left'},{id:notes.id,side:'right'}]);
+   if(++proposals===1)return {intent:'layout',reply:'The note can be slightly wider.',layout:layout.map(item=>item.id===notes.id?{...item,width:item.width-10}:item),actions:[]};
+   assert.match(request.messages.at(-1).text,/changed widget sizes/);
    return {intent:'layout',reply:'The timer can stay where it is while Firefox and Lecture Notes switch sides.',layout,actions:[]};
   },
   props:{workspace,apply:plan=>applied.push(plan.items)},
  });
  try{
   await h.send('Review this workspace. Propose a layout with Firefox on the left and Lecture Notes on the right. Keep locked widgets in place.');
-  assert.deepEqual(applied,[]);
+  assert.deepEqual(applied,[]);assert.equal(proposals,2);
   assert.match(h.window.document.querySelector('.assistant-log').textContent,/switch sides/);
   await act(async()=>h.window.document.querySelector('[aria-label="Proposed layout"] button.primary').click());
   assert.deepEqual(applied,[layout]);

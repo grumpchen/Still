@@ -836,9 +836,38 @@ export function assistantResizeClarification(text:string,workspace:Workspace,sel
   if(!assistantResizeRequested(text))return null;
   return assistantResizeTargets(text,workspace,selectedIds).length===1?null:'Missing: one expanded widget to resize.';
 }
+type LayoutSide='left'|'right'|'top'|'bottom';
+/** Capture explicitly named canvas sides so a proposal can be checked against the request. */
+export function assistantNamedLayoutSides(text:string,workspace:Workspace):{id:string;side:LayoutSide}[]{
+  const clauses=text.toLocaleLowerCase().split(/[,;.!?。！？；，]|\band\b/u);
+  const widgets=workspace.widgets.filter(widget=>!widget.minimized);
+  return widgets.flatMap(widget=>{
+    const label=widgetLabel(widget).toLocaleLowerCase();
+    if(widgets.filter(other=>widgetLabel(other).toLocaleLowerCase()===label).length!==1)return [];
+    for(const clause of clauses){
+      const index=clause.indexOf(label);
+      if(index<0)continue;
+      const side=clause.slice(index+label.length).match(/^\s*(?:on|at|to)\s+(?:the\s+)?(left|right|top|bottom)(?:\s+side)?\s*(?:of\s+(?:the\s+)?(?:canvas|workspace))?\s*$/)?.[1] as LayoutSide|undefined;
+      if(side)return [{id:widget.id,side}];
+    }
+    return [];
+  });
+}
+function validateNamedLayoutSides(text:string,workspace:Workspace,items:LayoutItem[]){
+  const sides=assistantNamedLayoutSides(text,workspace);
+  const positions=(side:LayoutSide)=>sides.filter(item=>item.side===side).flatMap(({id})=>items.filter(item=>item.id===id));
+  for(const [before,after,center] of [
+    ['left','right',(item:LayoutItem)=>item.x+item.width/2],
+    ['top','bottom',(item:LayoutItem)=>item.y+item.height/2],
+  ] as const){
+    if(positions(before).some(a=>positions(after).some(b=>center(a)>=center(b))))
+      throw new Error(`The proposed widget positions do not match the requested ${before} and ${after} sides.`);
+  }
+}
 export function validateAssistantLayoutIntent(text:string,workspace:Workspace,items:LayoutItem[],selectedIds:string[]):void{
   if(assistantFillWorkspaceRequested(text))return;
   if(!assistantResizeRequested(text)){
+    validateNamedLayoutSides(text,workspace,items);
     if(items.some(item=>{const original=workspace.widgets.find(widget=>widget.id===item.id);return original&&(item.width!==original.placement.width||item.height!==original.placement.height)}))throw new Error('The arrangement changed widget sizes without a resize request. Nothing was changed.');
     return;
   }

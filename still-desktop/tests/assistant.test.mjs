@@ -831,3 +831,13 @@ test('bulk removal exceptions preserve the named type and validate the exact com
   assert.equal(unsupportedAssistantRequest(ambiguous),null);
  }
 });
+
+
+test('layout validation rejects swapped named sides even when all dimensions are valid',()=>{
+  const workspace=createWorkspace('Study',['apps','notes']),[app,note]=workspace.widgets;
+  app.title='Browser';note.title='Lecture Notes';
+  const original=[{id:app.id,...app.placement,x:600},{id:note.id,...note.placement,x:20}];
+  const prompt='Put Browser on the left, and Lecture Notes on the right.';
+  assert.throws(()=>validateAssistantLayoutIntent(prompt,workspace,original,[]),/requested left and right sides/);
+  assert.doesNotThrow(()=>validateAssistantLayoutIntent(prompt,workspace,[{...original[0],x:20},{...original[1],x:600}],[]));
+});

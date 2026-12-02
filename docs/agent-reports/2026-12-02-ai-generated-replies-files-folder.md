@@ -1,7 +1,7 @@
 # Task: Model generated assistant replies and workbench capabilities
 
 - Agent: Codex
-- Time: 2026-12-02, Asia/Shanghai
+- Time: 2026-12-02T15:33:51+08:00
 - Base: `32378e9cfa334f26fad9cd37e9fd7e3e352f93bb` from `origin/main`
 - Branch: `agent/codex/ai-generated-replies-files-folder`
 
@@ -11,7 +11,7 @@
 - Removed fabricated conversation from the TypeScript and Rust reply parsers, and removed prewritten questions from the local clarification checks. The checks send missing fields, candidates, or prerequisite facts to the provider. Added a bounded DeepSeek structured retry for empty, truncated, or incompatible replies, while retaining validation and refusing to retry semantic safety failures.
 - Made the global fast execution switch govern saved-command classification. Commands run through the chosen model when the shortcut is off.
 - Added typed operations for adding installed desktop apps via the existing Apps attachment path and creating one named directory in the current connected Files folder. The native directory operation takes the relative destination path, matching the manual Files interface on the separate Preview 15 branch.
-- Included locked widget state in layout context. Proposed layouts still go through validation and user confirmation.
+- Included locked widget state and explicitly named canvas sides in layout context. Layout validation rejects unrequested size changes and swapped sides. Applying a preview requires user confirmation.
 
 ## Files
 
@@ -23,9 +23,11 @@
 ## Checks
 
 - TypeScript check and Git whitespace check passed.
-- The assistant, workbench, collection, and Library protocol suites passed 264 of 264 tests, using mocked native IPC where relevant.
-- Real `deepseek-flash` requests returned a Favorites clarification, a Firefox installed-app operation from the follow-up, a Files folder operation with the exact parent path, and a layout preserving the locked timer. A real reply-only request generated a receipt without proposing another action. These were API calls with application-derived instructions and temporary data. They did not exercise the packaged Tauri app or Windows native execution.
-- The Windows app attach and Files write paths still need interactive acceptance on Windows. [Windows CI](https://github.com/grumpchen/Still/actions/runs/46833698032) started from the first repair commit and does not publish a release.
+- The assistant, workbench, collection, and Library protocol suites passed 265 of 265 tests, using mocked native IPC where relevant.
+- The full frontend suite before the last layout validation test passed 651 of 670. The 19 remaining failures all occur on the clean baseline. The baseline memory receipt test now passes after its expected wording was updated.
+- A standalone Rust harness compiled the repository protocol and ran 28 tests, including real directory creation in a Linux temporary root. The test covers collision, traversal, and missing parents.
+- Real `deepseek-flash` responses passed the compiled formā Rust request and response protocol for a Favorites clarification, Firefox attachment intent, Files folder creation intent, read-only operation wording, the named layout, and feedback about repetition. The feedback case required the conversational recovery path. The API tests used an isolated HTTP transport and did not run the packaged Tauri UI.
+- The Windows app attach and Files write paths still need interactive acceptance on Windows. Earlier Windows CI runs use prior repair commits and do not publish a release. The standalone Rust suite covers the updated protocol assertion that had failed on the preceding Windows run.
 
 ## Handoff
 
