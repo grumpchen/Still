@@ -52,4 +52,4 @@ The release workflow validates TypeScript, focused frontend tests, Rust tests, a
 
 Native window behavior and packaged-app discovery require a Windows user verification.
 
-Windows x64 SHA-256: `db4c95d78b17d04bb5f317a3559fd8802c673db16749f6a5ace650019a1eb52c`
+Windows x64 SHA-256: `ac542285574b70e6ef75504b6d076a52feece15f8ecd10b25e32574ce21ff27d`
