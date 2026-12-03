@@ -35,3 +35,17 @@ test('unrelated questions mentioning a Group do not become mutations',()=>{
  assert.equal(resolveAssistantGroupRequest('Can formā collect Lecture Notes into my Study Group?',[workspace]),null);
  assert.equal(resolveAssistantGroupRequest('Add a Notes widget to this workspace.',[workspace]),null);
 });
+
+test('moving an item out uses the collected item on the active canvas',()=>{
+ const workspace=createWorkspace('Design',['notes','group']);
+ const [widget]=workspace.widgets;
+ const group=workspace.groups[0];
+ const other=createWorkspace('Study',['notes','group']);
+ const prompt='move the item out of the group';
+ assert.match(resolveAssistantGroupRequest(prompt,[workspace,other],workspace.id).message,/no collected widgets/);
+ const collected=collectWidgetIntoGroup(workspace,widget.id,group.id,widget.placement);
+ const result=resolveAssistantGroupRequest(prompt,[collected,other],workspace.id);
+ assert.equal(result.kind,'restore');
+ assert.equal(result.entryId,widget.id);
+ assert.equal(result.workspaceId,workspace.id);
+});

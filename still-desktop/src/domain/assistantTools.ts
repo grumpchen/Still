@@ -1,6 +1,6 @@
 import type { AgentToolExecution, AgentToolHandler } from './agentLoop.ts';
 import type { AssistantAction, AssistantTrayItem, AssistantWorkspaceChoice } from './assistant.ts';
-import type { Workspace } from './workspaces.ts';
+import { widgetTypes, widgetTagColors, type WidgetType, type Workspace } from './workspaces.ts';
 import type { LinkSide } from './widgetLinks.ts';
 import { addAssistantMemory, ASSISTANT_MEMORY_TEXT_LIMIT, AssistantMemoryError, type AssistantMemoryEntry } from './assistantMemory.ts';
 
@@ -14,13 +14,16 @@ export type StillToolSnapshot = {
 
 export type StillWorkspaceInspection = {
   revision: string;
-  activeWorkspace: { id: string; name: string };
+  activeWorkspace: { id: string; name: string; fixedCanvas: boolean };
   workspaces: AssistantWorkspaceChoice[];
   savedItems: AssistantTrayItem[];
+  canvasGroups: Array<{id:string;title:string;collectedWidgets:Array<{id:string;name:string;type:WidgetType}>}>;
+  groupActions?: {collect:{type:'collect_group_widget';ids:string[]};restore:{type:'restore_group_widget';ids:string[]}};
   widgets: Array<{
     id: string;
     type: string;
     title: string;
+    timerEligible: boolean;
     minimized: boolean;
     tagColor: string | null;
     linkedWidgetId: string | null;
@@ -38,7 +41,10 @@ export type AddNotesWidgetProposal = {
 };
 
 export type SafeWorkspaceAction =
-  | { type: 'minimize' | 'restore'; ids: string[] }
+  | { type: 'edit_widget'; ids: [string]; tagColor: string }
+  | { type: 'add_widget'; ids: [WidgetType] }
+  | { type: 'minimize' | 'restore' | 'remove_widget'; ids: string[] }
+  | { type: 'restore_group_widget' | 'collect_group_widget'; ids: [string,string] }
   | { type: 'link_widget'; ids: [string,string]; side: LinkSide }
   | { type: 'unlink_widget'; ids: string[] }
   | { type: 'set_timer'; ids: [string]; seconds: number }
@@ -58,11 +64,14 @@ export type AssistantMemoryProposal = { kind: 'assistant_memory'; text: string }
 export type StillWorkspaceToolDependencies = {
   getSnapshot: () => StillToolSnapshot | Promise<StillToolSnapshot>;
   inspectWorkbench?: () => unknown;
+  selectedWidgetIds?: readonly string[];
+  canvasOnly?: boolean;
   /** Must delegate to formā's existing whole-action validator, including target and domain checks. */
   validate: (snapshot: StillToolSnapshot, actions: AssistantAction[]) => void | Promise<void>;
   /** Must use the UI-owned original prompt and selection, never model-supplied intent. */
   validateIntent: (snapshot: StillToolSnapshot, actions: AssistantAction[]) => void | Promise<void>;
   /** Must delegate to the same app operation used by the existing UI and return its actual receipt. */
+  readCommittedWorkspace?: () => Workspace | undefined;
   execute: (snapshot: StillToolSnapshot, actions: AssistantAction[]) => string | Promise<string>;
   /** Must validate the exact original user request, never the model's account of its intent. */
   validateMemoryIntent?: (normalizedText: string) => void | Promise<void>;
@@ -97,11 +106,39 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
     pendingMemories.add(proposal);
     return {status:'requires_confirmation',proposal};
   };
+  const describeCommit=async(before:StillToolSnapshot,receipt:string)=>{
+    const after=deps.readCommittedWorkspace?.();
+    if(!after||after.id!==before.workspace.id)return {receipt};
+    let revision: string | undefined;
+    try {
+      const committed = await deps.getSnapshot();
+      if (committed.workspace === after) revision = committed.revision;
+    } catch {
+      // The operation committed even if the next inspection is unavailable.
+    }
+    const previous=new Map(inspect(before).widgets.map(widget=>[widget.id,widget]));
+    const currentInspection=inspect({...before,workspace:after});
+    const current=currentInspection.widgets;
+    const collectedWidgets=currentInspection.canvasGroups.flatMap(group=>group.collectedWidgets
+      .filter(widget=>previous.has(widget.id)&&!current.some(item=>item.id===widget.id))
+      .map(widget=>({...widget,groupId:group.id})));
+    return {
+      receipt,
+      revision,
+      createdWidgets:current.filter(widget=>!previous.has(widget.id)),
+      changedWidgets:current.filter(widget=>previous.has(widget.id)&&JSON.stringify(previous.get(widget.id))!==JSON.stringify(widget)),
+      removedWidgetIds:[...previous.keys()].filter(id=>!current.some(widget=>widget.id===id)&&!collectedWidgets.some(widget=>widget.id===id)),
+      ...(collectedWidgets.length?{collectedWidgets}:{}),
+    };
+  };
   const tools: Readonly<Record<string, AgentToolHandler>> = Object.freeze({
     inspect_workspace: async input => {
       if (!emptyObject(input)) return failed('inspect_workspace takes no arguments.');
       try {
-        return { status: 'succeeded', mutation: 'none', result: {...inspect(await deps.getSnapshot()), ...(deps.inspectWorkbench ? {workbench: deps.inspectWorkbench()} : {})} };
+        return { status: 'succeeded', mutation: 'none', result: {
+          ...inspect(await deps.getSnapshot(), deps.selectedWidgetIds, deps.canvasOnly),
+          ...(!deps.canvasOnly && deps.inspectWorkbench ? {workbench: deps.inspectWorkbench()} : {}),
+        } };
       } catch (error) {
         return failed(message(error), 'unknown');
       }
@@ -112,7 +149,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
       catch (error) { return failed(message(error)); }
       try {
         const before = await deps.getSnapshot();
-        if (before.revision !== revision) return failed('Workspace state changed. Refresh the workspace inspection and try again.');
+        if (before.revision !== revision) return failed('Workspace state changed. Call inspect_workspace again before making a new proposal. No action was applied.');
         const actions: AssistantAction[] = [{ type: 'add_widget', ids: ['notes'] }];
         try { await deps.validate(before, actions); }
         catch (error) { return failed(message(error)); }
@@ -135,7 +172,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
       catch (error) { return failed(message(error)); }
       try {
         const before = await deps.getSnapshot();
-        if (before.revision !== parsed.revision) return failed('Workspace state changed. Refresh the workspace inspection and try again.');
+        if (before.revision !== parsed.revision) return failed('Workspace state changed. Call inspect_workspace again before making a new proposal. No action was applied.');
         const actions: AssistantAction[] = [parsed.action];
         try { await deps.validate(before, actions); await deps.validateIntent(before, actions); }
         catch (error) { return failed(message(error)); }
@@ -172,7 +209,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
         if (typeof receipt !== 'string' || !receipt.trim()) {
           return failed('formā did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
         }
-        return { status: 'succeeded', mutation: 'applied', result: { receipt } };
+        return { status: 'succeeded', mutation: 'applied', result: await describeCommit(current,receipt) };
       } catch (error) {
         return failed(message(error), 'unknown');
       }
@@ -192,7 +229,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
         try { receipt = await deps.execute(current, actions); }
         catch (error) { return failed(message(error), 'unknown'); }
         if (typeof receipt !== 'string' || !receipt.trim()) return failed('formā did not return a receipt for this action. Check the workspace before trying again.', 'unknown');
-        return {status:'succeeded',mutation:'applied',result:{receipt}};
+        return {status:'succeeded',mutation:'applied',result:await describeCommit(current,receipt)};
       } catch (error) {
         return failed(message(error), 'unknown');
       }
@@ -235,11 +272,12 @@ function memoryErrorMessage(error: unknown): string {
   }
 }
 
-function inspect(snapshot: StillToolSnapshot): StillWorkspaceInspection {
+function inspect(snapshot: StillToolSnapshot, selectedIds: readonly string[] = [], canvasOnly = false): StillWorkspaceInspection & {selectedWidgetIds:string[];targetScopes:Record<string,string>} {
   const widgets = snapshot.workspace.widgets.map(widget => ({
     id: widget.id,
     type: widget.type,
     title: widget.title || `${widget.type} ${widget.instanceNumber}`,
+    timerEligible: widget.type==='focus'||widget.clockPluginEnabled,
     minimized: widget.minimized,
     tagColor: widget.tagColor ?? null,
     linkedWidgetId: widget.linkedWidgetId ?? null,
@@ -251,9 +289,25 @@ function inspect(snapshot: StillToolSnapshot): StillWorkspaceInspection {
   }));
   return {
     revision: snapshot.revision,
-    activeWorkspace: { id: snapshot.workspace.id, name: snapshot.workspace.name },
+    activeWorkspace: {
+      id: snapshot.workspace.id,
+      name: snapshot.workspace.name,
+      fixedCanvas: snapshot.workspace.role === 'dashboard' || snapshot.workspace.role === 'library',
+    },
     workspaces: snapshot.workspaces.map(({ id, name }) => ({ id, name })),
-    savedItems: snapshot.savedTrayItems.map(({ id, name, type, kind }) => ({ id, name, type, kind })),
+    selectedWidgetIds: widgets.filter(widget=>selectedIds.includes(widget.id)).map(widget=>widget.id),
+    targetScopes: {
+      widgets:'Live components instantiated on the active canvas. Canvas operations take IDs from this list.',
+      savedItems:'Tray records and templates. They are not live canvas targets.',
+      workbench:'Supplemental data. Use only for operations on those resource types.',
+      timer:'Use set_timer and control_timer only on widgets marked timerEligible. To start a timer when none exists, propose adding a Focus widget first.',
+    },
+    ...(canvasOnly?{groupActions:{
+      collect:{type:'collect_group_widget' as const,ids:['canvasGroups[].id','widgets[].id']},
+      restore:{type:'restore_group_widget' as const,ids:['canvasGroups[].id','canvasGroups[].collectedWidgets[].id']},
+    }}:{}),
+    savedItems: (canvasOnly ? [] : snapshot.savedTrayItems).map(({ id, name, type, kind }) => ({ id, name, type, kind })),
+    canvasGroups: snapshot.workspace.groups.filter(group=>snapshot.workspace.widgets.some(widget=>widget.type==='group'&&widget.groupId===group.id)).map(group=>({id:group.id,title:group.name,collectedWidgets:group.widgets.filter(entry=>entry.kind==='collected').map(({id,name,type})=>({id,name,type}))})),
     widgets,
   };
 }
@@ -277,10 +331,24 @@ function parseSafeWorkspaceAction(input: unknown): { revision: string; action: S
   const validWidgetId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(id);
   const keys = Object.keys(raw);
   const onlyKeys = (...allowed: string[]) => keys.every(key => allowed.includes(key));
-  if (type === 'minimize' || type === 'restore') {
+  if(type==='restore_group_widget'||type==='collect_group_widget'){
+    if(!onlyKeys('type','ids')||!Array.isArray(ids)||ids.length!==2||!validWidgetId(ids[0])||!validWidgetId(ids[1])||ids[0]===ids[1])throw new Error('Choose a Group ID and a widget ID.');
+    return {revision:value.snapshotRevision,action:{type,ids:[ids[0],ids[1]]}};
+  }
+  if (type === 'minimize' || type === 'restore' || type === 'remove_widget') {
     if (!onlyKeys('type','ids') || !Array.isArray(ids) || ids.length < 1 || ids.length > 100
-      || ids.some(id => !validWidgetId(id)) || new Set(ids).size !== ids.length) throw new Error('Choose one or more current widgets to minimize or restore.');
+      || ids.some(id => !validWidgetId(id)) || new Set(ids).size !== ids.length) throw new Error('Choose one or more distinct current widgets for this action.');
     return {revision:value.snapshotRevision,action:{type,ids:[...ids]}};
+  }
+  if(type==='edit_widget'){
+    const color=raw.tagColor;
+    if(!onlyKeys('type','ids','tagColor')||!Array.isArray(ids)||ids.length!==1||!validWidgetId(ids[0])
+      || typeof color!=='string'||(color!=='none'&&!widgetTagColors.some(item=>item===color)))throw new Error('Choose one widget and a supported tag color.');
+    return {revision:value.snapshotRevision,action:{type,ids:[ids[0]],tagColor:color}};
+  }
+  if(type==='add_widget'){
+    if(!onlyKeys('type','ids')||!Array.isArray(ids)||ids.length!==1||!widgetTypes.includes(ids[0]))throw new Error('Choose one built-in widget type.');
+    return {revision:value.snapshotRevision,action:{type,ids:[ids[0]]}};
   }
   if(type==='link_widget'){
     if(!onlyKeys('type','ids','side')||!Array.isArray(ids)||ids.length!==2||ids.some(id=>!validWidgetId(id))||ids[0]===ids[1]||!['left','right','top','bottom'].includes(String(raw.side)))throw new Error('Choose two workspace widgets and their relative side.');

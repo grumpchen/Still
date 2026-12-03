@@ -17,6 +17,7 @@ function installedApps(){
  const clear=()=>{if(installedRequest===task)installedRequest=undefined};task.then(clear,clear);return task;
 }
 const retainedForCollection=new Set<string>();
+const retainedForRedo=new Set<string>();
 const retainedForDrag=new Set<string>();
 function command<T>(id:string,name:string,args:Record<string,unknown>={}):Promise<T>{
  const task=(pending.get(id)??Promise.resolve()).catch(()=>undefined).then(()=>invoke<T>(name,{id,...args}));pending.set(id,task);
@@ -39,9 +40,17 @@ export const appPanel={
  launchInstalled:(id:string)=>invoke<void>('app_picker_launch_installed',{id}),
  prepare:(window:AppAttachment)=>invoke<DroppedResource>('app_picker_prepare',{hwnd:window.hwnd,pid:window.pid}),
  preview:async(window:AppAttachment)=>appImageUrl(await invoke<number[]>('app_picker_preview',{hwnd:window.hwnd,pid:window.pid})),
- release:async(id:string,closeApp=false)=>{retainedForDrag.delete(id);retainedForCollection.delete(id);return command<AppPanelReleaseResult>(id,'app_panel_release',{closeApp})},
+ release:async(id:string,closeApp=false)=>{retainedForDrag.delete(id);retainedForCollection.delete(id);retainedForRedo.delete(id);return command<AppPanelReleaseResult>(id,'app_panel_release',{closeApp})},
  configureShutdown:(behavior:AppShutdownBehavior)=>invoke<void>('app_panel_configure_shutdown',{behavior}),
  suspendForCollection:async(id:string)=>{retainedForCollection.add(id);try{const suspended=await command<boolean>(id,'app_panel_suspend',{forCollection:true});if(suspended)retainedForDrag.delete(id);else{retainedForCollection.delete(id);appPanel.finishDrag(id)}return suspended}catch(error){retainedForCollection.delete(id);appPanel.finishDrag(id);throw error}},
+ parkForRedo:async(id:string)=>{
+  retainedForRedo.add(id);
+  try{if(await command<boolean>(id,'app_panel_suspend',{forRedo:true}))return true;retainedForRedo.delete(id);return false}
+  catch(error){retainedForRedo.delete(id);throw error}
+ },
+ cancelRedoParking:async(id:string)=>{retainedForRedo.delete(id);await command<AppPanelInfo>(id,'app_panel_resume',{cancelCollection:true});appPanel.finishDrag(id)},
+ isRedoRetained:(id:string)=>retainedForRedo.has(id),
+ consumeRedoRetention:(id:string)=>retainedForRedo.delete(id),
  isCollectionRetained:(id:string)=>retainedForCollection.has(id),
  consumeCollectionRetention:(id:string)=>{const retained=retainedForCollection.has(id);retainedForCollection.delete(id);return retained},
  resume:(id:string,sourceId?:string|null)=>command<AppPanelInfo>(id,'app_panel_resume',{sourceId:sourceId??null}),

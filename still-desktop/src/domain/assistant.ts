@@ -1,11 +1,12 @@
 import {setLinkedWidgetCompact,adjacentWidget,linkWidgetPair,unlinkWidgetPair,type LinkSide} from './widgetLinks.ts';
-import {createWidget,minimizeWidgetInstance,nextInstanceNumber,restoreWidgetInstance,toggleGroupCollapsed,type WidgetInstance,type Workspace,type ScheduleEntry} from './workspaces.ts';
+import {collectWidgetIntoGroup,createWidget,minimizeWidgetInstance,nextInstanceNumber,restoreWidgetInstance,toggleGroupCollapsed,type WidgetInstance,type Workspace,type ScheduleEntry} from './workspaces.ts';
 import {widgetCatalog,widgetTypes,type WidgetType} from './widgetCatalog.ts';
 import {checkedNoteTags,createNoteDocument,NOTE_DOCUMENT_LIMIT,NOTE_DOCUMENT_TOTAL_LIMIT,NOTE_TAG_LENGTH_LIMIT,NOTE_TAG_LIMIT,updatedNoteDocument} from './noteDocuments.ts';
 import type {WidgetPreset} from './presets.ts';
 import type {SavedGroup} from './workspaces.ts';
 import {constrainPlacement,nextPlacement,type Placement} from './layout.ts';
 import {widgetTagColors} from './widgetTags.ts';
+import {assistantReplyText} from './assistantReplyText.ts';
 import {checkedStudyCalendarDrafts,type StudyCalendarEventDraft} from './studyCalendar.ts';
 import {shortcutError,shortcutsError,type Shortcut,type WorkspaceShortcuts} from './shortcuts.ts';
 import {parseWorkbenchActions,validateWorkbenchActionBatch,type WorkbenchAction} from './workbenchActions.ts';
@@ -23,7 +24,7 @@ export function resolveAcceptedNotesOffer(prompt:string,messages:ChatMessage[]):
 export type LayoutItem = Placement & {id:string};
 export const ASSISTANT_ACTION_TYPES=['minimize','restore','save_to_tray','set_timer','control_timer','add_widget','create_note_document','open_note_document','close_note_document','open_saved','remove_widget','edit_widget','set_widget_plugin','set_widget_addon_scope','set_sidebar_plugin','set_ui_visibility','set_course_auto_open','set_course_environment','rename_workspace','open_settings','set_setting','create_workspace','switch_workspace','undo','set_shortcut','run_tutorial','move_widget','link_widget','unlink_widget'] as const;
 export const ASSISTANT_SHORTCUT_IDS=['up','down','overview','clickThrough','commandPalette','undo',...Array.from({length:9},(_,index)=>`workspace-${index+1}`)] as const;
-export type AssistantActionType = typeof ASSISTANT_ACTION_TYPES[number];
+export type AssistantActionType = typeof ASSISTANT_ACTION_TYPES[number] | 'restore_group_widget' | 'collect_group_widget';
 export type AssistantAction = {type:AssistantActionType;ids:string[];seconds?:number;operation?:'pause'|'resume'|'reset';noteFont?:'sans'|'serif'|'mono';noteFontSize?:number;noteDocumentId?:string;noteTags?:string[];title?:string;text?:string;schedule?:ScheduleEntry[];tagColor?:string;plugin?:'clock-timer'|'lock'|'all';scope?:'all';enabled?:boolean;locked?:boolean;settingValue?:string;shortcut?:Shortcut;workspaceId?:string;side?:LinkSide};
 export type AssistantTrayItem={id:string;name:string;type:WidgetType;kind:'preset'|'group'};
 export type AssistantWorkspaceChoice={id:string;name:string};
@@ -142,8 +143,21 @@ export function safeAssistantReceipt(text:string):string{
   return text.trim()?text:'formā could not confirm whether that action completed. Check the workspace before trying again.';
 }
 export function assistantActionsDescription(actions:AssistantAction[],workspace:Workspace,tray:AssistantTrayItem[],copy?:{types?:Partial<Record<AssistantActionType,string>>;widget?:string;widgetType?:(type:WidgetType)=>string;widgetLabel?:(widget:WidgetInstance)=>string;named?:string;withInitialNote?:string;seconds?:string;off?:string;join?:string}):string{
-  const labels:Record<AssistantActionType,string>={add_widget:'Create',create_note_document:'Create note in',open_note_document:'Open note in',close_note_document:'Close note in',open_saved:'Open saved',remove_widget:'Remove',minimize:'Minimize',restore:'Restore',save_to_tray:'Save to tray',set_timer:'Start timer on',control_timer:'Control timer on',edit_widget:'Edit',set_widget_plugin:'Change plugin on',set_widget_addon_scope:'Change add-ons for',set_sidebar_plugin:'Change sidebar plugin',set_ui_visibility:'Change formā interface visibility',set_course_auto_open:'Change course automatic opening',set_course_environment:'Change course environment',rename_workspace:'Rename workspace',open_settings:'Open settings',set_setting:'Change setting',create_workspace:'Create workspace',switch_workspace:'Switch workspace',undo:'Undo',set_shortcut:'Change shortcut',run_tutorial:'Run tutorial',move_widget:'Move widget',link_widget:'Link widgets',unlink_widget:'Unlink widgets'};
+  const labels:Record<AssistantActionType,string>={add_widget:'Create',create_note_document:'Create note in',open_note_document:'Open note in',close_note_document:'Close note in',open_saved:'Open saved',remove_widget:'Remove',minimize:'Minimize',restore:'Restore',restore_group_widget:'Move out of Group',collect_group_widget:'Move into Group',save_to_tray:'Save to tray',set_timer:'Start timer on',control_timer:'Control timer on',edit_widget:'Edit',set_widget_plugin:'Change plugin on',set_widget_addon_scope:'Change add-ons for',set_sidebar_plugin:'Change sidebar plugin',set_ui_visibility:'Change formā interface visibility',set_course_auto_open:'Change course automatic opening',set_course_environment:'Change course environment',rename_workspace:'Rename workspace',open_settings:'Open settings',set_setting:'Change setting',create_workspace:'Create workspace',switch_workspace:'Switch workspace',undo:'Undo',set_shortcut:'Change shortcut',run_tutorial:'Run tutorial',move_widget:'Move widget',link_widget:'Link widgets',unlink_widget:'Unlink widgets'};
   return actions.map(action=>{
+    if(action.type==='collect_group_widget'){
+      const [groupId,widgetId]=action.ids;
+      const group=workspace.groups.find(item=>item.id===groupId);
+      const widget=workspace.widgets.find(item=>item.id===widgetId);
+      const peer=workspace.widgets.find(item=>item.id===widget?.linkedWidgetId&&item.linkedWidgetId===widget?.id);
+      const names=[widget,peer].filter((item):item is WidgetInstance=>!!item).map(item=>copy?.widgetLabel?.(item)??widgetLabel(item));
+      return (copy?.types?.collect_group_widget??labels.collect_group_widget)+' '+(names.join(', ')||'widget')+' ('+(group?.name||'Group')+')';
+    }
+    if(action.type==='restore_group_widget'){
+      const group=workspace.groups.find(item=>item.id===action.ids[0]);
+      const entry=group?.widgets.find(item=>item.id===action.ids[1]&&item.kind==='collected');
+      return (copy?.types?.restore_group_widget??labels.restore_group_widget)+' '+(entry?.name??'widget')+' ('+(group?.name||'Group')+')';
+    }
     const names=action.type==='set_widget_addon_scope'?['all widget types']:action.type==='open_note_document'||action.type==='close_note_document'?[workspace.widgets.find(item=>item.id===action.ids[0]&&item.type==='notes')?.noteDocuments.find(document=>document.id===action.ids[1])?.title??copy?.widget??'note']:action.ids.map(id=>action.type==='add_widget'?copy?.widgetType?.(id as WidgetType)??widgetCatalog[id as WidgetType]?.name:action.type==='open_saved'?tray.find(item=>item.id===id)?.name:action.type==='rename_workspace'?workspace.name:action.type==='set_sidebar_plugin'||action.type==='set_ui_visibility'||action.type==='set_shortcut'||action.type==='run_tutorial'?id:workspace.widgets.find(item=>item.id===id)).map(value=>typeof value==='string'?value:value?copy?.widgetLabel?.(value)??widgetLabel(value):copy?.widget??'widget');
     const named=copy?.named?.replace('{name}',action.title??'')??` named “${action.title}”`;
     const seconds=copy?.seconds?.replace('{count}',String(action.seconds??''))??` for ${action.seconds} seconds`;
@@ -235,8 +249,9 @@ function parseAssistantCount(value:string):number|null{
 }
 export function parseAssistantReply(value:unknown):AssistantReply {
   if(!value||typeof value!=='object')throw new Error('The AI returned an invalid response. Try again.');
-  const {reply,intent}=value as Partial<AssistantReply>;
-  if(typeof reply!=='string'||reply.length>24000)throw new Error('The AI returned an incomplete response. Try again.');
+  const {reply:rawReply,intent}=value as Partial<AssistantReply>;
+  if(typeof rawReply!=='string'||rawReply.length>24000)throw new Error('The AI returned an incomplete response. Try again.');
+  const reply=assistantReplyText(rawReply);
   if(intent!==undefined&&!['chat','clarification','workspace_action','layout'].includes(intent))throw new Error('The AI returned an invalid response intent. Try again.');
   const {layout}=value as Partial<AssistantReply>,rawActions=(value as Partial<AssistantReply>).actions??[];
   if(!Array.isArray(layout)||layout.length>100||!Array.isArray(rawActions)||rawActions.length>100)throw new Error('The AI returned an incomplete response. Try again.');
@@ -247,7 +262,7 @@ export function parseAssistantReply(value:unknown):AssistantReply {
   const actions:AssistantAction[]=rawActions.map(action=>{
     const newWidgets=action?.type==='add_widget',openSaved=action?.type==='open_saved';
     const newWorkspace=action?.type==='create_workspace',switchWorkspace=action?.type==='switch_workspace',undoAction=action?.type==='undo',singleControl=action?.type==='set_shortcut'||action?.type==='run_tutorial'||action?.type==='control_timer';
-    if(!action||!ASSISTANT_ACTION_TYPES.includes(action.type)||!Array.isArray(action.ids)||(!action.ids.length&&!newWorkspace)||action.ids.length>(newWidgets||openSaved||action.type==='edit_widget'||action.type==='set_widget_plugin'||action.type==='set_sidebar_plugin'||newWorkspace?MAX_ASSISTANT_BATCH:100)||(switchWorkspace||undoAction||singleControl||action.type==='set_ui_visibility'||action.type==='set_widget_addon_scope')&&action.ids.length!==1||action.type==='link_widget'&&action.ids.length!==2||action.type==='unlink_widget'&&(action.ids.length<1||action.ids.length>2)||action.ids.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(id))||(!newWidgets&&!newWorkspace&&new Set(action.ids).size!==action.ids.length)||(newWidgets&&action.ids.some(id=>!widgetTypes.includes(id as WidgetType)))||(newWorkspace&&action.ids.some(id=>!widgetTypes.includes(id as WidgetType)))||(openSaved&&action.ids.some(id=>!id.startsWith('preset-')&&!id.startsWith('group-')))||(action.type==='set_timer'&&(!Number.isSafeInteger(action.seconds)||action.seconds!<1||action.seconds!>31536000))||(action.type!=='set_timer'&&action.seconds!==undefined)||(action.type==='control_timer'&&!['pause','resume','reset'].includes(action.operation??''))||(action.type!=='control_timer'&&action.operation!==undefined))throw new Error('The AI returned an invalid workspace action. Nothing was changed. Try again.');
+    if(!action||!ASSISTANT_ACTION_TYPES.some(type=>type===action.type)||!Array.isArray(action.ids)||(!action.ids.length&&!newWorkspace)||action.ids.length>(newWidgets||openSaved||action.type==='edit_widget'||action.type==='set_widget_plugin'||action.type==='set_sidebar_plugin'||newWorkspace?MAX_ASSISTANT_BATCH:100)||(switchWorkspace||undoAction||singleControl||action.type==='set_ui_visibility'||action.type==='set_widget_addon_scope')&&action.ids.length!==1||action.type==='link_widget'&&action.ids.length!==2||action.type==='unlink_widget'&&(action.ids.length<1||action.ids.length>2)||action.ids.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9-]{1,80}$/.test(id))||(!newWidgets&&!newWorkspace&&new Set(action.ids).size!==action.ids.length)||(newWidgets&&action.ids.some(id=>!widgetTypes.includes(id as WidgetType)))||(newWorkspace&&action.ids.some(id=>!widgetTypes.includes(id as WidgetType)))||(openSaved&&action.ids.some(id=>!id.startsWith('preset-')&&!id.startsWith('group-')))||(action.type==='set_timer'&&(!Number.isSafeInteger(action.seconds)||action.seconds!<1||action.seconds!>31536000))||(action.type!=='set_timer'&&action.seconds!==undefined)||(action.type==='control_timer'&&!['pause','resume','reset'].includes(action.operation??''))||(action.type!=='control_timer'&&action.operation!==undefined))throw new Error('The AI returned an invalid workspace action. Nothing was changed. Try again.');
     validateAssistantActionFields(action);
     return {type:action.type,ids:[...action.ids],...(action.type==='set_timer'?{seconds:action.seconds}:{}),...(action.type==='control_timer'?{operation:action.operation}:{}),...(action.noteFont!==undefined?{noteFont:action.noteFont}:{}),...(action.noteFontSize!==undefined?{noteFontSize:action.noteFontSize}:{}),...(action.noteDocumentId!==undefined?{noteDocumentId:action.noteDocumentId}:{}),...(action.noteTags!==undefined?{noteTags:[...action.noteTags]}:{}),...(action.title!==undefined?{title:action.title.trim()}:{}),...(action.text!==undefined?{text:action.text}:{}),...(action.schedule!==undefined?{schedule:action.schedule.map(entry=>({...entry,title:entry.title.trim(),location:entry.location.trim()}))}:{}),...(action.tagColor!==undefined?{tagColor:action.tagColor}:{}),...(action.plugin!==undefined?{plugin:action.plugin}:{}),...(action.scope!==undefined?{scope:action.scope}:{}),...(action.enabled!==undefined?{enabled:action.enabled}:{}),...(action.locked!==undefined?{locked:action.locked}:{}),...(action.settingValue!==undefined?{settingValue:action.settingValue}:{}),...(action.shortcut!==undefined?{shortcut:{...action.shortcut}}:{}),...(action.workspaceId!==undefined?{workspaceId:action.workspaceId}:{}),...(action.side!==undefined?{side:action.side}:{})};
   });
@@ -817,10 +832,23 @@ export function assistantEditClarification(text:string):string|null{
 export function assistantReplyNeedsClarification(reply:string):boolean{
   return reply.includes('?')&&/\b(?:what|which|where|when|who|how|do you mean|could you clarify|please specify|would you like me to|should I)\b/i.test(reply);
 }
-function widgetNameMentioned(text:string,type:WidgetType):boolean{
+function widgetNames(type:WidgetType):string[]{
   const aliases:Partial<Record<WidgetType,string[]>>={notes:['note','notes'],focus:['focus','timer'],desmos:['calculator','calculators'],files:['file','files'],apps:['app','apps'],group:['group','groups'],timetable:['timetable','schedule'],ai:['assistant','ai']};
-  const names=[type,widgetCatalog[type].name,...(aliases[type]??[])];
-  return names.some(name=>new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'i').test(text));
+  return [type,widgetCatalog[type].name,...(aliases[type]??[])];
+}
+function widgetNameMentioned(text:string,type:WidgetType):boolean{
+  return widgetNames(type).some(name=>new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'i').test(text));
+}
+/** Resolve an explicit widget-type deletion on the active canvas for local review. */
+export function resolveCanvasTypeRemoval(prompt:string,workspace:Workspace):AssistantAction|null{
+  const match=prompt.trim().toLowerCase().match(/^(?:please\s+)?(?:delete|remove|close)\s+(?:(all|every|each)\s+)?(?:the\s+)?(.+?)\s+(widget|widgets|card|cards)(?:\s+(?:on|in|from)\s+(?:the\s+)?(?:current|active)\s+(?:canvas|workspace))?[.!]?$/);
+  if(!match)return null;
+  const [,quantifier,name,noun]=match;
+  const types=widgetTypes.filter(type=>widgetNames(type).some(label=>label.toLowerCase()===name));
+  if(types.length!==1)return null;
+  const targets=workspace.widgets.filter(widget=>widget.type===types[0]);
+  if(!targets.length||(!quantifier&&!noun.endsWith('s')&&targets.length!==1))return null;
+  return {type:'remove_widget',ids:targets.map(widget=>widget.id)};
 }
 export function assistantResizeRequested(text:string):boolean{
   const prompt=text.trim().replace(/^@.{1,80}?\s+(?=(?:please|can you|could you|would you|will you|resize|enlarge|shrink|make|set|adjust)\b)/i,'');
@@ -1127,6 +1155,18 @@ export function validateAssistantActions(workspace:Workspace,actions:AssistantAc
   if(actions.some(action=>action.type==='set_setting'&&action.ids[0]==='launchAtSignIn')&&actions.length!==1)throw new Error('Change the Windows sign-in preference separately. Nothing else was changed.');
   if(actions.some(action=>action.type==='set_course_auto_open'||action.type==='set_course_environment')&&actions.length!==1)throw new Error('Change one course environment at a time.');
   for(const action of actions){
+    if(action.type==='collect_group_widget'){
+      const [groupId,widgetId]=action.ids;
+      if(actions.length!==1||action.ids.length!==2||workspace.role==='dashboard'||workspace.role==='library'||!workspace.widgets.some(item=>item.type==='group'&&item.groupId===groupId))throw new Error('Choose one live Group and one widget on the active canvas. Nothing was changed.');
+      collectWidgetIntoGroup(workspace,widgetId,groupId);
+      continue;
+    }
+    if(action.type==='restore_group_widget'){
+      const [groupId,entryId]=action.ids;
+      const group=workspace.groups.find(item=>item.id===groupId);
+      if(actions.length!==1||action.ids.length!==2||!group?.widgets.some(entry=>entry.id===entryId&&entry.kind==='collected'))throw new Error('Choose one collected widget in a Group on the active workspace. Nothing was changed.');
+      continue;
+    }
     validateAssistantActionFields(action);
     if(action.schedule?.some(entry=>entry.workspaceId!==undefined&&(!/^[a-zA-Z0-9-]{1,80}$/.test(entry.workspaceId)||workspaces.length>0&&!workspaces.some(workspaceChoice=>workspaceChoice.id===entry.workspaceId))))throw new Error('Choose an existing formā workspace for each course environment. Nothing was changed.');
     if(action.type==='set_timer'&&(!Number.isSafeInteger(action.seconds)||action.seconds!<1||action.seconds!>31536000))throw new Error('Choose a timer duration between one second and one year. Nothing was changed.');

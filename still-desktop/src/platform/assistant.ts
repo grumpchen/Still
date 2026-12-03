@@ -9,7 +9,7 @@ export type ProviderAgentMessage = {role:'user';content:string}|{role:'assistant
 export type ProviderAgentCall = {id:string;name:string;input:unknown};
 export type ProviderAgentTurn = {kind:'final';response:unknown}|{kind:'tool_calls';assistantMessage:ProviderAgentMessage;calls:ProviderAgentCall[]};
 export type ProviderAgentProposal=AddNotesWidgetProposal|SafeWorkspaceActionProposal|AssistantMemoryProposal;
-export type ProviderAgentOutcome = {status:'final';response:AssistantReply}|{status:'awaiting_confirmation';proposal:ProviderAgentProposal;approve:()=>Promise<{execution:AgentToolExecution;resume:()=>Promise<ProviderAgentOutcome>}>;decline:()=>Promise<ProviderAgentOutcome>};
+export type ProviderAgentOutcome = {status:'final';response:AssistantReply;answerClarification?:(answer:string)=>Promise<ProviderAgentOutcome>}|{status:'awaiting_confirmation';proposal:ProviderAgentProposal;approve:()=>Promise<{execution:AgentToolExecution;resume:()=>Promise<ProviderAgentOutcome>}>;decline:()=>Promise<ProviderAgentOutcome>};
 const MAX_AGENT_TOOL_RESULT_CHARS=30_000;
 const ASSISTANT_IMAGE_MAX_DIMENSION=2560;
 const ASSISTANT_IMAGE_JPEG_QUALITY=0.92;
@@ -24,6 +24,7 @@ export const chatgptPlan = {
 };
 export const geminiAssistant = {
   available:isTauri(),
+  diagnosticLog:(enabled:boolean,event?:unknown)=>invoke<void>('assistant_diagnostic_log',{enabled,event:event??null}),
   configured:(provider:AssistantProvider)=>invoke<boolean>('assistant_configured',{provider}),
   models:(provider:AssistantProvider)=>invoke<string[]>('assistant_models',{provider}),
   keySetup:(provider:AssistantProvider)=>invoke<void>('assistant_key_setup',{provider}),
@@ -46,8 +47,8 @@ export async function setSystemVolume(percent:number):Promise<number>{
   return result.percent;
 }
 
-export async function runProviderAgent(options:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];sessionId:string;modeInstructions?:string;inspectWorkspace?:()=>unknown|Promise<unknown>;validateWorkspace?:()=>void;toolRegistry?:StillWorkspaceToolRegistry;enableSafeWorkspaceActionTool?:boolean;enableAssistantMemoryTool?:boolean}):Promise<ProviderAgentOutcome>{
-  let oversizedWorkspaceResult=false,notesToolUsed=false,safeActionToolUsed=false,memoryToolUsed=false;
+export async function runProviderAgent(options:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];sessionId:string;modeInstructions?:string;inspectWorkspace?:()=>unknown|Promise<unknown>;validateWorkspace?:()=>void;toolRegistry?:StillWorkspaceToolRegistry;enableSafeWorkspaceActionTool?:boolean;enableAssistantMemoryTool?:boolean;legacyNotesTool?:boolean}):Promise<ProviderAgentOutcome>{
+  let oversizedWorkspaceResult=false,memoryToolUsed=false;
   const inspectWorkspace:AgentToolHandler=async(input:unknown):Promise<AgentToolDispatchResult>=>{
     const registered=options.toolRegistry?.tools.inspect_workspace;
     if(registered){
@@ -61,39 +62,76 @@ export async function runProviderAgent(options:{provider:AssistantProvider;model
     if(JSON.stringify({status:'succeeded',mutation:'none',result}).length>MAX_AGENT_TOOL_RESULT_CHARS){oversizedWorkspaceResult=true;return {status:'failed',mutation:'none',error:'The current workspace context is too large for the agent preview. Select fewer widgets or use the standard assistant mode.'}}
     return {status:'succeeded',mutation:'none',result};
   };
+  const enableNotesOnlyTool=!!options.toolRegistry&&options.legacyNotesTool===true;
   const registeredAddWidget=options.toolRegistry?.tools.add_widget;
-  const addWidget:AgentToolHandler=async input=>{if(notesToolUsed)return {status:'failed',mutation:'none',error:'Only one Notes widget may be proposed in a user turn.'};return registeredAddWidget?registeredAddWidget(input):{status:'failed',mutation:'none',error:'Adding a Notes widget is unavailable.'}};
+  const addWidget:AgentToolHandler=async input=>{return registeredAddWidget?registeredAddWidget(input):{status:'failed',mutation:'none',error:'Adding a Notes widget is unavailable.'}};
   const registeredSafeAction=options.toolRegistry?.tools.propose_workspace_action;
-  const safeAction:AgentToolHandler=async input=>{if(safeActionToolUsed)return {status:'failed',mutation:'none',error:'Only one reviewed workspace action is allowed in a user turn.'};return registeredSafeAction?registeredSafeAction(input):{status:'failed',mutation:'none',error:'Workspace actions are unavailable.'}};
+  const safeAction:AgentToolHandler=async input=>{return registeredSafeAction?registeredSafeAction(input):{status:'failed',mutation:'none',error:'Workspace actions are unavailable.'}};
   const registeredMemory=options.toolRegistry?.tools.propose_assistant_memory;
   const proposeMemory:AgentToolHandler=async input=>{if(memoryToolUsed)return {status:'failed',mutation:'none',error:'Only one assistant memory item may be proposed in a user turn.'};return registeredMemory?registeredMemory(input):{status:'failed',mutation:'none',error:'Saving assistant memory is unavailable.'}};
   // The wider action tool remains separately opted-in and confirmation-gated.
-  const tools:Readonly<Record<string,AgentToolHandler>>=options.toolRegistry?{inspect_workspace:inspectWorkspace,add_widget:addWidget,...(options.enableSafeWorkspaceActionTool?{propose_workspace_action:safeAction}:{}),...(options.enableAssistantMemoryTool?{propose_assistant_memory:proposeMemory}:{})}: {inspect_workspace:inspectWorkspace};
+  const tools:Readonly<Record<string,AgentToolHandler>>=options.toolRegistry?{inspect_workspace:inspectWorkspace,...(enableNotesOnlyTool?{add_widget:addWidget}:{}),...(options.enableSafeWorkspaceActionTool?{propose_workspace_action:safeAction}:{}),...(options.enableAssistantMemoryTool?{propose_assistant_memory:proposeMemory}:{})}: {inspect_workspace:inspectWorkspace};
   const dispatcher=createAgentToolDispatcher(tools);
   const appendToolRound=(history:readonly ProviderAgentMessage[],assistantMessage:ProviderAgentMessage,results:readonly AgentToolCallResult[]):ProviderAgentMessage[]=>[
     ...history,assistantMessage,...results.map(item=>({role:'tool' as const,tool_call_id:item.toolCallId,content:JSON.stringify(item.execution)})),
   ];
   const loopOptions:AgentLoopOptions<ProviderAgentMessage,AssistantReply>={
     history:options.messages,
-    requestModel:async history=>{if(oversizedWorkspaceResult)throw new Error('The current workspace context is too large for the agent preview. Select fewer widgets or use the standard assistant mode.');return geminiAssistant.agentTurn({provider:options.provider,model:options.model,messages:[...history],session_id:options.sessionId,mode_instructions:options.modeInstructions,enable_add_widget_tool:!!options.toolRegistry,enable_safe_workspace_action_tool:!!options.enableSafeWorkspaceActionTool,enable_assistant_memory_tool:!!options.enableAssistantMemoryTool})},
+    maxSteps: options.enableSafeWorkspaceActionTool ? 9 : undefined,
+    requestModel: async history => {
+      if (oversizedWorkspaceResult) throw new Error('The current workspace context is too large for the agent preview. Select fewer widgets or use the standard assistant mode.');
+      const request = (modeInstructions=options.modeInstructions) => geminiAssistant.agentTurn({provider:options.provider,model:options.model,messages:[...history],session_id:options.sessionId,mode_instructions:modeInstructions,enable_add_widget_tool:enableNotesOnlyTool,enable_safe_workspace_action_tool:!!options.enableSafeWorkspaceActionTool,enable_assistant_memory_tool:!!options.enableAssistantMemoryTool});
+      try {
+        return await request();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (options.provider !== 'deepseek' || !/empty reply|incomplete reply|reply didn.t match the format|couldn’t read the reply as JSON|invalid (?:Still )?tool call|unsupported tool-call turn|without using the confirmation tool/i.test(message)) throw error;
+        if (message.includes('without using the confirmation tool')) {
+          const correction = 'Retry the current step. The previous response put an operation in text, and no action was executed for that response. For a supported pending change, send one real propose_workspace_action tool call with the latest revision. If the revision is missing, call inspect_workspace first. If the action is unsupported or the target is ambiguous, explain or ask in plain text. Do not print a JSON proposal.';
+          return await request([options.modeInstructions, correction].filter(Boolean).join('\n'));
+        }
+        if (/empty reply/i.test(message)) {
+          const correction='Your previous response contained only whitespace. Continue the current request with a valid tool call or a concise JSON response. Do not send an empty or whitespace-only reply.';
+          return await request([options.modeInstructions, correction].filter(Boolean).join('\n'));
+        }
+        return await request();
+      }
+    },
     executeTool:(call:AgentToolCall)=>dispatcher(call),appendToolRound,
-    ...(options.toolRegistry?{confirmationRequiredToolNames:['add_widget',...(options.enableSafeWorkspaceActionTool?['propose_workspace_action']:[]),...(options.enableAssistantMemoryTool?['propose_assistant_memory']:[])]}:{}),
+    ...(options.toolRegistry?{confirmationRequiredToolNames:[...(enableNotesOnlyTool?['add_widget']:[]),...(options.enableSafeWorkspaceActionTool?['propose_workspace_action']:[]),...(options.enableAssistantMemoryTool?['propose_assistant_memory']:[])]}:{}),
   };
   const wrapResult=async(result:AgentLoopResult<ProviderAgentMessage,AssistantReply>,allowSnapshotCheck=true):Promise<ProviderAgentOutcome>=>{
     if(result.status==='awaiting_confirmation'){
       if(!options.toolRegistry||result.proposal===null||typeof result.proposal!=='object'||!['add_widget','workspace_action','assistant_memory'].includes(String((result.proposal as {kind?:unknown}).kind)))throw new Error('formā received an unsupported agent proposal. Nothing was changed.');
       const proposal=result.proposal as ProviderAgentProposal;
       const continueWith=(execution:AgentToolExecution)=>async()=>wrapResult(await resumeAgentLoop(loopOptions,result.continuation,execution),false);
-      const markUsed=()=>{if(proposal.kind==='add_widget')notesToolUsed=true;else if(proposal.kind==='workspace_action')safeActionToolUsed=true;else memoryToolUsed=true};
+      const markUsed=()=>{if(proposal.kind==='assistant_memory')memoryToolUsed=true};
       return {status:'awaiting_confirmation',proposal,approve:async()=>{markUsed();const execution=proposal.kind==='add_widget'?await options.toolRegistry!.executeConfirmed(proposal):proposal.kind==='workspace_action'?await options.toolRegistry!.executeConfirmedAction(proposal):await options.toolRegistry!.executeConfirmedMemory(proposal);return {execution,resume:continueWith(execution)}},decline:async()=>{markUsed();return wrapResult(await resumeAgentLoop(loopOptions,result.continuation,{status:'failed',mutation:'none',error:'The user declined this proposal. Nothing was changed.'}),false)}};
     }
     if(result.status!=='final')throw new Error(`The agent stopped before a final answer (${result.status.replace('_',' ')}).`);
     const inspectionFailure=result.toolResults.find(item=>item.toolName==='inspect_workspace'&&item.execution.status==='failed');
     if(inspectionFailure?.execution.status==='failed')throw new Error(`formā could not inspect the workspace. ${inspectionFailure.execution.error}`);
-    const gatedActionFailure=result.toolResults.find(item=>(item.toolName==='add_widget'||item.toolName==='propose_workspace_action'||item.toolName==='propose_assistant_memory')&&item.execution.status==='failed'&&item.execution.error!=='The user declined this proposal. Nothing was changed.');
+    const gatedActionFailure=result.toolResults.find((item,index)=>{
+      if(!['add_widget','propose_workspace_action','propose_assistant_memory'].includes(item.toolName)||item.execution.status!=='failed')return false;
+      if(item.execution.error==='The user declined this proposal. Nothing was changed.')return false;
+      const recovered=item.execution.mutation==='none'&&item.execution.error.startsWith('Workspace state changed.')
+        && result.toolResults.slice(index+1).some(next=>next.toolName===item.toolName&&next.execution.status==='succeeded');
+      return !recovered;
+    });
     if(gatedActionFailure?.execution.status==='failed')throw new Error(`formā could not complete the reviewed workspace action. ${gatedActionFailure.execution.error}`);
     if(allowSnapshotCheck)options.validateWorkspace?.();
-    return {status:'final',response:result.response};
+    return {
+      status:'final',
+      response:result.response,
+      ...(result.response.intent==='clarification'&&result.response.reply.trim()?{
+        answerClarification:async(answer:string)=>{
+          const history:ProviderAgentMessage[]=[...result.history,
+            {role:'assistant',content:result.response.reply},
+            {role:'user',content:answer}];
+          return wrapResult(await runAgentLoop({...loopOptions,history}),false);
+        },
+      }:{}),
+    };
   };
   return wrapResult(await runAgentLoop(loopOptions));
 }

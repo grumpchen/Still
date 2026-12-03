@@ -2,6 +2,10 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "formā Dev",
   "identifier": "nz.personal.still.dev",
+  "build": {
+    "beforeDevCommand": "C:\\PROGRA~1\\nodejs\\node.exe node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4318 --strictPort",
+    "devUrl": "http://127.0.0.1:4318/design-preview.html"
+  },
   "app": {
     "windows": [
       {

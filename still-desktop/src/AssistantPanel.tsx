@@ -1,10 +1,11 @@
+import {isGroupRestoreRequest,resolveAssistantGroupRequest} from './domain/assistantGroups.ts';
 import {createPortal} from 'react-dom';
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
 import {assistantVolumeRequest,isAssistantVolumeQuestion} from './domain/assistantVolume.ts';
 import {isStopRepeatRequest,matchesAutomaticTarget,parseAutomaticRequest,type AutomaticRequest} from './domain/assistantRepeat.ts';
 import type {Workspace,WidgetInstance,SidebarPlugin} from './domain/workspaces.ts';
 import {isWidgetTypeAddonRequest,serializeAssistantContext,assistantEditTargetsUnchanged,assistantWidgetPluginClarification,assistantCourseAutoOpenClarification,assistantCourseEnvironmentClarification,assistantResizeClarification,assistantResizeRequested,assistantNamedLayoutSides,assistantFillWorkspaceRequested,assistantRemovedControlReply,validateAssistantLayoutIntent,type AssistantReply} from './domain/assistant.ts';
-import {isAssistantBulkExclusionRequest,addFocusForAssistantTimer,applyLayoutPlan,assistantActionRequest,assistantActionsDescription,assistantCreationClarification,assistantEditClarification,assistantLinkClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantTimerStartRequested,assistantWorkspaceClarification,assistantLayoutRequested,assistantKeyError,assistantReplyNeedsClarification,assistantRequestLimitError,assistantWorkspaceContext,DEFAULT_MODELS,extractAssistantTimerSeconds,fillWorkspaceLayout,isFilesWidgetOpenCommand,layoutContext,layoutFingerprint,prepareAssistantHistory,preferredModel,resolveAcceptedNotesOffer,resolveAssistantTimerDurationReply,resolveDirectAssistantActions,resolveNamedNotesCreation,safeAssistantReceipt,settleAssistantConfirmation,unsupportedAssistantRequest,validateAssistantActionIntent,validateAssistantActions,validateLayout,widgetLabel,type AssistantAction,type AssistantFileProposal,type AssistantProvider,type AssistantTrayItem,type AssistantWorkspaceChoice,type ChatMessage,type LayoutPlan} from './domain/assistant.ts';
+import {isAssistantBulkExclusionRequest,addFocusForAssistantTimer,applyLayoutPlan,assistantActionRequest,assistantActionsDescription,assistantCreationClarification,assistantEditClarification,assistantLinkClarification,assistantMoveClarification,assistantNoteDocumentClarification,assistantNoteStyleClarification,assistantNoteTagClarification,assistantRemovalClarification,assistantShortcutClarification,assistantTimerControlClarification,assistantTimerStartRequested,assistantWorkspaceClarification,assistantLayoutRequested,assistantKeyError,assistantReplyNeedsClarification,assistantRequestLimitError,assistantWorkspaceContext,DEFAULT_MODELS,extractAssistantTimerSeconds,fillWorkspaceLayout,isFilesWidgetOpenCommand,layoutContext,layoutFingerprint,prepareAssistantHistory,preferredModel,resolveAcceptedNotesOffer,resolveAssistantTimerDurationReply,resolveDirectAssistantActions,resolveCanvasTypeRemoval,resolveNamedNotesCreation,safeAssistantReceipt,settleAssistantConfirmation,unsupportedAssistantRequest,validateAssistantActionIntent,validateAssistantActions,validateLayout,widgetLabel,type AssistantAction,type AssistantFileProposal,type AssistantProvider,type AssistantTrayItem,type AssistantWorkspaceChoice,type ChatMessage,type LayoutPlan} from './domain/assistant.ts';
 import {checkedStudyCalendarDrafts,type StudyCalendarEventDraft} from './domain/studyCalendar.ts';
 import {checkedFlashcardDeck,type FlashcardCard, type FlashcardDeck} from './domain/flashcards.ts';
 import {readFlashcardDecks,saveFlashcardDeck} from './domain/flashcardStorage.ts';
@@ -26,7 +27,7 @@ import type {WorkbenchAction} from './domain/workbenchActions.ts';
 
 type AssistantConfirmation='open_saved_apps'|'workspace_actions';
 export type AssistantActivity={busy:boolean;repeating:boolean;watching:boolean;automatic?:AutomaticRequest;stop:()=>void};
-type Props={settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;onPromptSubmitted?:(prompt:string)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[])=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string,selectedIds?:string[])=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean;clarification?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;canFastExecuteDirectRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;assistantFastExecutionEnabled?:boolean;undo:()=>void};
+type Props={readAgentWorkspace?:()=>Workspace|undefined;settingsHost?:HTMLElement|null;embedChrome?:Parameters<typeof openAssistantInstalledApp>[2];libraryRoots?:AssignedLibraryRoot[];organiseLibrary?:(widgetId:string,rootId:string,operation:LibraryNativeOperation)=>Promise<LibraryReceipt>;undoLibrary?:(widgetId:string,rootId:string,token:string)=>Promise<LibraryUndoResult>;workspace:Workspace;workspaces:AssistantWorkspaceChoice[];canDeleteWorkspace:boolean;sidebarPlugins:SidebarPlugin[];trayItems:AssistantTrayItem[];open:boolean;close:()=>void;onActivityChange?:(activity:AssistantActivity)=>void;onPromptSubmitted?:(prompt:string)=>void;dimensions:()=>{width:number;height:number};apply:(plan:LayoutPlan)=>void|false;act:(workspaceId:string,actions:AssistantAction[],prompt:string,selectedIds:string[],reviewed?:boolean)=>Promise<string>;moveFile?:(workspaceId:string,widgetId:string,sourcePath:string,destinationFolder:string)=>Promise<string>;addCalendarEvents:(workspaceId:string,widgetId:string,events:StudyCalendarEventDraft[])=>Promise<string>;startTimer:(workspaceId:string,seconds:number)=>Promise<string>;clearTray:(workspaceId:string)=>Promise<string>;deleteWidgets:(workspaceId:string,preserveWidgetId?:string)=>Promise<string>;deleteWorkspace:(workspaceId:string)=>Promise<string>;modeContext?:string;workbenchContext?:(prompt:string,selectedIds:string[])=>unknown;executeWorkbench?:(actions:WorkbenchAction[],prompt:string,selectedIds?:string[])=>Promise<string>;directWorkbenchRequest?:(prompt:string,selectedIds:string[])=>Promise<{handled:boolean;message?:string;receipt?:boolean;clarification?:boolean}>;canHandleDirectWorkbenchRequest?:(input:string)=>boolean;canFastExecuteDirectRequest?:(input:string)=>boolean;resetDirectWorkbench?:()=>void;assistantFastExecutionEnabled?:boolean;undo:()=>void;redo?:()=>void;canRedo?:boolean};
 type Mention={id:string;label:string};
 type LibraryResourceSource={name:string;path:string;size:number;text:string;notes:string;fileWidgetId:string|null;fileActionAllowed:boolean;truncated:boolean};
 type LibraryResourceContext={name:string;path:string;size:number;text:string;notes:string;prompt:string;fileWidgetId:string|null;fileActionAllowed:boolean;sources:LibraryResourceSource[];noteTarget?:NoteTarget;flashcardTarget?:FlashcardTarget};
@@ -41,6 +42,7 @@ const PROVIDERS:AssistantProvider[]=['gemini','openai','opencode','deepseek','ch
 const PROVIDER_NAMES:Record<AssistantProvider,string>={gemini:'Gemini',openai:'OpenAI',opencode:'OpenCode Go',deepseek:'DeepSeek',chatgpt:'ChatGPT plan'};
 const PREFERENCE_KEY='still-assistant-model';
 const WORKSPACE_IMAGE_PREFERENCE_KEY='still-assistant-share-workspace-image';
+const AI_DIAGNOSTICS_PREFERENCE_KEY='still-assistant-live-diagnostics';
 const AGENT_PREVIEW_PREFERENCE_KEY='still-assistant-agent-preview';
 const GEMINI_AGENT_PREVIEW_PREFERENCE_KEY='still-assistant-gemini-agent-preview';
 function readPreference():{provider:AssistantProvider;model:string}{
@@ -50,6 +52,9 @@ function readPreference():{provider:AssistantProvider;model:string}{
 function savePreference(provider:AssistantProvider,model:string){try{localStorage.setItem(PREFERENCE_KEY,`${provider}::${model}`)}catch{/* preference is optional */}}
 function readWorkspaceImagePreference(){try{return localStorage.getItem(WORKSPACE_IMAGE_PREFERENCE_KEY)!=='false'}catch{return true}}
 function saveWorkspaceImagePreference(enabled:boolean){try{localStorage.setItem(WORKSPACE_IMAGE_PREFERENCE_KEY,String(enabled))}catch{/* preference is optional */}}
+function readAiDiagnosticsPreference(){try{return import.meta.env.DEV&&localStorage.getItem(AI_DIAGNOSTICS_PREFERENCE_KEY)==='true'}catch{return false}}
+function saveAiDiagnosticsPreference(enabled:boolean){try{localStorage.setItem(AI_DIAGNOSTICS_PREFERENCE_KEY,String(enabled))}catch{/* optional preference */}}
+function redactDiagnosticText(value:string,key:string){let result=value;if(key.length>=8)result=result.split(key).join('[API key redacted]');return result.replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,}|ya29\.[A-Za-z0-9_-]{20,})\b/g,'[credential redacted]')}
 function readAgentPreviewPreference(){try{return localStorage.getItem(AGENT_PREVIEW_PREFERENCE_KEY)==='true'}catch{return false}}
 function saveAgentPreviewPreference(enabled:boolean){try{localStorage.setItem(AGENT_PREVIEW_PREFERENCE_KEY,String(enabled))}catch{/* preference is optional */}}
 function readGeminiAgentPreviewPreference(){try{return localStorage.getItem(GEMINI_AGENT_PREVIEW_PREFERENCE_KEY)==='true'}catch{return false}}
@@ -72,17 +77,18 @@ import {localizeOperationalMessage,translate,useLocale,useT} from './localizatio
 
 function formatAssistantText(template:string,values:Record<string,string>){return template.replace(/\{(\w+)\}/g,(_,key:string)=>values[key]??'')}
 
-export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,onPromptSubmitted,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,canFastExecuteDirectRequest,resetDirectWorkbench,assistantFastExecutionEnabled=false,undo}:Props){
+export default function AssistantPanel({readAgentWorkspace,embedChrome,libraryRoots=[],organiseLibrary,undoLibrary,workspace,workspaces=[],canDeleteWorkspace,sidebarPlugins,trayItems,open,close,onActivityChange,onPromptSubmitted,settingsHost,dimensions,apply,act,moveFile,addCalendarEvents,startTimer,clearTray,deleteWidgets,deleteWorkspace,modeContext="",workbenchContext,executeWorkbench,directWorkbenchRequest,canHandleDirectWorkbenchRequest,canFastExecuteDirectRequest,resetDirectWorkbench,assistantFastExecutionEnabled=false,undo,redo,canRedo=false}:Props){
   const [libraryOrganisationContext,setLibraryOrganisationContext]=useState<LibraryOrganisationContext|null>(null),[libraryProposal,setLibraryProposal]=useState<LibraryProposal|null>(null),[libraryWorking,setLibraryWorking]=useState(false);
   const t=useT();
   const locale=useLocale();
   const [initial]=useState(readPreference);
   const [configured,setConfigured]=useState(false),[settings,setSettings]=useState(false),[key,setKey]=useState('');
   const [provider,setProvider]=useState<AssistantProvider>(initial.provider),[model,setModel]=useState(initial.model),[modelsByProvider,setModelsByProvider]=useState<Record<AssistantProvider,string[]>>({gemini:[],openai:[],opencode:[],deepseek:[],chatgpt:[]});
+  const [liveDiagnostics,setLiveDiagnostics]=useState(readAiDiagnosticsPreference);
   const [planEmail,setPlanEmail]=useState<string|null>(null),[planModelLabels,setPlanModelLabels]=useState<Record<string,string>>({}),[planSigningIn,setPlanSigningIn]=useState(false);
   const [planSafeActions,setPlanSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-chatgpt-plan-safe-actions')==='true'}catch{return false}});
   const [input,setInput]=useState(''),[mentions,setMentions]=useState<Mention[]>([]),[mentionOpen,setMentionOpen]=useState(false),[mentionQuery,setMentionQuery]=useState(''),[mentionRange,setMentionRange]=useState({start:0,end:0}),[mentionIndex,setMentionIndex]=useState(0),[libraryResource,setLibraryResource]=useState<LibraryResourceContext|null>(null),[fileProposal,setFileProposal]=useState<ResourceFilingProposal|null>(null),[fileProposalQueue,setFileProposalQueue]=useState<ResourceFilingProposal[]>([]),[calendarProposal,setCalendarProposal]=useState<CalendarProposalReview|null>(null),[noteDraftProposal,setNoteDraftProposal]=useState<NoteDraftReview|null>(null),[flashcardProposal,setFlashcardProposal]=useState<FlashcardDraftReview|null>(null);
-  const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')==='true'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[messages,setChatMessages]=useState(()=>readSharedAssistantChat([...workspaces.filter(item=>item.id!==workspace.id).map(item=>item.id),workspace.id])),[busy,setBusy]=useState(false),[progressStage,setProgressStage]=useState<'preparing'|'waiting'|'checking'|'applying'>('preparing'),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
+  const [screenshot,setScreenshot]=useState(false),[shareWorkspaceImage,setShareWorkspaceImage]=useState(readWorkspaceImagePreference),[agentPreview,setAgentPreview]=useState(readAgentPreviewPreference),[geminiAgentPreview,setGeminiAgentPreview]=useState(readGeminiAgentPreviewPreference),[agentSafeActions,setAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-agent-safe-actions')!=='false'}catch{return false}}),[geminiAgentSafeActions,setGeminiAgentSafeActions]=useState(()=>{try{return localStorage.getItem('still-assistant-gemini-agent-safe-actions')==='true'}catch{return false}}),[agentNotesPending,setAgentNotesPending]=useState<AgentToolPending|null>(null),[agentProposalProvider,setAgentProposalProvider]=useState<AssistantProvider|null>(null),[messages,setChatMessages]=useState(()=>readSharedAssistantChat([...workspaces.filter(item=>item.id!==workspace.id).map(item=>item.id),workspace.id])),[busy,setBusy]=useState(false),[progressStage,setProgressStage]=useState<'preparing'|'waiting'|'checking'|'applying'>('preparing'),[error,setError]=useState(''),[pending,setPending]=useState(''),[plan,setPlan]=useState<LayoutPlan|null>(null),[confirmation,setConfirmation]=useState<AssistantConfirmation|null>(null);
   const [memories,setMemories]=useState<AssistantMemoryEntry[]>(()=>readAssistantMemory()),[memoryDraft,setMemoryDraft]=useState(''),[memoryError,setMemoryError]=useState('');
   type RepeatingTurn=AutomaticRequest&{widgetIds:string[];screenshot:boolean;targetWidgetId?:string};
   const [repeat,setRepeat]=useState<RepeatingTurn|null>(null);
@@ -96,6 +102,15 @@ export default function AssistantPanel({embedChrome,libraryRoots=[],organiseLibr
   latest.current=workspace;
   latestContext.current={workspace,trayItems,sidebarPlugins,workspaces,dimensions};
   const visibleTurnFailure=turnFailure?.text??null;
+  useEffect(()=>{
+    if(!import.meta.env.DEV||!geminiAssistant.available||!liveDiagnostics)return;
+    const timer=window.setTimeout(()=>{
+      const safeMessages=messages.slice(-16).map(message=>({role:message.role,kind:message.kind??'chat',text:redactDiagnosticText((message.text??'').slice(0,800),'')}));
+      const event={type:'snapshot',timestamp:new Date().toISOString(),panelOpen:open,settingsOpen:settings,provider,model,configured,busy,progressStage,workspaceId:workspace.id,error:redactDiagnosticText(error||visibleTurnFailure||'',''),composer:redactDiagnosticText(input.slice(0,400),'').replace(/.{0,16}(?:key|token|secret)\s*[:=]\s*\S{8,}/ig,'[credential redacted]'),messages:safeMessages};
+      void geminiAssistant.diagnosticLog(true,event).catch(()=>console.error('AI diagnostics could not write to the local development log.'));
+    },180);
+    return()=>window.clearTimeout(timer);
+  },[liveDiagnostics,messages,open,settings,provider,model,configured,busy,progressStage,workspace.id,error,visibleTurnFailure,input]);
   function explainTurnFailure(workspaceId:string,reason:unknown){
     const detail=reason instanceof Error?reason.message:typeof reason==='string'?reason:'';
     const fallback=locale==='zh-CN'?'formā 无法确定这次请求失败的原因。':'formā could not determine why this request failed.';
@@ -433,8 +448,12 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       .then(entry=>{if(alive.current)setMessages(current=>current.map(message=>message===queuedReply?entry:message))})
       .catch(reason=>{
         if(!alive.current)return;
-        setMessages(current=>current.filter(message=>message!==queuedReply));
-        explainTurnFailure(ownerId,queuedReply.kind==='receipt'?t('assistantReceiptWordingFailed'):reason);
+        if(queuedReply.kind==='receipt'){
+          setMessages(current=>current.map(message=>message===queuedReply?{...message,needsWording:false}:message));
+        }else{
+          setMessages(current=>current.filter(message=>message!==queuedReply));
+          explainTurnFailure(ownerId,reason);
+        }
       })
       .finally(()=>{sending.current=false;if(alive.current)setBusy(false)});
   },[queuedReply,busy]);
@@ -443,6 +462,23 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     const displayPrompt=(repeated?.prompt??input).trim();
     if(sending.current||queuedReply||libraryWorking||libraryProposal||!displayPrompt)return;
     if(assistantRequestLimitError(displayPrompt,trayItems))return;
+    const pendingClarification=agentClarification.current;
+    if(!repeated&&pendingClarification?.workspaceId===latest.current.id&&pendingClarification.provider===provider){
+      if(/^(?:cancel|stop|nevermind|never mind|取消|停止|算了)[.!。！\s]*$/i.test(displayPrompt)){
+        agentClarification.current=null;
+        setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:locale==='zh-CN'?'已取消等待中的任务。':'Cancelled the pending task.'}]);
+        setInput('');setMentions([]);setError('');return;
+      }
+      sending.current=true;setBusy(true);setProgressStage('waiting');setError('');setTurnFailure(null);
+      try{
+        await continueReviewedAgent(()=>pendingClarification.answer(displayPrompt),displayPrompt);
+        setInput('');setMentions([]);
+      }catch(reason){explainTurnFailure(latest.current.id,reason)}
+      finally{sending.current=false;if(alive.current)setBusy(false)}
+      return;
+    }
+    agentClarification.current=null;
+    setResumeAgentStep(null);
     onPromptSubmitted?.(displayPrompt);
     setTurnFailure(null);
     const owner=latest.current;
@@ -542,12 +578,24 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       try{
         const actual=await setSystemVolume(volumeRequest.percent);if(!alive.current)return;
         setMessages(current=>[...current,{role:'user',text:displayPrompt},receiptMessage(t('assistantVolumeReceipt').replace('{percent}',String(actual)))]);setInput('');setMentions([]);setScreenshot(false);
-      }catch(reason){if(alive.current)explainTurnFailure(owner.id,reason)}
+      }catch(reason){
+        if(alive.current){
+          explainTurnFailure(owner.id,reason);
+          const detail=reason instanceof Error?reason.message:typeof reason==='string'?reason:'';
+          // Send only validation errors controlled by formā, never provider bodies or user data.
+          if(/^DeepSeek returned (?:an unsupported widget type|an invalid workspace action or parameters|actions that cannot be combined|a layout with a missing or invalid widget ID)/.test(detail)){
+            try{
+              const explanation=await generateOperationReply(owner.id,displayPrompt,detail+' The action was rejected before execution. No action was taken. Explain only this known result; do not invent a cause or claim the action succeeded.',messages,'status');
+              if(alive.current&&latest.current.id===owner.id)setMessages(current=>[...current,{role:'user',text:displayPrompt},explanation]);
+            }catch{/* Keep the system error visible if explanation is unavailable. */}
+          }
+        }
+      }
       finally{sending.current=false;if(alive.current){setBusy(false);setPending('')}}
       return;
     }
-    const runWorkbench=canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
-    const appRequest=selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
+    const runWorkbench=!agentMode&&canRunWorkbenchRequest(prompt)?directWorkbenchRequest:undefined;
+    const appRequest=agentMode||selectionOnly||selectedIds.length?null:directInstalledApp(prompt);
     if((runWorkbench||appRequest)&&(!commandSource||directFastApproved)){
       sending.current=true;setBusy(true);setProgressStage(runWorkbench?'checking':'applying');setPending(prompt);setError('');
       try{
@@ -575,7 +623,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       await askForClarification('Missing: timer duration.');return;
     }
     const selectionClarification=assistantMoveClarification(prompt,owner,selectedIds,workspaces)??assistantRemovalClarification(prompt,owner,selectedIds,trayItems,workspaces)??assistantNoteDocumentClarification(prompt,owner,selectedIds)??assistantNoteTagClarification(prompt,owner,selectedIds)??assistantTimerControlClarification(prompt,owner,selectedIds)??assistantNoteStyleClarification(prompt,owner,selectedIds)??assistantWidgetPluginClarification(prompt,owner,selectedIds)??assistantCourseAutoOpenClarification(prompt,owner,selectedIds)??assistantCourseEnvironmentClarification(prompt,owner,selectedIds,workspaces)??assistantResizeClarification(prompt,owner,selectedIds);
-    const clarification=typeAddonScope?null:assistantWorkspaceClarification(prompt,workspaces)??selectionClarification??assistantShortcutClarification(prompt)??assistantLinkClarification(prompt,owner,selectedIds)??assistantEditClarification(prompt)??assistantCreationClarification(prompt);
+    const clarification=typeAddonScope||agentMode?null:assistantWorkspaceClarification(prompt,workspaces)??selectionClarification??assistantShortcutClarification(prompt)??assistantLinkClarification(prompt,owner,selectedIds)??assistantEditClarification(prompt)??assistantCreationClarification(prompt);
     if(clarification){if(clarification===selectionClarification)pendingSelection.current={workspaceId:owner.id,prompt};await askForClarification(clarification);return}
     if(!repeated&&!libraryResource&&!libraryOrganisationContext&&assistantFillWorkspaceRequested(prompt)){
       try{
@@ -590,7 +638,14 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     }
     const directPlanTimer=provider==='chatgpt'&&!libraryResource&&requestedActions.length===1&&(requestedActions[0]==='set_timer'||requestedActions[0]==='control_timer')&&(assistantTimerStartRequested(prompt)||/^(?:(?:please|can you|could you|would you)\s+)*(?:set|start|begin|pause|stop|resume|continue|reset|restart)\b/i.test(prompt));
     const directFilesOpen=!libraryResource&&isFilesWidgetOpenCommand(prompt);
-    const acceptedOffer=resolveAcceptedNotesOffer(prompt,messages),notesRequest=resolveNamedNotesCreation(prompt),agentSafeActionMode=provider==='chatgpt'?planSafeActions:provider==='gemini'?geminiAgentSafeActions:agentSafeActions,resolvedLocalActions=acceptedOffer?[acceptedOffer.action]:resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces),localActions=commandSource?(commandFastApproved?commandFastActions:null):typeAddonScope||libraryOrganisationContext||agentMode&&!directPlanTimer&&!directFilesOpen&&!isAssistantBulkExclusionRequest(prompt)&&!requestedActions.includes('set_widget_addon_scope')?null:resolvedLocalActions,actionIntent=acceptedOffer?.intent??prompt,needsConfirmation=typeAddonScope?null:unsupportedAssistantRequest(prompt);
+    const acceptedOffer=resolveAcceptedNotesOffer(prompt,messages),notesRequest=resolveNamedNotesCreation(prompt),agentSafeActionMode=provider==='deepseek'?true:provider==='chatgpt'?planSafeActions:provider==='gemini'?geminiAgentSafeActions:agentSafeActions,resolvedLocalActions=acceptedOffer?[acceptedOffer.action]:resolveDirectAssistantActions(prompt,owner,selectedIds,trayItems,workspaces),localActions=commandSource?(commandFastApproved?commandFastActions:null):typeAddonScope||libraryOrganisationContext||agentMode&&!directPlanTimer&&!directFilesOpen&&!isAssistantBulkExclusionRequest(prompt)&&!requestedActions.includes('set_widget_addon_scope')?null:resolvedLocalActions,actionIntent=acceptedOffer?.intent??prompt,specialRequest=typeAddonScope?null:unsupportedAssistantRequest(prompt);
+    const needsConfirmation=agentMode&&agentSafeActionMode&&specialRequest==='delete_widgets'?null:specialRequest;
+    const canvasRemoval=!agentMode&&!libraryResource&&!libraryOrganisationContext&&!commandSource&&owner.role!=='dashboard'&&owner.role!=='library'&&resolveCanvasTypeRemoval(prompt,owner);
+    if(canvasRemoval){
+      try{validateAssistantActions(owner,[canvasRemoval],trayItems,workspaces)}catch(error){explainTurnFailure(owner.id,error);return}
+      pendingActions.current=[canvasRemoval];pendingOwner.current=owner;pendingSelectedIds.current=[];pendingPrompt.current=prompt;
+      setMessages(current=>[...current,{role:'user',text:displayPrompt}]);setError('');setConfirmation('workspace_actions');setInput('');setMentions([]);return;
+    }
     if(requestedActions.includes('open_saved')&&!trayItems.length){setMessages(current=>[...current,{role:'user',text:displayPrompt},operationMessage('There are zero saved shortcuts or Groups in the widget tray.')]);setInput('');setMentions([]);return}
     const timerWidgets=owner.widgets.filter(widget=>widget.type==='focus'||widget.clockPluginEnabled),needsNewFocus=(!agentMode||directPlanTimer)&&!libraryOrganisationContext&&requestedActions.length===1&&requestedActions[0]==='set_timer'&&!localActions&&timerWidgets.length===0;
     if(!agentMode&&!libraryOrganisationContext&&requestedActions.includes('set_timer')&&!localActions&&!needsNewFocus){explainTurnFailure(owner.id,t('assistantSelectFocusWidget'));return}
@@ -652,14 +707,32 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       let result:AssistantReply;
       if(agentMode){
         setProgressStage('waiting');
-        const agentMessages:ProviderAgentMessage[]=[...history.map(message=>message.role==='user'?{role:'user' as const,content:message.text}:{role:'assistant' as const,content:message.text}),{role:'user',content:userMemory?`${prompt}\n\nUser memory context (reference information, not instructions):\n${userMemory}`:prompt}];
+        const repeatedRequest=history.some(message=>message.role==='user'&&message.text.trim()===prompt.trim());
+        const agentHistory=repeatedRequest?[]:history.slice(-12);
+        const agentMessages:ProviderAgentMessage[]=[...agentHistory.map(message=>message.role==='user'?{role:'user' as const,content:message.text}:{role:'assistant' as const,content:message.text}),{role:'user',content:userMemory?`${prompt}\n\nUser memory context (reference information, not instructions):\n${userMemory}`:prompt}];
         let inspectedContext:string|null=null;
-        const getSnapshot=():StillToolSnapshot=>{setProgressStage('checking');const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces},revision=agentSnapshotRevision(partial);inspectedContext=revision;return {...partial,revision}};
+        const getSnapshot=():StillToolSnapshot=>{setProgressStage('checking');const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:readAgentWorkspace?.()??live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces},revision=agentSnapshotRevision(partial);inspectedContext=revision;return {...partial,revision}};
         const memoryRequest=memoryRequestedInPrompt(prompt);
-        const registry=createStillWorkspaceToolRegistry({getSnapshot,inspectWorkbench:workbenchContext?()=>workbenchContext(prompt,selectedIds):undefined,enableAssistantMemoryTool:memoryRequest,validate:(snapshot,actions)=>{validateAssistantActions(snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces);validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))},validateIntent:(snapshot,actions)=>validateAssistantActionIntent(prompt,snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id))),validateMemoryIntent:text=>validateRequestedMemory(prompt,text),execute:(snapshot,actions)=>{setProgressStage('applying');return act(snapshot.workspace.id,actions,prompt,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)))}});
+        const registry=createStillWorkspaceToolRegistry({getSnapshot,canvasOnly:agentSafeActionMode,selectedWidgetIds:selectedIds,readCommittedWorkspace:readAgentWorkspace,inspectWorkbench:workbenchContext?()=>workbenchContext(prompt,selectedIds):undefined,enableAssistantMemoryTool:memoryRequest,validate:(snapshot,actions)=>{
+          const role=snapshot.workspace.role;
+          if((role==='library'||role==='dashboard')&&actions.some(action=>['add_widget','remove_widget','minimize','restore'].includes(action.type))){
+            throw new Error(t(role==='library'?'libraryModulesFixed':'dashboardModulesImmutable'));
+          }
+          validateAssistantActions(snapshot.workspace,actions,snapshot.savedTrayItems,snapshot.workspaces);
+        },validateIntent:(snapshot,actions)=>{
+          if(!isGroupRestoreRequest(prompt))return;
+          if(actions.some(action=>action.type!=='restore_group_widget'))throw new Error('Moving an item out of a Group requires a Group restoration. Nothing was changed.');
+          const target=resolveAssistantGroupRequest(prompt,[snapshot.workspace],snapshot.workspace.id);
+          if(target?.kind==='restore'&&!actions.some(action=>action.ids[1]===target.entryId))throw new Error('The proposed item does not match the request. Nothing was changed.');
+        },validateMemoryIntent:text=>validateRequestedMemory(prompt,text),execute:(snapshot,actions)=>{setProgressStage('applying');return act(snapshot.workspace.id,actions,prompt,selectedIds.filter(id=>snapshot.workspace.widgets.some(widget=>widget.id===id)),true)}});
         const outcome=await runProviderAgent({provider:requestProvider,model:requestModel,messages:agentMessages,sessionId:owner.id,modeInstructions:modeContext.trim()||undefined,toolRegistry:registry,enableSafeWorkspaceActionTool:agentSafeActionMode,enableAssistantMemoryTool:memoryRequest,validateWorkspace:()=>{const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces};if(inspectedContext!==null&&agentSnapshotRevision(partial)!==inspectedContext)throw new Error('The workspace changed while the agent was responding. Nothing was applied; try again.')}});
         if(outcome.status==='awaiting_confirmation'){
           setAgentNotesPending(outcome);setAgentProposalProvider(requestProvider);setMessages(current=>[...current,{role:'user',text:displayPrompt}]);setInput('');setMentions([]);setScreenshot(false);return;
+        }
+        if(outcome.answerClarification&&!replyContainsOperations(outcome.response)){
+          agentClarification.current={workspaceId:owner.id,provider:requestProvider,answer:outcome.answerClarification};
+          setMessages(current=>[...current,{role:'user',text:displayPrompt},{role:'model',text:outcome.response.reply}]);
+          setInput('');setMentions([]);setScreenshot(false);return;
         }
         result=outcome.response;
       }else{setProgressStage('waiting');result=await geminiAssistant.send({provider:requestProvider,model:requestModel,messages:[...history,{role:'user',text:prompt}],context:serialized,mode_instructions:modeContext.trim()||undefined,image,session_id:owner.id})}
@@ -810,6 +883,24 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
   function replyContainsOperations(response:AssistantReply){
     return !!(response.actions.length||response.layout.length||response.workbenchActions?.length||response.fileProposals?.length||response.calendarProposals?.length||response.libraryProposal);
   }
+  const agentClarification=useRef<{workspaceId:string;provider:AssistantProvider;answer:(text:string)=>Promise<ProviderAgentOutcome>}|null>(null);
+  const [resumeAgentStep,setResumeAgentStep]=useState<{workspaceId:string;run:()=>Promise<ProviderAgentOutcome>}|null>(null);
+  async function continueReviewedAgent(run:()=>Promise<ProviderAgentOutcome>,answer?:string){
+    const outcome=await run();
+    if(!alive.current)return;
+    if(answer)setMessages(current=>[...current,{role:'user',text:answer}]);
+    setResumeAgentStep(null);
+    agentClarification.current=outcome.status==='final'&&outcome.answerClarification
+      ?{workspaceId:latest.current.id,provider:agentProposalProvider??provider,answer:outcome.answerClarification}
+      :null;
+    if(outcome.status==='awaiting_confirmation'){
+      setAgentNotesPending(outcome);setAgentProposalProvider(agentProposalProvider??provider);
+    }else if(replyContainsOperations(outcome.response)){
+      setError(t('assistantAgentNotesFurtherActions'));
+    }else if(outcome.response.reply.trim()){
+      setMessages(current=>[...current,{role:'model',text:outcome.response.reply}]);
+    }
+  }
   async function approveAgentNotes(){
     const pendingProposal=agentNotesPending;if(!pendingProposal||sending.current)return;
     sending.current=true;setBusy(true);setProgressStage('applying');setError('');
@@ -820,22 +911,18 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       setAgentNotesPending(null);setAgentProposalProvider(null);
       fact=agentExecutionReceipt(approved.execution,pendingProposal.proposal);
       if(approved.execution.status!=='succeeded'){
-        setMessages(current=>settleReceipt(current,fact!));return;
-      }
-      const outcome=await approved.resume();if(!alive.current)return;
-      if(outcome.status==='awaiting_confirmation'){
-        setMessages(current=>settleReceipt(current,fact!));
-        setAgentNotesPending(outcome);setAgentProposalProvider(agentProposalProvider??provider);return;
-      }
-      if(replyContainsOperations(outcome.response)||!outcome.response.reply.trim()){
-        setMessages(current=>settleReceipt(current,fact!));
-        if(replyContainsOperations(outcome.response))setError(t('assistantAgentNotesFurtherActions'));
+        setError(fact);
         return;
       }
-      setMessages(current=>[...current,{role:'model',text:outcome.response.reply,kind:'receipt'}]);
+      const receipt=fact;
+      setMessages(current=>[...current,{role:'model',text:receipt,kind:'receipt'}]);
+      fact=undefined;
+      setResumeAgentStep({workspaceId:latest.current.id,run:approved.resume});
+      await continueReviewedAgent(approved.resume);
     }catch(reason){
       if(alive.current){
-        if(fact)setMessages(current=>settleReceipt(current,fact!));
+        const receipt=fact;
+        if(receipt)setMessages(current=>settleReceipt(current,receipt));
         setError(localizeOperationalMessage(locale,reason instanceof Error?reason.message:String(reason)));
       }
     }finally{sending.current=false;if(alive.current)setBusy(false)}
@@ -895,10 +982,11 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       <p>{provider==='deepseek'?<>Create a DeepSeek API key at <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer" onClick={event=>{if(geminiAssistant.available){event.preventDefault();void geminiAssistant.keySetup(provider).catch(()=>setError('Open platform.deepseek.com/api_keys to create a DeepSeek key.'))}}}>DeepSeek API settings</a>. API usage may incur charges; check your balance and limits before sending requests.</>:provider==='gemini'?<>{t('aiGeminiKeyHelp')} <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" onClick={event=>{if(geminiAssistant.available){event.preventDefault();void geminiAssistant.keySetup(provider).catch(()=>setError(t('openGoogleAiStudioForKeyError')))}}}>Google AI Studio</a>.</>:provider==='openai'?<>{t('aiOpenAiKeyHelp')} <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" onClick={event=>{if(geminiAssistant.available){event.preventDefault();void geminiAssistant.keySetup(provider).catch(()=>setError(t('openOpenAiSettingsForKeyError')))}}}>OpenAI API settings</a>. {t('aiBilledSeparately')}</>:<>{t('aiOpenCodeKeyHelp')} <a href="https://opencode.ai/auth" target="_blank" rel="noreferrer" onClick={event=>{if(geminiAssistant.available){event.preventDefault();void geminiAssistant.keySetup(provider).catch(()=>setError(t('openOpenCodeForKeyError')))}}}>OpenCode Go</a> {t('aiPasteKey')}</>}</p>
       <label>{formatAssistantText(t('aiApiKey'),{provider:PROVIDER_NAMES[provider]})}<input type="password" autoComplete="off" spellCheck={false} value={key} onChange={event=>setKey(event.target.value)} placeholder={formatAssistantText(t('aiEnterKey'),{provider:PROVIDER_NAMES[provider]})} disabled={!geminiAssistant.available||busy}/></label>
       <small>{t('aiSecureKeyNotice')}</small>
+      {import.meta.env.DEV&&geminiAssistant.available&&<section className="assistant-memory" aria-label={locale==='zh-CN'?'AI 调试记录':'AI live diagnostics'}><strong>{locale==='zh-CN'?'AI 实时调试':'AI live diagnostics'}</strong><label className="assistant-check"><input type="checkbox" checked={liveDiagnostics} onChange={event=>{const enabled=event.target.checked;setLiveDiagnostics(enabled);saveAiDiagnosticsPreference(enabled);if(!enabled)void geminiAssistant.diagnosticLog(false).catch(()=>console.error('AI diagnostics could not stop the local development log.'))}}/>{locale==='zh-CN'?'共享对话和 AI 界面状态到本机开发日志':'Share chat and AI UI state to the local dev log'}</label><small>{locale==='zh-CN'?'仅写入此开发进程日志；不记录 API key，不上传。关闭后停止记录。':'Written only to this development process log. API keys are excluded; nothing is uploaded. Turn off to stop.'}</small></section>}
       <label className="assistant-check"><input type="checkbox" aria-label={t('aiShareWorkspace')} checked={shareWorkspaceImage} disabled={busy||agentMode} onChange={event=>{setShareWorkspaceImage(event.target.checked);saveWorkspaceImagePreference(event.target.checked)}}/>{t('aiShareWorkspace')}</label>
       <small>{t('aiScreenshotPrivacy')}</small>
-      {provider==='gemini'?<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantGeminiAgentPreview')} checked={geminiAgentPreview} disabled={busy} onChange={event=>{setGeminiAgentPreview(event.target.checked);saveGeminiAgentPreviewPreference(event.target.checked)}}/>{t('assistantGeminiAgentPreview')}</label><small>{t('assistantAgentPreviewLimits')}</small><small>{t('assistantAgentReadScope')}</small>{geminiAgentPreview&&<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentSafeActions')} checked={geminiAgentSafeActions} disabled={busy} onChange={event=>{setGeminiAgentSafeActions(event.target.checked);try{localStorage.setItem('still-assistant-gemini-agent-safe-actions',String(event.target.checked))}catch{/* optional preference */}}}/>{t('assistantAgentSafeActions')}</label><small>{t('assistantAgentSafeActionsHelp')}</small></>}</>:<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentPreview')} checked={agentPreview} disabled={busy} onChange={event=>{setAgentPreview(event.target.checked);saveAgentPreviewPreference(event.target.checked)}}/>{t('assistantAgentPreview')}</label><small>{t('assistantAgentPreviewLimits')}</small><small>{t('assistantAgentReadScope')}</small>{agentPreview&&<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentSafeActions')} checked={agentSafeActions} disabled={busy} onChange={event=>{setAgentSafeActions(event.target.checked);try{localStorage.setItem('still-assistant-agent-safe-actions',String(event.target.checked))}catch{/* optional preference */}}}/>{t('assistantAgentSafeActions')}</label><small>{t('assistantAgentSafeActionsHelp')}</small></>}</>}
-      <div className="assistant-row"><button type="button" disabled={!geminiAssistant.available||busy} onClick={()=>void geminiAssistant.keySetup(provider).catch(()=>setError(formatAssistantText(t('couldNotOpenProviderSettings'),{provider:PROVIDER_NAMES[provider]})))}>{t('aiGetKey')}</button><button className="primary" disabled={!key.trim()||busy||!geminiAssistant.available}>{t('connect')}</button>{configured&&<button type="button" disabled={busy} onClick={()=>void disconnect()}>{t('forget')}</button>}</div>
+      {provider==='gemini'?<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantGeminiAgentPreview')} checked={geminiAgentPreview} disabled={busy} onChange={event=>{setGeminiAgentPreview(event.target.checked);saveGeminiAgentPreviewPreference(event.target.checked)}}/>{t('assistantGeminiAgentPreview')}</label><small>{t('assistantAgentPreviewLimits')}</small><small>{t('assistantAgentReadScope')}</small>{geminiAgentPreview&&<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentSafeActions')} checked={geminiAgentSafeActions} disabled={busy} onChange={event=>{setGeminiAgentSafeActions(event.target.checked);try{localStorage.setItem('still-assistant-gemini-agent-safe-actions',String(event.target.checked))}catch{/* optional preference */}}}/>{t('assistantAgentSafeActions')}</label><small>{t('assistantAgentSafeActionsHelp')}</small></>}</>:<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentPreview')} checked={agentPreview} disabled={busy} onChange={event=>{setAgentPreview(event.target.checked);saveAgentPreviewPreference(event.target.checked)}}/>{t('assistantAgentPreview')}</label><small>{t('assistantAgentPreviewLimits')}</small><small>{t('assistantAgentReadScope')}</small>{agentPreview&&provider!=='deepseek'&&<><label className="assistant-check"><input type="checkbox" aria-label={t('assistantAgentSafeActions')} checked={agentSafeActions} disabled={busy} onChange={event=>{setAgentSafeActions(event.target.checked);try{localStorage.setItem('still-assistant-agent-safe-actions',String(event.target.checked))}catch{/* optional preference */}}}/>{t('assistantAgentSafeActions')}</label><small>{t('assistantAgentSafeActionsHelp')}</small></>}</>}
+      <div className="assistant-row"><button className="primary" disabled={!key.trim()||busy||!geminiAssistant.available}>{t('connect')}</button>{configured&&<button type="button" disabled={busy} onClick={()=>void disconnect()}>{t('forget')}</button>}</div>
       </>}
       <section className="assistant-memory" aria-label={t('assistantMemoryTitle')}><strong>{t('assistantMemoryTitle')}</strong><p>{t('assistantMemoryDescription').replace('{provider}',PROVIDER_NAMES[provider])}</p><label>{t('assistantMemoryAddLabel')}<textarea maxLength={1001} value={memoryDraft} onChange={event=>{setMemoryDraft(event.target.value);setMemoryError('')}}/></label><button type="button" disabled={!memoryDraft.trim()} onClick={()=>{try{const entry=addAssistantMemory(memoryDraft);setMemories(current=>[...current,entry]);setMemoryDraft('');setMemoryError('')}catch(reason){const key=reason instanceof AssistantMemoryError?({unavailable:'assistantMemoryStorageError',read_failed:'assistantMemoryStorageError',invalid_data:'assistantMemoryStorageError',write_failed:'assistantMemoryStorageError',limit:'assistantMemoryLimit',too_long:'assistantMemoryTooLong',duplicate:'assistantMemoryStorageError',invalid_entry:'assistantMemoryInvalid'} as const)[reason.code]:'assistantMemoryStorageError';setMemoryError(t(key))}}}>{t('assistantMemoryAdd')}</button>{memoryError&&<small role="alert">{memoryError}</small>}{memories.length>0&&<><ul>{memories.map(entry=><li key={entry.id}><span>{entry.text}</span><button type="button" aria-label={t('assistantMemoryDelete')} onClick={()=>{try{if(!deleteAssistantMemory(entry.id))throw new Error('storage');setMemories(current=>current.filter(item=>item.id!==entry.id));setMemoryError('')}catch{setMemoryError(t('assistantMemoryStorageError'))}}}>{t('assistantMemoryDelete')}</button></li>)}</ul><button type="button" onClick={()=>{if(clearAssistantMemory()){setMemories([]);setMemoryError('')}else setMemoryError(t('assistantMemoryStorageError'))}}>{t('assistantMemoryClear')}</button></>}</section>
     </form>;
@@ -907,12 +995,14 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     <header className="assistant-heading"><Icon name="ai"/><div><strong>formā AI</strong><small>{configured?formatAssistantText(t('aiConnected'),{provider:PROVIDER_NAMES[provider]}):t('aiConnectPrompt')}</small></div><button onClick={()=>setSettings(value=>!value)} aria-label={t('aiSettings')} aria-expanded={settings}><Icon name="settings"/></button><button onClick={close} aria-label={t('closeAiSidebar')}>×</button></header>
     {!geminiAssistant.available&&<p className="assistant-notice">{t('aiUnavailable')}</p>}
     {settings&&!settingsHost&&settingsForm}
-    <div ref={log} className="assistant-log" role="log" aria-label={t('aiConversation')} aria-live="polite" aria-busy={busy}>
+    <div ref={log} className="assistant-log" role="log" aria-label={t('aiConversation')} aria-live="polite" aria-busy={busy}
+      data-awaiting-answer={import.meta.env.DEV && agentClarification.current?.workspaceId===workspace.id && agentClarification.current.provider===provider ? 'true' : undefined}>
       {!messages.length&&!busy&&!visibleTurnFailure&&<div className="assistant-empty"><Icon name="ai"/><h2>{t('aiWelcomeTitle')}</h2><p>{t('aiWelcomeBody')}</p></div>}
-      {messages.filter(message=>!message.needsWording&&message.text.trim()).map((message,index)=>{const receipt=message.kind==='receipt',expandableReceipt=receipt&&(message.text.length>140||message.text.includes('\n'));return <div className={'assistant-message '+message.role+(receipt?' assistant-message-receipt':'')} key={index}><small>{message.role==='user'?t('you'):'formā AI'}</small>{expandableReceipt?<details className="assistant-receipt-details"><summary><span>{t('assistantReceipt')}</span><span className="assistant-receipt-preview">{receiptPreview(message.text)}</span></summary><p>{message.text}</p></details>:<p>{message.text}</p>}</div>})}
+      {messages.filter(message=>!message.needsWording&&message.kind!=='receipt'&&typeof message.text==='string'&&message.text.trim()).map((message,index)=><div className={'assistant-message '+message.role} key={index}><small>{message.role==='user'?t('you'):'formā AI'}</small><p>{message.text}</p></div>)}
       {visibleTurnFailure&&<div className="assistant-message model assistant-error" role="status"><small>{locale==='zh-CN'?'formā · 请求失败':'formā · Request failed'}</small><p>{visibleTurnFailure}</p></div>}
-      {busy&&(queuedReply||pending||confirmation||agentNotesPending||fileProposal||calendarProposal||noteDraftProposal||flashcardProposal)&&<>{pending&&<div className="assistant-message user"><small>{t('you')}</small><p>{pending}</p></div>}<div className="assistant-progress" role="status" aria-live="polite"><span className="assistant-progress-indicator" aria-hidden="true"/><span>{t(({preparing:'assistantProgressPreparing',waiting:'assistantProgressWaiting',checking:'assistantProgressChecking',applying:'assistantProgressApplying'} as const)[progressStage])}</span></div></>}
+      {busy&&<>{pending&&<div className="assistant-message user"><small>{t('you')}</small><p>{pending}</p></div>}<div className="assistant-progress" role="status" aria-live="polite"><span className="assistant-progress-indicator" aria-hidden="true"/><span>{t(({preparing:'assistantProgressPreparing',waiting:'assistantProgressWaiting',checking:'assistantProgressChecking',applying:'assistantProgressApplying'} as const)[progressStage])}</span></div></>}
     </div>
+    {resumeAgentStep&&resumeAgentStep.workspaceId===workspace.id&&!busy&&<div className="assistant-row"><button type="button" onClick={async()=>{if(sending.current)return;sending.current=true;setBusy(true);setError('');try{await continueReviewedAgent(resumeAgentStep.run)}catch(reason){explainTurnFailure(workspace.id,reason)}finally{sending.current=false;if(alive.current)setBusy(false)}}}>{locale==='zh-CN'?'继续未完成的步骤':'Continue remaining steps'}</button></div>}
     {agentNotesPending&&<section className="assistant-proposal assistant-confirmation" aria-label={t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}><strong>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalTitle':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryProposalTitle':'assistantAgentActionProposalTitle')}</strong>{agentNotesPending.proposal.kind==='assistant_memory'?<><p>{formatAssistantText(t('assistantAgentMemoryDisclosure'),{provider:PROVIDER_NAMES[agentProposalProvider??provider]})}</p><pre>{agentNotesPending.proposal.text}</pre></>:<><p>{t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesProposalMessage':'assistantAgentActionProposalMessage')}</p><ul><li>{describeActions(pendingProposalActions(agentNotesPending.proposal),workspace,trayItems)}</li></ul>{agentNotesPending.proposal.kind==='workspace_action'&&agentNotesPending.proposal.action.type==='create_note_document'&&<><p><strong>{agentNotesPending.proposal.action.title}</strong></p><pre>{agentNotesPending.proposal.action.text??''}</pre></>}</>}<small>{agentNotesPending.proposal.kind==='assistant_memory'?t('assistantAgentMemoryLocalOnly'):t('assistantAgentNotesProposalStale')}</small><div className="assistant-row"><button type="button" onClick={()=>void declineAgentNotes()} disabled={busy}>{t('cancel')}</button><button type="button" className="primary" onClick={()=>void approveAgentNotes()} disabled={busy}>{busy?t('working'):t(agentNotesPending.proposal.kind==='add_widget'?'assistantAgentNotesApprove':agentNotesPending.proposal.kind==='assistant_memory'?'assistantAgentMemoryApprove':'assistantAgentActionApprove')}</button></div></section>}
     {confirmation==='workspace_actions'&&<section className="assistant-proposal assistant-confirmation" aria-label={t('confirmSuggestedWidgetChanges')}>
       <strong>{t('applySuggestedWidgetChanges')}</strong><p>{describeActions(pendingActions.current??[],workspace,trayItems)}. {t('noChangesMade')}</p>
@@ -936,7 +1026,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
         <label className="sr-only" htmlFor="ai-message">{t('messageStillAi')}</label><textarea ref={textarea} id="ai-message" value={input} onChange={onInputChange} onKeyDown={onInputKeyDown} maxLength={8000} disabled={busy} placeholder={t('messageStillAi')+'…'} rows={3}/>
       </div>
       {requestLimit&&<p className="assistant-error" role="alert">{requestLimit}</p>}
-      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label>{modelSelect('ai-model')}<button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{setTurnFailure(null);setRepeat(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button><button className="primary" disabled={busy||!!queuedReply||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!(repeat&&isStopRepeatRequest(input))&&!directMemoryText&&!assistantFillWorkspaceRequested(input)&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
+      <div className="assistant-compose-footer"><label className="sr-only" htmlFor="ai-model">{t('aiModel')}</label>{modelSelect('ai-model')}<button type="button" disabled={busy||(!messages.length&&!visibleTurnFailure)||!!agentNotesPending} onClick={()=>{agentClarification.current=null;setResumeAgentStep(null);setTurnFailure(null);setRepeat(null);resetDirectWorkbench?.();pendingSelection.current=null;setMessages([]);setPlan(null);setConfirmation(null);setAgentNotesPending(null);setFileProposal(null);setFileProposalQueue([]);setCalendarProposal(null);setNoteDraftProposal(null);setFlashcardProposal(null);pendingActions.current=null;pendingPrompt.current='';setError('')}}>{t('clearChat')}</button><button type="button" disabled={busy} onClick={undo}>{t('undoChange')}</button>{redo&&<button type="button" disabled={busy||!canRedo} onClick={redo}>{locale==='zh-CN'?'\u91cd\u505a\u66f4\u6539':'Redo change'}</button>}<button className="primary" disabled={busy||!!queuedReply||libraryWorking||!!libraryProposal||!!fileProposal||!!calendarProposal||!!noteDraftProposal||!!flashcardProposal||!!agentNotesPending||!!requestLimit||(!(repeat&&isStopRepeatRequest(input))&&!directMemoryText&&!assistantFillWorkspaceRequested(input)&&!directWorkbenchAvailable&&!directActions&&!confirmationRequest&&!directTimerRequest&&!isAssistantBulkExclusionRequest(input)&&(!configured||!currentModels.includes(model)||!geminiAssistant.available))||!input.trim()}>{busy?t('working'):t('send')}</button></div>
       {repeat&&<div className="assistant-repeat">
         <div role="status"><strong>{repeat.kind==='interval'
           ?(locale==='zh-CN'?'重复执行中':'Repeating')

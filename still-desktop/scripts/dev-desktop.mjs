@@ -11,6 +11,15 @@ const env = {
   ...process.env,
   RUST_BACKTRACE: process.env.RUST_BACKTRACE ?? '1',
 };
+const assistantTest = process.argv.includes('--assistant-test');
+if (assistantTest) {
+  if (process.platform !== 'win32') throw new Error('Assistant desktop testing requires Windows WebView2.');
+  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
+    env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+    '--remote-debugging-address=127.0.0.1',
+    '--remote-debugging-port=9438',
+  ].filter(Boolean).join(' ');
+}
 
 if (existsSync(cargo)) {
   const pathEntries = (env.PATH ?? '').split(delimiter);
@@ -25,7 +34,7 @@ const child = spawn(process.execPath, [
   '--verbose',
   '--config',
   'src-tauri/tauri.dev.conf.json',
-  ...process.argv.slice(2),
+  ...process.argv.slice(2).filter(arg => arg !== '--assistant-test'),
 ], {
   cwd: projectRoot,
   env,

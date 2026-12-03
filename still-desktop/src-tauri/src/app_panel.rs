@@ -138,7 +138,7 @@ struct Entry {
  last:Option<(Physical,Physical,Physical,Option<Physical>,Vec<Physical>)>,error:String,
 }
 impl Drop for Entry{fn drop(&mut self){if self.original_region!=0{unsafe{let _=DeleteObject(HGDIOBJ(self.original_region as *mut _));}}}}
-#[derive(Default)]struct Panels {items:HashMap<String,Entry>,pending:HashMap<String,Launch>,running:HashSet<String>,attaching:HashSet<(usize,u32)>,generation:HashMap<String,u64>,closed:bool,shutdown_behavior:AppShutdownBehavior}
+#[derive(Default)]struct Panels {items:HashMap<String,Entry>,pending:HashMap<String,Launch>,running:HashSet<String>,attaching:HashSet<(usize,u32)>,generation:HashMap<String,u64>,parked_for_redo:HashSet<String>,closed:bool,shutdown_behavior:AppShutdownBehavior}
 #[derive(Default)]pub struct AppPanelState(Mutex<Panels>);
 #[derive(Serialize)]#[serde(rename_all="camelCase")]pub struct Info{hwnd:usize,pid:u32,min_width:f64,min_height:f64,required_width:Option<f64>,required_height:Option<f64>,measured:bool,probing:bool,shown:bool,opened_externally:bool}
 #[derive(Serialize)]#[serde(rename_all="camelCase")]pub struct AttachmentIdentity{pub hwnd:usize,pub pid:u32}
@@ -243,9 +243,11 @@ fn collected_app_recovery_candidates<'a>(windows:&'a [WindowInfo],expected:&str,
 fn reuse_candidate<'a>(windows:&'a [WindowInfo],expected:Option<&str>,app_user_model_id:Option<&str>)->Result<Option<&'a WindowInfo>,String>{
  let exact=windows.iter().filter(|window|expected.is_some_and(|path|matches_executable(window,path))).collect::<Vec<_>>();
  if exact.len()==1{return Ok(exact.first().copied())}
- if exact.len()>1{return Err("Several windows of this app are open. Use Attach open app to choose the document you want.".into())}
+ if (2..=3).contains(&exact.len()){return Ok(None)}
+ if exact.len()>3{return Err("Several windows of this app are open. Use Attach open app to choose the document you want.".into())}
  let parents=process_parents();let mut path_cache=HashMap::new();let family=windows.iter().filter(|window|window_matches_app(window,expected,app_user_model_id,&parents,&mut path_cache)).collect::<Vec<_>>();
- if family.len()>1{return Err("Several windows of this app are open. Use Attach open app to choose the document you want.".into())}
+ if (2..=3).contains(&family.len()){return Ok(None)}
+ if family.len()>3{return Err("Several windows of this app are open. Use Attach open app to choose the document you want.".into())}
  Ok(family.first().copied())
 }
 fn reuse_candidate_for_launch<'a>(windows:&'a [WindowInfo],expected:Option<&str>,app_user_model_id:Option<&str>,explicit_chrome_profile:bool)->Result<Option<&'a WindowInfo>,String>{
@@ -481,7 +483,7 @@ fn place(app:&AppHandle,panels:&mut Panels){
  let Ok(main)=owner()else{return};let mut origin=POINT::default();if !unsafe{ClientToScreen(main,&mut origin).as_bool()}{return}
  let scale=unsafe{windows::Win32::UI::HiDpi::GetDpiForWindow(main)}.max(96) as f64/96.;
  let parent=unsafe{IsWindowVisible(main).as_bool()&&!IsIconic(main).as_bool()}&&parent_context(&panels.items,main);
- for (id,entry) in panels.items.iter_mut(){if !valid_window(entry){continue}
+ for (id,entry) in panels.items.iter_mut(){if panels.parked_for_redo.contains(id)||!valid_window(entry){continue}
   match protect_collected_window(entry){
    Ok(true)=>continue,
    Ok(false)=>{},
@@ -574,8 +576,8 @@ pub fn install(app:&AppHandle)->Result<(),String>{
  unsafe{for (a,b) in [(EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND),(EVENT_OBJECT_DESTROY,EVENT_OBJECT_LOCATIONCHANGE)]{if SetWinEventHook(a,b,None,Some(event),0,0,WINEVENT_OUTOFCONTEXT).0.is_null(){return Err("Unable to synchronize application panels".into())}}}Ok(())
 }
 #[derive(Clone,Copy,Debug,Default,Serialize)]#[serde(rename_all="camelCase")]pub struct AppPanelReleaseResult{pub managed_window:bool,pub close_requested:bool}
-fn release(app:&AppHandle,id:&str,close_app:bool)->AppPanelReleaseResult{let state=app.state::<AppPanelState>();let Ok(mut s)=state.0.lock()else{return AppPanelReleaseResult::default()};*s.generation.entry(id.into()).or_default()+=1;s.pending.remove(id);let Some(mut entry)=s.items.remove(id)else{return AppPanelReleaseResult::default()};let managed_window=valid_window(&entry);let hwnd=handle(entry.hwnd);clear_collection_marker(&mut entry);restore(&mut entry);let close_requested=close_app&&managed_window&&request_normal_close(hwnd);AppPanelReleaseResult{managed_window,close_requested}}
-pub fn shutdown(app:&AppHandle){let state=app.state::<AppPanelState>();if let Ok(mut s)=state.0.lock(){s.closed=true;s.pending.clear();let action=shutdown_action(s.shutdown_behavior);for (_,mut entry) in s.items.drain(){clear_collection_marker(&mut entry);let hwnd=handle(entry.hwnd);restore(&mut entry);apply_shutdown_action(hwnd,action);}};}
+fn release(app:&AppHandle,id:&str,close_app:bool)->AppPanelReleaseResult{let state=app.state::<AppPanelState>();let Ok(mut s)=state.0.lock()else{return AppPanelReleaseResult::default()};*s.generation.entry(id.into()).or_default()+=1;s.pending.remove(id);s.parked_for_redo.remove(id);let Some(mut entry)=s.items.remove(id)else{return AppPanelReleaseResult::default()};let managed_window=valid_window(&entry);let hwnd=handle(entry.hwnd);clear_collection_marker(&mut entry);restore(&mut entry);let close_requested=close_app&&managed_window&&request_normal_close(hwnd);AppPanelReleaseResult{managed_window,close_requested}}
+pub fn shutdown(app:&AppHandle){let state=app.state::<AppPanelState>();if let Ok(mut s)=state.0.lock(){s.closed=true;s.pending.clear();let action=shutdown_action(s.shutdown_behavior);let parked=std::mem::take(&mut s.parked_for_redo);for (id,mut entry) in s.items.drain(){let is_parked=parked.contains(&id)&&valid_window(&entry);clear_collection_marker(&mut entry);let hwnd=handle(entry.hwnd);restore(&mut entry);if is_parked{request_normal_close(hwnd);}else{apply_shutdown_action(hwnd,action);}}};}
 
 #[tauri::command]
 pub async fn app_panel_configure_shutdown(app:AppHandle,webview:Webview,behavior:AppShutdownBehavior)->Result<(),String>{
@@ -585,15 +587,20 @@ pub async fn app_panel_configure_shutdown(app:AppHandle,webview:Webview,behavior
 }
 
 #[tauri::command]
-pub async fn app_panel_suspend(app:AppHandle,webview:Webview,id:String,for_collection:Option<bool>)->Result<bool,String>{
+pub async fn app_panel_suspend(app:AppHandle,webview:Webview,id:String,for_collection:Option<bool>,for_redo:Option<bool>)->Result<bool,String>{
  crate::security::authorize(&webview)?;instance(&id)?;
  let state=app.state::<AppPanelState>();let mut panels=state.0.lock().map_err(|_|"App panels are unavailable")?;
  let Some(hwnd)=panels.items.get(&id).filter(|entry|valid_window(entry)).map(|entry|entry.hwnd)else{return Ok(false)};
  *panels.generation.entry(id.clone()).or_default()+=1;panels.pending.remove(&id);
  if unsafe{GetForegroundWindow()==handle(hwnd)}{if let Ok(main)=owner(){unsafe{let _=SetForegroundWindow(main);}}}
+  if for_redo==Some(true){
+   unsafe{let _=ShowWindow(handle(hwnd),SW_MINIMIZE);}
+   if !unsafe{IsIconic(handle(hwnd)).as_bool()}{return Err("Windows could not minimize the app for Undo.".into())}
+   panels.parked_for_redo.insert(id.clone());
+  }
   if let Some(entry)=panels.items.get_mut(&id){
   if for_collection==Some(true){mark_collected(entry,&id)?;}
-  else{unsafe{let _=ShowWindow(handle(hwnd),SW_HIDE);}entry.visible=false;entry.shown=false;entry.edge_hidden=false;entry.last=None;entry.revision=0;entry.fresh=false;}
+  else{if for_redo!=Some(true){unsafe{let _=ShowWindow(handle(hwnd),SW_HIDE);}}entry.visible=false;entry.shown=false;entry.edge_hidden=false;entry.last=None;entry.revision=0;entry.fresh=false;}
  }
  drop(panels);crate::native_panels::apply_order(&app);Ok(true)
 }
@@ -602,11 +609,13 @@ pub async fn app_panel_suspend(app:AppHandle,webview:Webview,id:String,for_colle
 pub async fn app_panel_resume(app:AppHandle,webview:Webview,id:String,cancel_collection:Option<bool>,source_id:Option<String>)->Result<Info,String>{
  crate::security::authorize(&webview)?;instance(&id)?;let main=owner()?;
  let state=app.state::<AppPanelState>();let mut panels=state.0.lock().map_err(|_|"App panels are unavailable")?;
+ let was_parked=panels.parked_for_redo.remove(&id);
  if panels.items.get(&id).is_some_and(valid_window){
   if cancel_collection==Some(true){prepare_collection_resume(panels.items.get_mut(&id).unwrap(),true);place(&app,&mut panels);crate::native_panels::apply_order(&app);let entry=panels.items.get(&id).ok_or("The app window is no longer available. Reattach it from Apps.")?;return Ok(info(entry,main,false))}
   prepare_collection_resume(panels.items.get_mut(&id).unwrap(),false);
   let entry=panels.items.get(&id).ok_or("The app window is no longer available. Reattach it from Apps.")?;return Ok(info(entry,main,false))
  }
+ if was_parked{return Err("The parked app window was closed. Reopen it from Apps.".into())}
  if cancel_collection==Some(true){return Err("The collected app window could not be restored to its widget. Reattach it from Apps.".into())}
  panels.items.remove(&id);
  let mut candidates=collected_windows(&id).into_iter().filter(|candidate|{
@@ -756,9 +765,10 @@ pub async fn app_panel_attach(app:AppHandle,webview:Webview,id:String,hwnd:usize
 pub async fn app_panel_present(app:AppHandle,webview:Webview,id:String,bounds:Bounds,clip:Bounds,grip:Option<Bounds>,occlusions:Vec<Bounds>,viewport_right:f64,visible:bool,stacking_rank:i64,revision:u64)->Result<Info,String>{
  crate::security::authorize(&webview)?;instance(&id)?;bounds.validate()?;clip.validate()?;if !viewport_right.is_finite()||!(-20000.0..=40000.0).contains(&viewport_right){return Err("Invalid Apps viewport edge".into())}if let Some(grip)=&grip{grip.validate()?}if occlusions.len()>256{return Err("Too many overlapping workspace widgets".into())}for item in &occlusions{item.validate()?}
  let state=app.state::<AppPanelState>();let mut s=state.0.lock().map_err(|_|"App panels unavailable")?;
+  let parked=s.parked_for_redo.contains(&id);
   let entry=s.items.get_mut(&id).ok_or("The app was closed. Reopen it below.")?;
   if !valid_window(entry){s.items.remove(&id);return Err("The app was closed. Reopen it below.".into())}
- if protect_collected_window(entry)?{let main=owner()?;return Ok(info(entry,main,false))}
+ if parked||protect_collected_window(entry)?{let main=owner()?;return Ok(info(entry,main,false))}
  if crate::native_panels::snapshot_is_stale(entry.revision,revision){let main=owner()?;return Ok(info(entry,main,entry.fresh))}
   if !visible&&!entry.preserve_focus&&belongs(unsafe{GetForegroundWindow()},entry.hwnd,entry.pid){if let Ok(main)=owner(){unsafe{let _=SetForegroundWindow(main);}}}
  let changed=entry.bounds!=bounds||entry.clip!=clip||entry.grip!=grip||entry.occlusions!=occlusions||entry.viewport_right!=Some(viewport_right);

@@ -1,4 +1,4 @@
-use std::{collections::HashMap,sync::Mutex};
+use std::{collections::HashMap,sync::{Mutex,atomic::{AtomicBool,Ordering}}};
 use tauri::{State, Webview};
 use crate::assistant_protocol::{self, Provider, Reply, Request};
 use crate::assistant_agent_protocol;
@@ -7,6 +7,25 @@ use tauri_plugin_opener::OpenerExt;
 // Keys live only in memory here; Windows Credential Manager owns persisted copies.
 #[derive(Default)]
 pub struct AssistantState { keys: Mutex<HashMap<Provider,String>> }
+static DIAGNOSTICS_ENABLED:AtomicBool=AtomicBool::new(false);
+#[tauri::command]
+pub fn assistant_diagnostic_log(enabled:bool,event:Option<serde_json::Value>)->Result<(),String>{
+    if !cfg!(debug_assertions){return Err("AI diagnostics are available only in development builds.".into());}
+    DIAGNOSTICS_ENABLED.store(enabled,Ordering::Relaxed);
+    if !enabled{eprintln!("[AI-DIAGNOSTICS] disabled");return Ok(());}
+    let event=event.ok_or_else(||"A diagnostic event is required while sharing is enabled.".to_string())?;
+    let serialized=serde_json::to_string(&event).map_err(|_|"The diagnostic event could not be serialized.".to_string())?;
+    if serialized.len()>24_000{return Err("The diagnostic event is too large.".into());}
+    eprintln!("[AI-DIAGNOSTICS] {serialized}");
+    Ok(())
+}
+fn log_deepseek_envelope(stage:&str,value:&serde_json::Value){
+    if !cfg!(debug_assertions)||!DIAGNOSTICS_ENABLED.load(Ordering::Relaxed){return}
+    let choice=&value["choices"][0];let message=&choice["message"];
+    let finish=match choice["finish_reason"].as_str(){Some("stop")=>"stop",Some("length")=>"length",Some("content_filter")=>"content_filter",Some("tool_calls")=>"tool_calls",Some(_)=>"other",None=>"missing"};
+    let content=message["content"].as_str().unwrap_or("");
+    eprintln!("[AI-RESPONSE] stage={} finish={} choice={} message={} content_chars={} non_whitespace_chars={} valid_json={} refusal={} tool_calls={}",stage,finish,choice.is_object(),message.is_object(),content.chars().count(),content.chars().filter(|c|!c.is_whitespace()).count(),serde_json::from_str::<serde_json::Value>(content.trim()).is_ok(),!message["refusal"].is_null(),message["tool_calls"].as_array().map_or(0,|a|a.len()));
+}
 impl AssistantState {
     pub fn from_environment() -> Self {
         let mut keys=HashMap::new();
@@ -202,10 +221,12 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
         }
     };
     let value = read_chat_response(builder.try_clone().ok_or("Could not prepare the AI request.")?.json(&body), provider, &key).await?;
+    if provider == Provider::Deepseek {log_deepseek_envelope("initial",&value);}
     if provider == Provider::Deepseek && assistant_protocol::deepseek_needs_structured_retry(&value) {
         let repair = builder.try_clone().ok_or("Could not retry the AI request.")?
             .timeout(std::time::Duration::from_secs(30)).json(&assistant_protocol::deepseek_repair_body(body.clone()));
         let repaired = read_chat_response(repair, provider, &key).await?;
+        log_deepseek_envelope("repair",&repaired);
         // Text-only recovery is only available when neither request returned content and no layout was requested.
         let layout_request = serde_json::from_str::<serde_json::Value>(&request.context).ok()
             .is_some_and(|context|context.get("canvasAndWidgets").is_some()&&context.get("capabilities").is_none());
