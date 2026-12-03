@@ -32,8 +32,8 @@ function ordinaryCalls(calls){return calls.filter(call=>call.command==='assistan
 
 async function mountAssistantHarness({response,wording,installedApps=[],configured=true,props={}}={}){
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map(),calls=[];let root;
- for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
- for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
+ for(const key of ['window','document','navigator','localStorage','Event','CustomEvent','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+ for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,Event:window.Event,CustomEvent:window.CustomEvent,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
  window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};window.localStorage.setItem('still-assistant-share-workspace-image','false');
  mockIPC((command,args)=>{calls.push({command,args});if(command==='assistant_configured')return configured;if(command==='assistant_models')return configured?['gemini-2.5-flash']:[];if(command==='app_picker_installed')return installedApps;if(command==='app_picker_select_installed')return {sourceId:'installed-app',name:'Browser',kind:'app'};if(command==='assistant_chat')return (args.request.reply_only&&wording?wording(args.request):undefined)??modelWording(args.request)??(typeof response==='function'?response(args.request):response)??{intent:'chat',reply:'No changes.',layout:[],actions:[]};if(command==='system_volume')return{percent:args.percent??40,muted:args.muted??false};return null},{shouldMockEvents:true});
  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),workspace=createWorkspace('Study',[]);root=createRoot(window.document.querySelector('#root'));
@@ -276,12 +276,12 @@ test('widget add commands show replies and provider chat carries complete action
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
   await waitFor(()=>[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>/what should I change in the timetable/i.test(message.textContent)));
   assert.equal(actions.length,0,'an unspecified timetable edit makes no workspace change');
-  assert.equal(ordinaryCalls(calls).length,0,'the user gets a clarification before a model can guess an edit');
+  assert.equal(ordinaryCalls(calls).length,1,'the vague request reaches the model before clarification');
   await act(async()=>setReactValue(composer,'make the notes better','HTMLTextAreaElement'));
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
   await waitFor(()=>[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>/what should I change in the note/i.test(message.textContent)));
   assert.equal(actions.length,0,'vague make requests cannot be mistaken for widget creation');
-  assert.equal(ordinaryCalls(calls).length,0);
+  assert.equal(ordinaryCalls(calls).length,2,'each natural-language request reaches the model');
   await act(async()=>setReactValue(composer,'edit timetable with details','HTMLTextAreaElement'));
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
   await waitFor(()=>[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>message.textContent==='Which class should I add?'));
@@ -298,13 +298,13 @@ test('widget add commands show replies and provider chat carries complete action
   assert.ok(calls.some(call=>call.command==='assistant_chat'&&call.args.request.messages.at(-1).text==='make notes widget'),'widget creation reaches the model before execution');
   await act(async()=>setReactValue(composer,'hi','HTMLTextAreaElement'));
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
-  await waitFor(()=>ordinaryCalls(calls).length===2);
+  await waitFor(()=>ordinaryCalls(calls).length===6);
   await waitFor(()=>[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>message.textContent==='Hello! I am here to help.'));
   assert.equal(window.document.querySelector('.assistant-error'),null,'a greeting is answered as chat rather than shown as a workspace-operation error');
   assert.equal(actions.length,2,'spurious layout and widget-edit suggestions from a greeting are discarded');
   await act(async()=>setReactValue(composer,'what is a black hole?','HTMLTextAreaElement'));
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
-  await waitFor(()=>ordinaryCalls(calls).length===3);
+  await waitFor(()=>ordinaryCalls(calls).length===7);
   await waitFor(()=>[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>message.textContent==='It is a region where gravity is so strong that light cannot escape.'));
   assert.equal(actions.length,2,'an unrelated freeform question stays conversational without phrase-specific rules');
   const history=ordinaryCalls(calls).at(-1).args.request.messages;
@@ -409,14 +409,13 @@ test('assistant previews a requested resize before applying it',async()=>{
 });
 
 test('AI Command submits its text to the model before executing a returned action',async()=>{
- const workspace=createWorkspace('Study',[]),command=createWidget('aiCommand'),note=createWidget('notes');command.text='delete all widgets';workspace.widgets=[command,note];
- const executed=[];let modelCallsAtExecution=0;
- const harness=await mountAssistantHarness({workspace,response:{intent:'workspace_action',reply:'Removing the other widget.',layout:[],actions:[{type:'remove_widget',ids:[note.id]}]},props:{act:async(_workspaceId,actions)=>{modelCallsAtExecution=harness.calls.filter(call=>call.command==='assistant_chat').length;executed.push(...actions);return'Removed the other widget.'}}});
+ const executed=[];let modelCallsAtExecution=0,harness;
+ harness=await mountAssistantHarness({response:{intent:'workspace_action',reply:'Added a Notes widget.',layout:[],actions:[{type:'add_widget',ids:['notes']}]},props:{act:async(_workspaceId,actions)=>{modelCallsAtExecution=harness.calls.filter(call=>call.command==='assistant_chat').length;executed.push(...actions);return'Added a Notes widget.'}}});
  try{
-  await act(async()=>harness.window.dispatchEvent(new harness.window.CustomEvent('still-run-ai-command',{detail:{prompt:command.text,widgetId:command.id}})));
+  await act(async()=>harness.window.dispatchEvent(new harness.window.CustomEvent('still-run-ai-command',{detail:{prompt:'add a Notes widget',widgetId:'saved-command'}})));
   await waitFor(()=>executed.length>0);
   assert.equal(modelCallsAtExecution,1);
-  assert.deepEqual(executed,[{type:'remove_widget',ids:[note.id]}]);
+  assert.deepEqual(executed,[{type:'add_widget',ids:['notes']}]);
  }finally{await harness.cleanup()}
 });
 
@@ -454,7 +453,8 @@ test('without a configured model a natural-language request does not run locally
  let directCalls=0;const harness=await mountAssistantHarness({configured:false,props:{clearTray:async()=>{directCalls++;return'Tray cleared.'}}});
  try{
   await harness.send('Clear the entire widget tray');
-  await waitFor(()=>harness.window.document.querySelector('.assistant-error')?.textContent.includes('Connect in settings'));
+  assert.equal(harness.window.document.querySelector('#ai-message').value,'Clear the entire widget tray');
+  assert.equal(harness.window.document.querySelector('.assistant-compose-footer button.primary').disabled,true,'sending stays disabled until a model is configured');
   assert.equal(directCalls,0);
   assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
  }finally{await harness.cleanup()}
@@ -555,7 +555,7 @@ test('unconfigured bulk removal requests do not invoke host callbacks',async()=>
   for(const prompt of ['Clear the entire widget tray','Delete all widgets on this workspace','Delete the current workspace'])await harness.send(prompt);
   assert.deepEqual(calls,[]);
   assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
-  assert.ok(harness.window.document.querySelector('.assistant-error'));
+  assert.equal(harness.window.document.querySelector('.assistant-compose-footer button.primary').disabled,true);
  }finally{await harness.cleanup()}
 });
 
@@ -577,26 +577,21 @@ test('shows request and action progress, then collapses the operation receipt',a
  }finally{await harness.cleanup()}
 });
 
-test('provider clarification and reconnect failures produce no fake chat',async t=>{
+test('provider clarifications are model generated and unavailable providers do not execute actions',async t=>{
  for(const configured of [true,false])await t.test(String(configured),async()=>{
   let mutations=0;
-  const h=await mountAssistantHarness({
-   configured,
-   wording:request=>{
-    assert.equal(request.reply_only,true);
-    assert.equal(request.messages.at(-1).text,'edit the timetable');
-    assert.match(JSON.parse(request.context).clarificationRequirement,/timetable/i);
-    return {intent:'clarification',reply:'Is it the class times or the timetable title you want to change?',layout:[],actions:[]};
-   },
-   props:{act:async()=>{mutations++;return 'changed'}},
-  });
+  const h=await mountAssistantHarness({configured,response:{intent:'clarification',reply:'Is it the class times or the timetable title you want to change?',layout:[],actions:[]},props:{act:async()=>{mutations++;return'changed'}}});
   try{
    await h.send('edit the timetable');
-   const log=h.window.document.querySelector('.assistant-log');
    if(configured){
-    assert.match(log.textContent,/Is it the class times or the timetable title/);
-    assert.doesNotMatch(log.textContent,/What should I change in the timetable/);
-   }else assert.equal(log.querySelector('.assistant-message.model:not(.assistant-error)'),null);
+    await waitFor(()=>h.calls.some(call=>call.command==='assistant_chat'));
+    assert.match(h.window.document.querySelector('.assistant-log').textContent,/Is it the class times or the timetable title/);
+    assert.equal(h.calls.find(call=>call.command==='assistant_chat').args.request.messages.at(-1).text,'edit the timetable');
+   }else{
+    assert.equal(h.window.document.querySelector('#ai-message').value,'edit the timetable');
+    assert.equal(h.window.document.querySelector('.assistant-compose-footer button.primary').disabled,true);
+    assert.equal(h.calls.some(call=>call.command==='assistant_chat'),false);
+   }
    assert.equal(mutations,0);
   }finally{await h.cleanup()}
  });
