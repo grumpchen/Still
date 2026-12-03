@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {JSDOM} from 'jsdom';
 import {createInitialState,createWidget,parseState} from '../src/domain/workspaces.ts';
 
-test('canvas shows saved tags while Console owns the editing controls',async()=>{
+test('widget bar shows saved tags and allows direct color selection',async()=>{
  const {createServer}=await import('vite');
  const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true});
@@ -27,7 +27,14 @@ test('canvas shows saved tags while Console owns the editing controls',async()=>
   assert.equal(pluginMenu.style.top,'110px','the add-on list follows the widget when it moves');assert.equal(pluginMenu.style.right,String(window.innerWidth-520)+'px');
   assert.equal(window.document.querySelector('#widget-tagged-note .widget-task-status'),null);
   assert.equal(window.document.querySelector('.widget-active-tag')?.getAttribute('data-tag-color'),'blue');
-  assert.equal(window.document.querySelector('button.widget-active-tag'),null);
+  let tagButton=window.document.querySelector('button.widget-active-tag');assert.ok(tagButton,'the widget header exposes the color picker directly');
+  await act(async()=>tagButton.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
+  let colorChoice=window.document.querySelector('.widget-tag-palette [aria-label="Red color tag"]');assert.ok(colorChoice,'the header color button opens the palette outside the card');assert.equal(colorChoice.closest('.canvas-card'),null);
+  await act(async()=>colorChoice.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
+  assert.equal(currentState.workspaces[0].widgets[0].tagColor,'red','choosing a color updates the widget');
+  tagButton=window.document.querySelector('button.widget-active-tag');await act(async()=>tagButton.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
+  colorChoice=window.document.querySelector('.widget-tag-palette [aria-label="Blue color tag"]');assert.ok(colorChoice);await act(async()=>colorChoice.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));
+  assert.equal(currentState.workspaces[0].widgets[0].tagColor,'blue','the selected color can be changed back');
   await act(async()=>window.document.body.dispatchEvent(new window.MouseEvent('pointerdown',{bubbles:true})));
   customize=window.document.querySelector('[aria-label="Add an add-on to Quick note"]');
   await act(async()=>customize.dispatchEvent(new window.MouseEvent('click',{bubbles:true})));

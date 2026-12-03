@@ -104,7 +104,25 @@ where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,
 {
-    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_default())
+    struct EmptyArrayOrObject<T>(std::marker::PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for EmptyArrayOrObject<T> {
+        type Value = Vec<T>;
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("an array, null, or an empty object")
+        }
+        fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> { Ok(Vec::new()) }
+        fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> { Ok(Vec::new()) }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut values=Vec::new();
+            while let Some(value)=seq.next_element()? { values.push(value); }
+            Ok(values)
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            if map.next_key::<serde::de::IgnoredAny>()?.is_some() { return Err(serde::de::Error::custom("expected an empty object")); }
+            Ok(Vec::new())
+        }
+    }
+    deserializer.deserialize_any(EmptyArrayOrObject(std::marker::PhantomData))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -957,6 +975,13 @@ mod library_protocol_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test] fn empty_object_is_accepted_for_a_missing_layout_but_not_nonempty_layout_data() {
+        let value=serde_json::json!({"reply":"Ready.","layout":{},"actions":[]});
+        let reply:super::Reply=serde_json::from_value(value).unwrap();
+        assert!(reply.layout.is_empty());
+        let invalid=serde_json::json!({"reply":"Ready.","layout":{"unexpected":true},"actions":[]});
+        assert!(serde_json::from_value::<super::Reply>(invalid).is_err());
+    }
     #[test] fn schedule_entries_accept_boolean_auto_open() {
         let entry=serde_json::json!({"id":"course-1","day":3,"time":"13:00","title":"Chemistry","location":"Room 1","workspaceId":"workspace-1","autoOpen":false});
         let parsed:super::ScheduleEntry=serde_json::from_value(entry.clone()).unwrap();

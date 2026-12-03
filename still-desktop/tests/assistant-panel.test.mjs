@@ -8,7 +8,6 @@ import {createServer} from 'vite';
 import {createWidget,createWorkspace} from '../src/domain/workspaces.ts';
 import {applyAssistantWidgetActions} from '../src/domain/assistant.ts';
 import {assistantAddedWidgetReceipt,validateAssistantActionIntent} from '../src/domain/assistant.ts';
-import {isClearAllFavoriteItemsCommand} from '../src/domain/assistantFavorites.ts';
 
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom',optimizeDeps:{noDiscovery:true,entries:[]}});
 after(()=>vite.close());
@@ -44,18 +43,15 @@ async function mountAssistantHarness({response,wording,installedApps=[],configur
  return{window,workspace,calls,cleanup,send:async prompt=>{await act(async()=>setReactValue(window.document.querySelector('#ai-message'),prompt,'HTMLTextAreaElement'));await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit())}};
 }
 
-test('system volume asks for a missing level and applies explicit levels through the existing native command',async()=>{
- const h=await mountAssistantHarness({wording:request=>{const context=JSON.parse(request.context||'{}');return context.operationResult?{intent:'chat',reply:'The system volume is now 30%.',layout:[],actions:[]}:null}});
+test('system volume requests go to the configured model and never run a local command',async()=>{
+ const h=await mountAssistantHarness();
  try{
   await waitFor(()=>h.calls.some(call=>call.command==='assistant_configured'));
   await h.send('adjust the volume');
-  assert.match(h.window.document.querySelectorAll('.assistant-message.model')[0].textContent,/What system volume level.*0 to 100/);
-  assert.equal(h.calls.filter(call=>call.command==='assistant_chat').length,0,'the initial clarification stays local');
-  await h.send('30%');await waitFor(()=>h.calls.some(call=>call.command==='system_volume'));
-  assert.deepEqual(h.calls.find(call=>call.command==='system_volume').args,{percent:30});
-  assert.match([...h.window.document.querySelectorAll('.assistant-message')].at(-1).textContent,/The system volume is now 30%/);
-  await waitFor(()=>h.calls.filter(call=>call.command==='assistant_chat').length===1);
-  assert.match(h.window.document.querySelector('.assistant-log').textContent,/The system volume is now 30%/);
+  await waitFor(()=>h.calls.some(call=>call.command==='assistant_chat'));
+  const request=h.calls.find(call=>call.command==='assistant_chat').args.request;
+  assert.equal(request.messages.at(-1).text,'adjust the volume');
+  assert.equal(h.calls.some(call=>call.command==='system_volume'),false);
  }finally{await h.cleanup()}
 });
 
@@ -191,7 +187,7 @@ test('opted-in provider agent proposals still pass through Still removal confirm
  }
 });
 
-test('with fast execution off a Files AI Command reaches the selected model first',async()=>{
+test('Files AI Command reaches the selected model before execution',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true});
  const {window}=dom;
  const globals={window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,Event:window.Event,CustomEvent:window.CustomEvent,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true};
@@ -222,7 +218,7 @@ test('with fast execution off a Files AI Command reaches the selected model firs
   root=createRoot(window.document.querySelector('#root'));
   await act(async()=>root.render([
    createElement(widgetRegistry.aiCommand.component,{key:'command',widget:command,update(){},obscured:false}),
-   createElement(AssistantPanel,{key:'assistant',workspace,assistantFastExecutionEnabled:false,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
+   createElement(AssistantPanel,{key:'assistant',workspace,open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:async(id,batch,prompt)=>{
     assert.equal(id,workspace.id);
     assert.equal(prompt,command.text);
     actions.push(...batch);workspace.widgets=applyAssistantWidgetActions(workspace,batch,900,700).widgets;
@@ -247,58 +243,6 @@ test('with fast execution off a Files AI Command reaches the selected model firs
  }
 });
 
-test('AI Command asks once whether a bounded batch can run fast; complex actions remain for review',async()=>{
- async function runCase({prompt,classifier,assistantReply,expectFast,globalFastEnabled=true}){
-  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom;
-  const globals={window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,Event:window.Event,CustomEvent:window.CustomEvent,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true};
-  const previous=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
-  const providerRequests=[],mutations=[];let root;
-  try{
-   for(const [key,value] of Object.entries(globals))setGlobal(key,value);
-   window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};
-   window.localStorage.setItem('still-assistant-model','gemini::gemini-2.5-flash');window.localStorage.setItem('still-assistant-share-workspace-image','false');
-   mockIPC((command,args)=>{
-    if(command==='assistant_configured')return true;
-    if(command==='assistant_models')return ['gemini-2.5-flash'];
-    if(command==='assistant_chat'){
-     const wording=modelWording(args.request);if(wording)return wording;
-     const requestText=args.request.messages.at(-1).text;providerRequests.push(requestText);
-     return requestText.startsWith('Judge whether this saved command')?{reply:classifier,layout:[],actions:[]} : typeof assistantReply==='function'?assistantReply(workspace.id):assistantReply;
-    }
-    return null;
-   },{shouldMockEvents:true});
-   const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx'),{widgetRegistry}=await vite.ssrLoadModule('/src/widgets.tsx');
-   const workspace=createWorkspace('Study',[]),command=createWidget('aiCommand');command.text=prompt;command.aiCommandFastExecutionEnabled=true;workspace.widgets=[command];
-   root=createRoot(window.document.querySelector('#root'));
-   const callback=async(_workspaceId,actions)=>{mutations.push(...actions);return 'Added to the canvas.'};
-   await act(async()=>root.render(createElement('div',null,
-    createElement(widgetRegistry.aiCommand.component,{widget:command,update(){},obscured:false}),
-    createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},act:callback,clearTray:callback,deleteWidgets:callback,deleteWorkspace:callback,addCalendarEvents:callback,startTimer:callback,assistantFastExecutionEnabled:globalFastEnabled})
-   )));
-   await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
-   assert.equal(window.document.querySelector('.ai-command-fast-toggle input').checked,true);
-   await act(async()=>{
-    window.document.querySelector('.ai-command-widget button.primary').click();
-    try{await waitFor(()=>expectFast?mutations.length>0:providerRequests.length>=(globalFastEnabled?2:1))}catch(error){throw new Error(`${prompt} (global fast ${globalFastEnabled}, requests ${providerRequests.length}, mutations ${mutations.length}): ${error.message}`)}
-   });
-   if(expectFast){
-    assert.equal(providerRequests.length,1,'the classifier is the only interpretation request for an eligible command');
-    assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}]);
-   }else{
-    assert.equal(providerRequests.length,globalFastEnabled?2:1,globalFastEnabled?'a review decision continues through the normal assistant response':'the disabled global switch skips classification and uses normal assistant handling');
-    if(globalFastEnabled)assert.equal(mutations.length,0,'complex changes remain unapplied until the user reviews them');
-    else assert.deepEqual(mutations,[{type:'add_widget',ids:['notes','notes','notes','notes']}],'with quick execution disabled, the normal model response handles the command');
-   }
-  }finally{
-   if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();
-   for(const key of previous.keys()){const descriptor=previous.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
-  }
- }
- await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:true});
- await runCase({prompt:'add four Notes widgets and rename the workspace to Biology',classifier:'review',expectFast:false,assistantReply:workspaceId=>({intent:'workspace_action',reply:'I can add and rename those items.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']},{type:'rename_workspace',ids:[workspaceId],title:'Biology'}]})});
- await runCase({prompt:'add four Notes widgets',classifier:'fast',expectFast:false,globalFastEnabled:false,assistantReply:{intent:'workspace_action',reply:'I can add four Notes widgets.',layout:[],actions:[{type:'add_widget',ids:['notes','notes','notes','notes']}]}});
-});
-
 test('widget add commands show replies and provider chat carries complete action history',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map();
  for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
@@ -312,7 +256,9 @@ test('widget add commands show replies and provider chat carries complete action
     const prompt=args.request.messages.at(-1).text;
     if(prompt==='hi')return{intent:'chat',reply:'Hello! I am here to help.',layout:[{id:timetable.id,x:0,y:0,width:350,height:400}],actions:[{type:'edit_widget',ids:[timetable.id],title:'Unexpected edit'}]};
     if(prompt==='what is a black hole?')return{intent:'chat',reply:'It is a region where gravity is so strong that light cannot escape.',layout:[],actions:[{type:'remove_widget',ids:[timetable.id]}]};
-    if(prompt==='make notes widget')throw new Error('Gemini returned an oversized or empty answer.');
+    if(prompt==='make notes widget')return{intent:'workspace_action',reply:'Added a Notes widget.',layout:[],actions:[{type:'add_widget',ids:['notes']}]};
+    if(prompt==='add focus widget')return{intent:'workspace_action',reply:'Added a Focus widget.',layout:[],actions:[{type:'add_widget',ids:['focus']}]};
+    if(prompt==='remove focus')return{intent:'workspace_action',reply:'Removed the Focus widget.',layout:[],actions:[{type:'remove_widget',ids:[workspace.widgets.find(widget=>widget.type==='focus')?.id].filter(Boolean)}]};
     if(prompt==='edit timetable with details')return{reply:'Which class should I add?',layout:[],actions:[{type:'edit_widget',ids:[timetable.id],schedule:[{id:'class-1',day:1,time:'09:00',title:'Chemistry',location:'Room 1'}]}]};
     if(prompt==='I need somewhere to take notes')return{reply:'',layout:[],actions:[{type:'add_widget',ids:['notes'],title:'My notes',text:'Ready to write.'}]};
     if(prompt==='create notes with content')return{reply:'What would you like the note to contain?',layout:[],actions:[]};
@@ -349,7 +295,7 @@ test('widget add commands show replies and provider chat carries complete action
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
   await waitFor(()=>actions.length===2&&[...window.document.querySelectorAll('.assistant-message.model p')].some(message=>message.textContent==='Added a Notes widget.'));
   assert.deepEqual(actions[1],{type:'add_widget',ids:['notes']});
-  assert.equal(ordinaryCalls(calls).length,1,'make notes widget creates locally; only the preceding specified edit called the model');
+  assert.ok(calls.some(call=>call.command==='assistant_chat'&&call.args.request.messages.at(-1).text==='make notes widget'),'widget creation reaches the model before execution');
   await act(async()=>setReactValue(composer,'hi','HTMLTextAreaElement'));
   await act(async()=>window.document.querySelector('.assistant-compose').requestSubmit());
   await waitFor(()=>ordinaryCalls(calls).length===2);
@@ -462,28 +408,16 @@ test('assistant previews a requested resize before applying it',async()=>{
  }
 });
 
-test('AI Command removes unlocked widgets directly and keeps itself available for reruns',async()=>{
- const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),{window}=dom,old=new Map();
- for(const key of ['window','document','navigator','localStorage','HTMLElement','Element','Node','Event','MutationObserver','requestAnimationFrame','cancelAnimationFrame','IS_REACT_ACT_ENVIRONMENT','isTauri'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
- let root;const removals=[];
+test('AI Command submits its text to the model before executing a returned action',async()=>{
+ const workspace=createWorkspace('Study',[]),command=createWidget('aiCommand'),note=createWidget('notes');command.text='delete all widgets';workspace.widgets=[command,note];
+ const executed=[];let modelCallsAtExecution=0;
+ const harness=await mountAssistantHarness({workspace,response:{intent:'workspace_action',reply:'Removing the other widget.',layout:[],actions:[{type:'remove_widget',ids:[note.id]}]},props:{act:async(_workspaceId,actions)=>{modelCallsAtExecution=harness.calls.filter(call=>call.command==='assistant_chat').length;executed.push(...actions);return'Removed the other widget.'}}});
  try{
-  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,localStorage:window.localStorage,HTMLElement:window.HTMLElement,Element:window.Element,Node:window.Node,Event:window.Event,MutationObserver:window.MutationObserver,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout,IS_REACT_ACT_ENVIRONMENT:true,isTauri:true}))setGlobal(key,value);
-  window.HTMLElement.prototype.scrollTo=function(){};window.HTMLTextAreaElement.prototype.focus=function(){};window.__TAURI_INTERNALS__={};
-  const workspace=createWorkspace('Study',[]),command=createWidget('aiCommand'),note=createWidget('notes');
-  command.text='delete all widgets';command.lockPluginEnabled=true;command.locked=true;workspace.widgets=[command,note];
-  const {default:AssistantPanel}=await vite.ssrLoadModule('/src/AssistantPanel.tsx');root=createRoot(window.document.querySelector('#root'));
-  await act(async()=>root.render(createElement(AssistantPanel,{workspace,workspaces:[{id:workspace.id,name:workspace.name}],canDeleteWorkspace:true,sidebarPlugins:[],trayItems:[],open:true,close(){},dimensions:()=>({width:900,height:700}),apply(){},undo(){},deleteWidgets:async(workspaceId,preserveWidgetId)=>{removals.push({workspaceId,preserveWidgetId});return 'Removed the other widgets.'}})));
-  const run=async()=>{await act(async()=>window.dispatchEvent(new window.CustomEvent('still-run-ai-command',{detail:{prompt:command.text,widgetId:command.id}})));await act(async()=>new Promise(resolve=>setTimeout(resolve,100)))};
-  await run();await waitFor(()=>removals.length===1);
-  assert.deepEqual(removals[0],{workspaceId:workspace.id,preserveWidgetId:command.id});
-  assert.equal(window.document.querySelector('.assistant-confirmation'),null);
-  await run();await waitFor(()=>removals.length===2);
-  assert.equal(window.document.querySelector('.assistant-confirmation'),null,'the same saved command does not ask again');
-  assert.deepEqual(removals[1],{workspaceId:workspace.id,preserveWidgetId:command.id});
- }finally{
-  if(root)await act(async()=>root.unmount());clearMocks();dom.window.close();
-  for(const key of old.keys()){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
- }
+  await act(async()=>harness.window.dispatchEvent(new harness.window.CustomEvent('still-run-ai-command',{detail:{prompt:command.text,widgetId:command.id}})));
+  await waitFor(()=>executed.length>0);
+  assert.equal(modelCallsAtExecution,1);
+  assert.deepEqual(executed,[{type:'remove_widget',ids:[note.id]}]);
+ }finally{await harness.cleanup()}
 });
 
 test('standard workbench replies execute through the host and display only its receipt',async t=>{
@@ -504,48 +438,37 @@ test('standard workbench replies execute through the host and display only its r
  });
 });
 
-test('standard chat saves explicit memory locally and recalls it after clearing the conversation',async()=>{
+test('a conversational memory request reaches the configured model',async()=>{
  const harness=await mountAssistantHarness();
  try{
-  const {window,calls}=harness;
-  await waitFor(()=>window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
+  await waitFor(()=>harness.window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
   await harness.send('Remember that I prefer short answers.');
-  assert.match(window.document.querySelector('.assistant-log').textContent,/Saved to long-term memory/);
-  assert.equal(ordinaryCalls(calls).length,0);
-  const clear=[...window.document.querySelectorAll('.assistant-compose-footer button')].find(button=>button.textContent==='Clear');
-  assert.ok(clear);
-  await act(async()=>clear.click());
-  await harness.send('What kind of answers do I prefer?');
-  const request=ordinaryCalls(calls)[0].args.request;
-  assert.equal(request.messages.length,1);
-  assert.match(JSON.parse(request.context).userMemory,/I prefer short answers/);
+  await waitFor(()=>harness.calls.some(call=>call.command==='assistant_chat'));
+  const request=harness.calls.find(call=>call.command==='assistant_chat').args.request;
+  assert.equal(request.messages.at(-1).text,'Remember that I prefer short answers.');
+  assert.doesNotMatch(harness.window.document.querySelector('.assistant-log').textContent,/Saved to long-term memory/);
  }finally{await harness.cleanup()}
 });
 
-test('without a configured model a local result never appears as model dialogue',async()=>{
- let directCalls=0;const harness=await mountAssistantHarness({configured:false,props:{canHandleDirectWorkbenchRequest:text=>text.startsWith('When I capture'),directWorkbenchRequest:async prompt=>{directCalls++;assert.equal(prompt,'When I capture links matching "lecture", file them to Chemistry course');return{handled:true,message:'Saved automation rule rule-7.'}}}});
+test('without a configured model a natural-language request does not run locally',async()=>{
+ let directCalls=0;const harness=await mountAssistantHarness({configured:false,props:{clearTray:async()=>{directCalls++;return'Tray cleared.'}}});
  try{
-  await harness.send('When I capture links matching "lecture", file them to Chemistry course');
+  await harness.send('Clear the entire widget tray');
   await waitFor(()=>harness.window.document.querySelector('.assistant-error')?.textContent.includes('Connect in settings'));
-  assert.doesNotMatch(harness.window.document.querySelector('.assistant-log').textContent,/Saved automation rule rule-7/);
-  assert.equal(directCalls,1);assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
+  assert.equal(directCalls,0);
+  assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
  }finally{await harness.cleanup()}
 });
 
-test('a Favorites clarification keeps “all” scoped to Favorites and does not reach add-ons',async()=>{
- let pendingFavorites=false,directCalls=0;const savedFavorites=['notes','apps'],addons={lock:true,'clock-timer':false};
- const isFavoritesRequest=prompt=>isClearAllFavoriteItemsCommand(prompt)||/\bfavorites?\b/i.test(prompt)&&/\b(?:remove|clear|delete)\b/i.test(prompt);
- const harness=await mountAssistantHarness({configured:true,wording:request=>{const context=JSON.parse(request.context||'{}');if(context.clarificationRequirement)return{intent:'clarification',reply:'Which Favorites items? You can say all to clear Favorites only.',layout:[],actions:[]};if(context.operationResult)return{intent:'chat',reply:'Cleared Favorites only.',layout:[],actions:[]}},props:{
-  canHandleDirectWorkbenchRequest:prompt=>isFavoritesRequest(prompt)||pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim()),
-  onPromptSubmitted:prompt=>{if(pendingFavorites&&!/^(?:all|everything|all of them)$/i.test(prompt.trim()))pendingFavorites=false},
-  directWorkbenchRequest:async prompt=>{directCalls++;if(pendingFavorites&&/^(?:all|everything|all of them)$/i.test(prompt.trim())){pendingFavorites=false;savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}if(isClearAllFavoriteItemsCommand(prompt)){savedFavorites.splice(0);return{handled:true,receipt:true,message:'Cleared Favorites only.'}}pendingFavorites=true;return{handled:true,message:'Which Favorites items? You can say all to clear Favorites only.'}}
- }});
+test('Favorites requests reach the model and do not mutate local state before a model action',async()=>{
+ const savedFavorites=['notes','apps'],addons={lock:true,'clock-timer':false};
+ const harness=await mountAssistantHarness({response:{intent:'clarification',reply:'Which Favorites items should I remove?',layout:[],actions:[]}});
  try{
   await harness.send('remove items from Favorites');
-  await waitFor(()=>harness.calls.some(call=>call.command==='assistant_chat'&&call.args.request.reply_only));
-  await waitFor(()=>harness.window.document.querySelector('.assistant-log').textContent.includes('Which Favorites items? You can say all to clear Favorites only')||harness.calls.some(call=>call.command==='assistant_chat'&&call.args.request.reply_only));
-  assert.equal(savedFavorites.length,2);assert.deepEqual(addons,{lock:true,'clock-timer':false});
-  assert.equal(directCalls,1);assert.ok(harness.calls.some(call=>call.command==='assistant_chat'),'AI generated the clarification instead of relying on a fixed local dialogue template');
+  await waitFor(()=>harness.calls.some(call=>call.command==='assistant_chat'));
+  assert.equal(harness.calls.find(call=>call.command==='assistant_chat').args.request.messages.at(-1).text,'remove items from Favorites');
+  assert.deepEqual(savedFavorites,['notes','apps']);assert.deepEqual(addons,{lock:true,'clock-timer':false});
+  assert.match(harness.window.document.querySelector('.assistant-log').textContent,/Which Favorites items should I remove/);
  }finally{await harness.cleanup()}
 });
 
@@ -616,25 +539,23 @@ test('chat refines an unapplied layout and saves the applied version through Sti
  }finally{await harness.cleanup()}
 });
 
-test('unsupported rule-like questions still go to the configured provider',async()=>{
- let directCalls=0;const harness=await mountAssistantHarness({configured:true,props:{canHandleDirectWorkbenchRequest:text=>/^when i capture /i.test(text),directWorkbenchRequest:async()=>{directCalls++;return{handled:false}}}});
+test('unsupported rule-like questions go to the configured provider',async()=>{
+ const harness=await mountAssistantHarness({configured:true});
  try{
   await waitFor(()=>harness.window.document.querySelector('#ai-model option[value="gemini::gemini-2.5-flash"]'));
   await harness.send('How do automation rules work?');
   await waitFor(()=>harness.calls.some(call=>call.command==='assistant_chat'));
-  assert.equal(directCalls,0);assert.match(harness.calls.find(call=>call.command==='assistant_chat').args.request.messages.at(-1).text,/How do automation rules work/);
+  assert.match(harness.calls.find(call=>call.command==='assistant_chat').args.request.messages.at(-1).text,/How do automation rules work/);
  }finally{await harness.cleanup()}
 });
 
-test('explicit bulk removal and clearing invoke host callbacks without a confirmation dialog',async()=>{
+test('unconfigured bulk removal requests do not invoke host callbacks',async()=>{
  const calls=[];const harness=await mountAssistantHarness({configured:false,props:{clearTray:async id=>{calls.push(['tray',id]);return'Tray cleared.'},deleteWidgets:async(id,preserve)=>{calls.push(['widgets',id,preserve]);return'Widgets removed.'},deleteWorkspace:async id=>{calls.push(['workspace',id]);return'Workspace deleted.'}}});
  try{
-  for(const [prompt,expected] of [['Clear the entire widget tray','tray'],['Delete all widgets on this workspace','widgets'],['Delete the current workspace','workspace']]){
-   await harness.send(prompt);await waitFor(()=>calls.some(call=>call[0]===expected));
-   assert.equal(harness.window.document.querySelector('.assistant-confirmation'),null);
-  }
-  assert.deepEqual(calls.map(call=>call[0]),['tray','widgets','workspace']);
+  for(const prompt of ['Clear the entire widget tray','Delete all widgets on this workspace','Delete the current workspace'])await harness.send(prompt);
+  assert.deepEqual(calls,[]);
   assert.equal(harness.calls.some(call=>call.command==='assistant_chat'),false);
+  assert.ok(harness.window.document.querySelector('.assistant-error'));
  }finally{await harness.cleanup()}
 });
 
@@ -656,7 +577,7 @@ test('shows request and action progress, then collapses the operation receipt',a
  }finally{await harness.cleanup()}
 });
 
-test('fast execution off uses model wording for clarification and reconnect failures produce no fake chat',async t=>{
+test('provider clarification and reconnect failures produce no fake chat',async t=>{
  for(const configured of [true,false])await t.test(String(configured),async()=>{
   let mutations=0;
   const h=await mountAssistantHarness({
@@ -667,7 +588,7 @@ test('fast execution off uses model wording for clarification and reconnect fail
     assert.match(JSON.parse(request.context).clarificationRequirement,/timetable/i);
     return {intent:'clarification',reply:'Is it the class times or the timetable title you want to change?',layout:[],actions:[]};
    },
-   props:{assistantFastExecutionEnabled:false,act:async()=>{mutations++;return 'changed'}},
+   props:{act:async()=>{mutations++;return 'changed'}},
   });
   try{
    await h.send('edit the timetable');
@@ -685,7 +606,7 @@ test('wording responses cannot run a provider-proposed action or replace it with
  let mutations=0;
  const h=await mountAssistantHarness({
   wording:()=>({intent:'workspace_action',reply:'I added a Notes widget.',layout:[],actions:[{type:'add_widget',ids:['notes']}]}),
-  props:{assistantFastExecutionEnabled:false,act:async()=>{mutations++;return 'changed'}},
+  props:{act:async()=>{mutations++;return 'changed'}},
  });
  try{
   await h.send('edit the timetable');
@@ -707,7 +628,7 @@ test('an app name after changing the request to add one opens the app in a widge
    assert.equal(request.messages.at(-3).text,'add one');
    return{intent:'workspace_action',reply:'I can open the app in a widget.',layout:[],actions:[],workbenchActions:[{operation:'app.addInstalled',name:'firefox'}]};
   },
-  props:{assistantFastExecutionEnabled:false,embedChrome:async(app,source)=>{launches.push({name:app.name,source:source.sourceId});return 'Opening Mozilla Firefox in Study.'}},
+  props:{embedChrome:async(app,source)=>{launches.push({name:app.name,source:source.sourceId});return 'Opening Mozilla Firefox in Study.'}},
  });
  try{
   await h.send('make my Firefox bigger');

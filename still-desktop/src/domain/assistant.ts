@@ -238,7 +238,7 @@ export function parseAssistantReply(value:unknown):AssistantReply {
   const {reply,intent}=value as Partial<AssistantReply>;
   if(typeof reply!=='string'||reply.length>24000)throw new Error('The AI returned an incomplete response. Try again.');
   if(intent!==undefined&&!['chat','clarification','workspace_action','layout'].includes(intent))throw new Error('The AI returned an invalid response intent. Try again.');
-  const {layout}=value as Partial<AssistantReply>,rawActions=(value as Partial<AssistantReply>).actions??[];
+  const response=value as Partial<AssistantReply>,rawLayout=response.layout,layout=Array.isArray(rawLayout)?rawLayout:rawLayout&&typeof rawLayout==='object'&&!Array.isArray(rawLayout)&&Object.keys(rawLayout).length===0?[]:rawLayout,rawActions=response.actions??[];
   if(!Array.isArray(layout)||layout.length>100||!Array.isArray(rawActions)||rawActions.length>100)throw new Error('The AI returned an incomplete response. Try again.');
   const items=layout.map(item=>{
     if(!item||typeof item.id!=='string'||item.id.length>80||[item.x,item.y,item.width,item.height].some(n=>!Number.isSafeInteger(n)))throw new Error('The AI returned an invalid layout. Try again.');
@@ -360,7 +360,7 @@ const assistantSettings:Record<string,string[]>={
   theme:['light','dark'],density:['comfortable','compact'],background:['solid','dots','transparent'],appearance:['minimal','liquid-glass'],canvasFrameRate:['30','60','display'],followWidgetToWorkspace:['on','off'],autoOpenCourseEnvironments:['on','off'],locale:['en','zh-CN'],
   glassOpacity:Array.from({length:46},(_,index)=>String(index+45)),glassBackgroundEffect:['wave-wallpaper','light-wallpaper'],
   appShutdownBehavior:['minimize','close','leaveOpen'],launchAtSignIn:['on','off'],closeAppOnWidgetClose:['on','off'],saveAppShortcutsOnAttach:['on','off'],showAppAttachAction:['on','off'],showAppDetachAction:['on','off'],showAppSaveAction:['on','off'],showWidgetExportPngAction:['on','off'],passThroughTransparentBackground:['on','off'],enableWholeWindowClickThrough:['on','off'],
-  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],assistantFastExecutionEnabled:['on','off'],
+  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],
   ...Object.fromEntries(widgetTagColors.flatMap(color=>[[`widgetRelaunchColor-${color}`,['follow','automatic','manual']],[`screenshotPluginColor-${color}`,['on','off']],[`screenshotPluginOverride-${color}`,['follow','on','off']],[`clockPluginColor-${color}`,['on','off']],[`clockPluginOverride-${color}`,['follow','on','off']]])),
 };
 function isSupportedSettingValue(key:string,value:unknown):value is string{return Object.hasOwn(assistantSettings,key)&&typeof value==='string'&&assistantSettings[key].includes(value)}
@@ -423,6 +423,27 @@ function isNotesStyleRequest(text:string):boolean{
 function isNotesTagRequest(text:string):boolean{
   return /\b(?:add|remove|delete|clear)\s+(?:the\s+)?(?:tag|tags)\b/i.test(text)||/\b(?:tag|tags)\b[\s\S]{0,35}\b(?:to|on|from|in)\s+(?:this|the|my)?\s*notes?\b/i.test(text);
 }
+function isWidgetColorTagRequest(text:string):boolean{
+  return /\b(?:color\s+tag|tag\s+color)\b/i.test(text)&&/\b(?:set|change|update|make|assign|clear|remove|delete)\b/i.test(text);
+}
+function resolveWidgetColorTagEdit(text:string,workspace:Workspace,selectedWidgetIds:string[]):AssistantAction|null{
+  if(!isWidgetColorTagRequest(text))return null;
+  const marker=text.search(/\b(?:color\s+tag|tag\s+color)\b/i),before=text.slice(0,marker).toLocaleLowerCase(),after=text.slice(marker+text.slice(marker).match(/\b(?:color\s+tag|tag\s+color)\b/i)![0].length).toLocaleLowerCase();
+  const namedWithDistance=workspace.widgets.flatMap(widget=>{
+    const aliases:Partial<Record<WidgetType,string[]>>={notes:['note','notes'],focus:['focus','timer'],desmos:['calculator'],files:['file','files'],apps:['app','apps'],group:['group'],timetable:['timetable','schedule'],ai:['assistant','ai']};
+    const references=[widget.title,widgetCatalog[widget.type].name,widget.type,...(aliases[widget.type]??[])].filter(Boolean).map(value=>value.toLocaleLowerCase());
+    const distances=references.flatMap(reference=>{const found:number[]=[];let index=before.lastIndexOf(reference);if(index>=0&&before.length-(index+reference.length)<=48)found.push(before.length-(index+reference.length));index=after.indexOf(reference);if(index>=0&&index<=48)found.push(index+1);return found});
+    return distances.length? [{widget,distance:Math.min(...distances)}]:[];
+  }).sort((a,b)=>a.distance-b.distance);
+  const nearestDistance=namedWithDistance[0]?.distance,named=nearestDistance===undefined?[]:namedWithDistance.filter(item=>item.distance===nearestDistance).map(item=>item.widget);
+  const selected=workspace.widgets.filter(widget=>selectedWidgetIds.includes(widget.id));
+  const targets=named.length?named:selected;
+  if(targets.length!==1)return null;
+  const color=text.match(/\b(red|orange|yellow|green|blue|purple|gray)\b/i)?.[1]?.toLocaleLowerCase();
+  const clear=/\b(?:clear|remove|delete|no)\b/i.test(text);
+  if(!color&&!clear)return null;
+  return {type:'edit_widget',ids:[targets[0].id],tagColor:color??'none'};
+}
 function requestedNotesStyle(text:string,widget:WidgetInstance):Pick<AssistantAction,'noteFont'|'noteFontSize'>|null{
   const style:Pick<AssistantAction,'noteFont'|'noteFontSize'>={};
   if(/\b(?:font|typeface)\b/i.test(text)){
@@ -472,7 +493,6 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
     [/\b(?:set|change)\s+(?:the\s+)?(?:motion|frame)\s+rate\s+(?:to\s+)?(30|60|display refresh|smoothest)(?:\s*fps)?\b/i,'canvasFrameRate',value=>value==='30'||value==='60'?value:'display'],
     [/\b(?:set|change)\s+(?:the\s+)?language\s+(?:to\s+)?(english|simplified chinese|chinese)\b/i,'locale',value=>/^english$/i.test(value)?'en':'zh-CN'],
     [/\b(?:turn|switch)\s+(?:the\s+)?(?:follow widget to workspace|workspace following)\s+(on|off)\b/i,'followWidgetToWorkspace',value=>value.toLowerCase()],
-    [/\b(?:turn|switch)\s+(?:the\s+)?(?:global\s+)?(?:ai command\s+)?(?:fast|quick) execution\s+(on|off)\b/i,'assistantFastExecutionEnabled',value=>value.toLowerCase()],
     [/\b(?:set|change)\s+(?:the\s+)?(?:(?:liquid\s+)?glass\s+)?opacity\s+(?:to\s+)?(\d{2})\s*%?\b/i,'glassOpacity',value=>value],
     [/\b(?:set|change)\s+(?:the\s+)?background\s+(?:effect\s+)?(?:to\s+)?(light|dark)\s+wallpaper\b/i,'glassBackgroundEffect',value=>/light/i.test(value)?'light-wallpaper':'wave-wallpaper'],
     [/\b(?:set|change)\s+(?:the\s+)?(?:when still closes|still closing|attached app close behavior)\s+(?:to\s+)?(minimize(?: attached apps)?|close(?: attached apps)?|leave(?: attached apps)? open)\b/i,'appShutdownBehavior',value=>/^minimize/i.test(value)?'minimize':/^close/i.test(value)?'close':'leaveOpen'],
@@ -491,7 +511,6 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(toggle){const verb=toggle[1].toLowerCase(),label=toggle[2].toLowerCase().replace(/\s+/g,' ').trim(),value=verb==='on'||verb==='enable'?'on':'off';let key:string|null=null;
     if(/^(?:automatic course environments|automatic(?:ally)? open(?:ing)? (?:linked )?course environments)$/.test(label))key='autoOpenCourseEnvironments';
     else if(/\b(?:launch|start|open) still\b[\s\S]*\bsign[- ]?in\b|\b(?:launch|start|open) at (?:windows )?sign[- ]?in\b|^still (?:at|when) (?:windows )?sign[- ]?in\b/.test(label))key='launchAtSignIn';
-    else if(/(?:global )?(?:ai command )?(?:fast|quick) execution/.test(label))key='assistantFastExecutionEnabled';
     else if(/save (?:app )?shortcut on attach/.test(label))key='saveAppShortcutsOnAttach';
     else if(/attach button/.test(label))key='showAppAttachAction';else if(/detach button/.test(label))key='showAppDetachAction';else if(/save(?: to tray)? button/.test(label))key='showAppSaveAction';else if(/export(?: png)? button/.test(label))key='showWidgetExportPngAction';
     else if(/transparent (?:background )?clicks?/.test(label))key='passThroughTransparentBackground';else if(/whole window click through/.test(label))key='enableWholeWindowClickThrough';
@@ -507,7 +526,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(pluginColor){const key=`${pluginColor[3].toLowerCase()==='clock'?'clockPluginColor':'screenshotPluginColor'}-${pluginColor[2].toLowerCase()}`,value=pluginColor[1].toLowerCase();return{key,value}}
   return null;
 }
-function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in|global fast execution|quick execution)\b/i.test(text)}
+function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in)\b/i.test(text)}
 function assistantWorkspaceName(text:string):string|null{
   const match=text.match(/\b(?:workspace|space)\s+(?:named|called|to)\s+["'“]?([\s\S]+?)\s*["'”]?[.!?]*$/i);
   const name=match?.[1]?.split(/\s+(?:with|including)\b/i)[0]?.trim();
@@ -742,6 +761,7 @@ export function assistantActionRequest(text:string,savedTrayItems:AssistantTrayI
   if(courseAutoOpenRequest(prompt))requested.push('set_course_auto_open');
   if(isNotesStyleRequest(prompt))requested.push('edit_widget');
   if(isNotesTagRequest(prompt))requested.push('edit_widget');
+  if(isWidgetColorTagRequest(prompt))requested.push('edit_widget');
   if(/\b(?:pause|stop|resume|continue|reset|restart)\b[\s\S]{0,70}\b(?:timer|focus|clock)\b/i.test(prompt)||/\b(?:timer|focus|clock)\b[\s\S]{0,70}\b(?:pause|stop|resume|continue|reset|restart)\b/i.test(prompt))requested.push('control_timer');
   if(/\b(?:make|create|add|write)\b[\s\S]{0,45}\bnotes?\s+(?:files?|documents?)\b/i.test(prompt)||/\b(?:make|create|add)\b[\s\S]{0,35}\b(?:a|an|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:(?:new|blank|empty)\s+)*notes?\b(?!\s+(?:widget|card)\b)[\s\S]{0,50}\b(?:inside|in)\b[\s\S]{0,25}\bnotes?\b/i.test(prompt))requested.push('create_note_document');
   if(/\b(?:open|show|switch to|go to|view)\b[\s\S]{0,60}\bnotes?\s+(?:files?|documents?)\b/i.test(prompt)||/\b(?:open|show|switch to|go to|view)\b[\s\S]{0,50}\b(?:a|the|this|that)\s+note\b/i.test(prompt)||/\b(?:open|show|switch to|go to|view)\b[\s\S]{0,60}\bnote\s+(?:named|called|titled)\b/i.test(prompt)||/\b(?:open|show|switch to|go to|view)\b[\s\S]{0,50}\b[\w'’-]{2,60}\s+note\b/i.test(prompt))requested.push('open_note_document');
@@ -1055,6 +1075,11 @@ export function resolveDirectAssistantActions(text:string,workspace:Workspace,se
     if(add||withTag)return [{type:'edit_widget',ids:[targets[0].id],noteDocumentId:doc.id,noteTags:existing?current:[...current,tag]}];
     return null;
   }
+  if(types.includes('edit_widget')&&isWidgetColorTagRequest(text)){
+    if(types.length!==1)return null;
+    const action=resolveWidgetColorTagEdit(text,workspace,selectedWidgetIds);
+    return action?[action]:null;
+  }
   if(types.includes('edit_widget')&&isNotesStyleRequest(text)){
     if(types.length!==1)return null;
     const targets=notesStyleTargets(text,workspace,selectedWidgetIds);if(targets.length!==1||targets[0].type!=='notes')return null;
@@ -1242,6 +1267,10 @@ export function validateAssistantActionIntent(prompt:string,workspace:Workspace,
   if(actions.some((action,index)=>action.type!=='create_note_document'&&actions.findIndex(item=>item.type===action.type)!==index))throw new Error('The suggested actions contain repeated changes. Nothing was changed.');
   if(expected.some(type=>!supplied.has(type)))throw new Error('No widgets were changed. The AI did not return every requested workspace action. Try again.');
   if([...supplied].some(type=>!expected.includes(type)))throw new Error('The suggested actions include changes beyond the direct request. Review them before applying.');
+  if(expected.includes('edit_widget')&&isWidgetColorTagRequest(prompt)){
+    const action=actions.find(item=>item.type==='edit_widget'),resolved=resolveWidgetColorTagEdit(prompt,workspace,selectedWidgetIds);
+    if(!action||!resolved||action.ids.length!==1||action.ids[0]!==resolved.ids[0]||action.tagColor!==resolved.tagColor)throw new Error('The color tag did not match your requested widget or color. Nothing was changed.');
+  }
   if(expected.includes('link_widget')){
     const action=actions.find(item=>item.type==='link_widget'),resolved=resolveDirectAssistantActions(prompt,workspace,selectedWidgetIds,savedTrayItems,workspaces)?.find(item=>item.type==='link_widget'),explicitDirection=/\b(?:above|below|left|right)\b|上方|上面|下方|下面|左侧|左边|右侧|右边/i.test(prompt);
     if(expected.length!==1||!action||!resolved||action.ids.length!==2||[...action.ids].sort().join('|')!==[...resolved.ids].sort().join('|')||explicitDirection&&(action.ids.some((id,index)=>id!==resolved.ids[index])||action.side!==resolved.side))throw new Error('The widget links did not match the requested pair or arrangement. Nothing was changed.');

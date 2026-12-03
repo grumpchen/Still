@@ -314,7 +314,7 @@ test('Still AI changes a bounded set of reversible app preferences and rejects u
  assert.equal(resolveAssistantSetting('disable automatic course environments for Chemistry'),null,'a per-course request must not change the global setting');
  assert.deepEqual(assistantActionRequest("don't enable automatic course environments"),[]);
  assert.equal(resolveDirectAssistantActions("don't enable automatic course environments",workspace,[]),null);
- for(const [prompt,expected] of [['change theme to dark',{key:'theme',value:'dark'}],['set appearance to liquid glass',{key:'appearance',value:'liquid-glass'}],['make background transparent',{key:'background',value:'transparent'}],['set motion rate to 60 fps',{key:'canvasFrameRate',value:'60'}],['change language to English',{key:'locale',value:'en'}],['set glass opacity to 72 percent',{key:'glassOpacity',value:'72'}],['set the background to light wallpaper',{key:'glassBackgroundEffect',value:'light-wallpaper'}],['close attached apps when Still closes',{key:'appShutdownBehavior',value:'close'}],['enable launch at sign in',{key:'launchAtSignIn',value:'on'}],['disable launch at sign in',{key:'launchAtSignIn',value:'off'}],['set red screenshot plugin override to off',{key:'screenshotPluginOverride-red',value:'off'}],['set blue clock plugin to on',{key:'clockPluginColor-blue',value:'on'}],['disable the widget relaunch plugin',{key:'widgetRelaunchPluginStatus',value:'disabled'}],['turn off global fast execution for AI Commands',{key:'assistantFastExecutionEnabled',value:'off'}],['enable quick execution',{key:'assistantFastExecutionEnabled',value:'on'}]]){
+ for(const [prompt,expected] of [['change theme to dark',{key:'theme',value:'dark'}],['set appearance to liquid glass',{key:'appearance',value:'liquid-glass'}],['make background transparent',{key:'background',value:'transparent'}],['set motion rate to 60 fps',{key:'canvasFrameRate',value:'60'}],['change language to English',{key:'locale',value:'en'}],['set glass opacity to 72 percent',{key:'glassOpacity',value:'72'}],['set the background to light wallpaper',{key:'glassBackgroundEffect',value:'light-wallpaper'}],['close attached apps when Still closes',{key:'appShutdownBehavior',value:'close'}],['enable launch at sign in',{key:'launchAtSignIn',value:'on'}],['disable launch at sign in',{key:'launchAtSignIn',value:'off'}],['set red screenshot plugin override to off',{key:'screenshotPluginOverride-red',value:'off'}],['set blue clock plugin to on',{key:'clockPluginColor-blue',value:'on'}],['disable the widget relaunch plugin',{key:'widgetRelaunchPluginStatus',value:'disabled'}]]){
   assert.deepEqual(resolveAssistantSetting(prompt),expected);
   const action=resolveDirectAssistantActions(prompt,workspace,[]);
   assert.deepEqual(action,[{type:'set_setting',ids:[expected.key],settingValue:expected.value}]);
@@ -535,9 +535,24 @@ test('preserves minimized cards and obeys native app minimum dimensions',()=>{
 });
 test('model responses are parsed without trusting arbitrary fields or geometry',()=>{
   assert.deepEqual(parseAssistantReply({reply:'Hello',layout:[],actions:[],execute:'untrusted'}),{reply:'Hello',layout:[],actions:[]});
+  assert.deepEqual(parseAssistantReply({reply:'Hello',layout:{},actions:[]}),{reply:'Hello',layout:[],actions:[]},'an empty object from a JSON-mode provider means no layout');
+  assert.throws(()=>parseAssistantReply({reply:'Hello',layout:{widget:'unexpected'},actions:[]}));
   assert.throws(()=>parseAssistantReply({reply:'',layout:[]}));
   assert.throws(()=>parseAssistantReply({reply:'Hello',layout:[{id:'a',x:0.1,y:0,width:100,height:100}]}));
   assert.throws(()=>parseAssistantReply({reply:'Hello',layout:[null]}));
+});
+test('complex DeepSeek workspace actions accept empty layout objects and validate widget color tags',()=>{
+ const {workspace}=fixture(),note=workspace.widgets[0],focus=workspace.widgets[1],calculator=createWidget('desmos');
+ note.title='Notes';focus.title='Focus';calculator.id='calculator-1';calculator.title='Calculator';calculator.minimized=true;calculator.placement={x:660,y:0,width:136,height:42};workspace.widgets.push(calculator);
+ const prompt='Minimize Notes, restore Calculator, set the Focus timer to 10 minutes, and set the Notes color tag to blue.';
+ const reply=parseAssistantReply({intent:'workspace_action',reply:'I prepared the four requested changes.',layout:{},actions:[{type:'minimize',ids:[note.id]},{type:'restore',ids:[calculator.id]},{type:'set_timer',ids:[focus.id],seconds:600},{type:'edit_widget',ids:[note.id],tagColor:'blue'}]});
+ assert.deepEqual(assistantActionRequest(prompt),['edit_widget','minimize','restore','set_timer']);
+ validateAssistantActions(workspace,reply.actions);validateAssistantActionIntent(prompt,workspace,reply.actions);
+ const next=applyAssistantWidgetActions(workspace,reply.actions,1200,800,1000);
+ assert.equal(next.widgets.find(widget=>widget.id===note.id).minimized,true);assert.equal(next.widgets.find(widget=>widget.id===calculator.id).minimized,false);
+ assert.equal(next.widgets.find(widget=>widget.id===focus.id).remaining,600);assert.equal(next.widgets.find(widget=>widget.id===focus.id).end,601000);
+ assert.equal(next.widgets.find(widget=>widget.id===note.id).tagColor,'blue');
+ assert.throws(()=>validateAssistantActionIntent(prompt,workspace,[...reply.actions.slice(0,-1),{type:'edit_widget',ids:[note.id],tagColor:'red'}]),/color tag/);
 });
 test('AI file filing proposals identify selected sources and never mix with workspace actions',()=>{
   const proposal={sourceWidgetId:'files-1',sourcePath:'CHEM111/handout.pdf',destinationFolder:'Courses/CHEM111',reason:'The selected handout covers chemistry.'};

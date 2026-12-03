@@ -8,11 +8,11 @@ test('AI Command is a catalog widget and its saved name and prompt survive works
  assert.ok(widgetTypes.includes('aiCommand'));
  assert.equal(widgetCatalog.aiCommand.name,'AI Command');
  const state=createInitialState(),workspace=state.workspaces.find(item=>item.role==='custom');
- const command=createWidget('aiCommand');command.title='Tidy course folder';command.text='Review this folder and suggest a clear organization plan. Do not move or delete files.';command.aiCommandFastExecutionEnabled=true;workspace.widgets.push(command);
+ const command=createWidget('aiCommand');command.title='Tidy course folder';command.text='Review this folder and suggest a clear organization plan. Do not move or delete files.';workspace.widgets.push(command);
  const restored=parseState(JSON.stringify(state)).workspaces.find(item=>item.id===workspace.id).widgets.find(item=>item.id===command.id);
  assert.equal(restored.title,'Tidy course folder');
  assert.equal(restored.text,command.text);
- assert.equal(restored.aiCommandFastExecutionEnabled,true);
+ assert.equal(restored.aiCommandFastExecutionEnabled,undefined,'legacy fast-execution flags are ignored');
 });
 
 test('AI Command prompt storage is bounded and running uses the existing assistant submit path',async()=>{
@@ -23,8 +23,7 @@ test('AI Command prompt storage is bounded and running uses the existing assista
  const widgetSource=await readFile(new URL('../src/widgets.tsx',import.meta.url),'utf8');
  const assistantSource=await readFile(new URL('../src/AssistantPanel.tsx',import.meta.url),'utf8');
  assert.match(widgetSource,/still-run-ai-command/);
- assert.match(widgetSource,/aiCommandFastExecutionEnabled/);
- assert.match(widgetSource,/aiCommandFastExecution/);
+ assert.doesNotMatch(widgetSource,/aiCommandFastExecution/);
  assert.match(assistantSource,/addEventListener\('still-run-ai-command'/);
  assert.match(assistantSource,/requestSubmit\(\)/);
 });

@@ -2,6 +2,8 @@
 
 This independent pre-release preserves Preview 15 and adds the following updates:
 
+- All natural-language chat and AI Command requests go through the selected AI model before any workspace action can run. The optional fast-execution setting and local chat shortcuts were removed; model-returned actions still pass validation before execution.
+- Widget bars now expose color-tag selection directly, including clearing a tag; the color palette opens outside the widget card.
 - AI generates its own clarification questions and operation summaries from current conversation context and confirmed application results. It no longer relies on fixed dialogue templates. A reply-generation failure does not repeat an operation.
 - AI can add installed desktop apps, create a folder inside the current connected Files directory, move a named widget into a Group, and restore collected widgets. Manual and AI folder creation share the same native Files operation and safe path checks.
 - Favorites follow-ups remain scoped to Favorites. Firefox multi-add requests and named layout changes receive stricter target checks; locked widgets are included in layout context and cannot be moved by a layout proposal.
