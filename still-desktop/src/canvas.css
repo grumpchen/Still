@@ -251,6 +251,7 @@ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:14px!importan
 .canvas-card .group-open{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;background:transparent;box-shadow:none;border-radius:9px;text-align:left;font-size:12px}
 .canvas-card .group-item-widget .group-open{flex:1;min-width:0;width:auto;height:100%;padding:4px 5px;gap:6px;color:var(--text)}
 .group-item-widget .group-open small{display:none}
+.group-item-widget .group-open>span:last-child{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;overflow-wrap:anywhere}
 .group-item-widget .group-icon{width:20px;height:20px;flex:0 0 20px;padding:0;border:0;border-radius:0;background:transparent}
 .group-item-widget .group-icon svg{width:16px;height:16px}
 .group-item-widget .group-icon-image{width:20px;height:20px;object-fit:contain}
