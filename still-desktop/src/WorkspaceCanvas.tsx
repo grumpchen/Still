@@ -394,6 +394,15 @@ export default function WorkspaceCanvas({workspaceId,preventWidgetOverlap=false,
     closeWidgetMenu();
     setAddMenu({x:event.clientX,y:event.clientY});
   }
+  function canvasQuickAddApp(event:ReactMouseEvent<HTMLDivElement>){
+    if(!workspaceActive||obscured||event.defaultPrevented||event.button!==0||!event.ctrlKey||!event.shiftKey||event.altKey||event.metaKey)return;
+    const target=event.target as HTMLElement;
+    if(target.closest('.canvas-card,input,textarea,select,[contenteditable="true"]'))return;
+    event.preventDefault();event.stopPropagation();
+    const node=viewport.current,rect=node?.getBoundingClientRect();
+    const at=node&&rect?{x:Math.max(0,node.scrollLeft+event.clientX-rect.left),y:Math.max(0,node.scrollTop+event.clientY-rect.top)}:visibleOrigin();
+    pickApp(undefined,at,extent);
+  }
   function trayTypeClick(type:WidgetType){
     type==='apps'?pickApp(undefined,visibleOrigin(),extent):add(type,undefined,extent)
   }
@@ -408,7 +417,7 @@ export default function WorkspaceCanvas({workspaceId,preventWidgetOverlap=false,
       <PresetTray editing={editingFavorites} remove={removePreset} presets={presets.filter(preset=>preset.type==='apps')} add={preset=>openPreset(preset,visibleOrigin(),extent)} onContextMenu={(event,id)=>openSavedContextMenu(event,'preset',id)}/>
       </>}/>
     <div className="canvas-view-shell">
-    <div className={`canvas-viewport ${overCanvas?'canvas-drop':''} ${activeSnapLayout?'layout-scroll-locked':''}`} ref={viewport} aria-label={t('workspaceCanvas')} onContextMenu={canvasContextMenu}>
+    <div className={`canvas-viewport ${overCanvas?'canvas-drop':''} ${activeSnapLayout?'layout-scroll-locked':''}`} ref={viewport} aria-label={t('workspaceCanvas')} onClick={canvasQuickAddApp} onContextMenu={canvasContextMenu}>
        <section className="workspace-canvas" aria-label={t('workspaceWidgets')} style={{width:extent,height}}>
          {runtimeWidgets.map((w,index)=>{if(!matchesWidgetTaskStatus(w,taskStatusFilter))return null;const d=widgetRegistry[w.type],Component=d.component,p=bounded(w,placement(w.type,w.placement)),group=w.type==='group'?groups.find(item=>item.id===w.groupId):undefined,groupCollapsed=!w.minimized&&w.type==='group'&&w.groupCollapsed;const count=widgetCounts.get(w.type)??0;const number=w.instanceNumber;const title=w.title||t('widget_'+w.type)+(count>1?' '+number:'');const relaunchToken=relaunchTokens[w.id]??0,nativeWidget=w.type==='apps',clockVisible=w.clockPluginEnabled&&showClockControl(clockPluginMode,clockPluginColors,w.tagColor,clockPluginColorOverrides),pinIndex=pinnedWidgets.findIndex(item=>item.id===w.id),zIndex=pinIndex>=0?widgets.length+pinIndex+2+(active===w.id?pinnedWidgets.length:0):active===w.id?widgets.length+1:index+1;return <article id={'widget-'+w.id} key={w.id} data-widget-id={w.id} data-group-drop-target={w.type==='group'&&w.groupId?'canvas':undefined} data-group-id={w.type==='group'?w.groupId??undefined:undefined} className={`card canvas-card widget-${w.type} ${w.minimized?'widget-minimized':''} ${linkArmed===w.id?'widget-link-armed':''} ${w.lockPluginEnabled&&w.locked?'widget-locked':''} ${pinIndex>=0?'widget-pinned':''} ${groupCollapsed?'group-collapsed':''} ${active===w.id?'gesture-card':''} ${w.type==='group'&&!!w.groupId&&w.groupId===canvasGroupDropId?'group-drop-active':''}`} style={{left:p.x,top:p.y,width:p.width,height:p.height,zIndex}}
         onPointerDownCapture={()=>{if(!w.minimized)recordWorkspaceWidgetFocus(workspaceId,w.id,w.type==='files')}}
