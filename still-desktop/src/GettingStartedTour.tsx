@@ -9,8 +9,7 @@ export default function GettingStartedTour({shortcuts,onFinish,onOpenAssistant}:
  const [step,setStep]=useState(0);
  const modifiers=[...(shortcuts.minimizeModifiers.ctrl?['Ctrl']:[]),...(shortcuts.minimizeModifiers.alt?['Alt']:[]),...(shortcuts.minimizeModifiers.shift?['Shift']:[])].join(' + ');
  const pages:Array<{eyebrow:string;title:string;body:string;tip?:string;keys?:[string,string][]}>=[
-  {eyebrow:'tourWorkspace',title:'tourMoveThingsTitle',body:'tourWorkspaceBody',tip:'tourWorkspaceTip'},
-  {eyebrow:'tourKeyboardShortcuts',title:'tourKeyboardTitle',body:'tourKeyboardBody',keys:[
+  {eyebrow:'tourKeyboardShortcuts',title:'tourKeyboardTitle',body:'tourKeyboardBody',tip:'tourQuickAddApp',keys:[
    [shortcutLabel(shortcuts.up),'tourPreviousWorkspace'],[shortcutLabel(shortcuts.down),'tourNextWorkspace'],
    [shortcutLabel(shortcuts.overview),'tourToggleMap'],[shortcutLabel(shortcuts.commandPalette),'tourFindAction'],
    [shortcutLabel(shortcuts.undo),'tourUndoWorkspace'],['Ctrl + 1–9','tourSwitchWorkspace'],
