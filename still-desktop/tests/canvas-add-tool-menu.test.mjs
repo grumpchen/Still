@@ -23,10 +23,11 @@ test('choosing a tool adds it to the current workspace at the pointer',()=>{
 test('the add-tool menu lists favorites and saved shortcuts',()=>{
  const menu=source('../src/AddToolContextMenu.tsx');
  assert.match(menu,/favorites\.map/);
- assert.match(menu,/presets\.map\(preset=><button/);
+ assert.match(menu,/favoriteItems\.map\(item=>item\.kind==='preset'/);
+ assert.match(menu,/openPreset\(item\.preset\)/);
  assert.match(menu,/<Icon name=\{widgetCatalog\[type\]\.icon\}\/>/);
  assert.match(menu,/t\('widget_'\+type\)/);
- assert.match(menu,/role="menu"/);
+ assert.match(menu,/role=\{settingsOpen\?undefined:'menu'\}/);
  assert.match(menu,/role="menuitem"/);
  assert.match(menu,/event\.key==='Escape'/);
 });

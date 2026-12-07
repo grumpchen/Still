@@ -253,7 +253,7 @@ test('collecting native panels suspends and retains them without closing their w
  const apps=readFileSync(new URL('../src/AppsWidget.tsx',import.meta.url),'utf8');
  const appNative=readFileSync(new URL('../src-tauri/src/app_panel.rs',import.meta.url),'utf8');
  assert.match(app,/appPanel\.suspendForCollection\(widget\.id\)/);
- assert.match(apps,/appPanel\.resume\(widget\.id,widget\.appKey\)/);
+ assert.match(apps,/appPanel\.resume\(widget\.id,retainedForRedo\?null:widget\.appKey\)/);
  assert.match(apps,/isCollectionRetained\(widget\.id\)/);
  assert.match(appNative,/pub async fn app_panel_suspend[\s\S]*?ShowWindow\(handle\(hwnd\),SW_HIDE\)/);
  assert.match(appNative,/pub async fn app_panel_resume[\s\S]*?Ok\(info\(entry,main,false\)\)/);

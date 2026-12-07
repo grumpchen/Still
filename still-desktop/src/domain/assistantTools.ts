@@ -140,7 +140,7 @@ export function createStillWorkspaceToolRegistry(deps: StillWorkspaceToolDepende
       try {
         return { status: 'succeeded', mutation: 'none', result: {
           ...inspect(await deps.getSnapshot(), deps.selectedWidgetIds, deps.canvasOnly),
-          ...(deps.inspectWorkbench ? {workbench: deps.inspectWorkbench()} : {}),
+          ...(!deps.canvasOnly && deps.inspectWorkbench ? {workbench: deps.inspectWorkbench()} : {}),
         } };
       } catch (error) {
         return failed(message(error), 'unknown');

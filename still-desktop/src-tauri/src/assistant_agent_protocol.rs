@@ -26,6 +26,8 @@ pub struct AgentRequest {
     pub model: String,
     pub messages: Vec<AgentMessage>,
     #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
     pub mode_instructions: Option<String>,
     #[serde(default)]
     pub session_id: Option<String>,
@@ -132,9 +134,18 @@ pub fn deepseek_agent_body(request: &AgentRequest) -> Result<Value, String> {
 pub fn gemini_agent_body(request: &AgentRequest) -> Result<Value, String> {
     validate_agent_request(request, Provider::Gemini)?;
     let mut contents = Vec::with_capacity(request.messages.len());
+    let image_index = request.messages.iter().rposition(|message| matches!(message, AgentMessage::User { .. }));
     for (index, message) in request.messages.iter().enumerate() {
         match message {
-            AgentMessage::User { content } => contents.push(json!({"role":"user","parts":[{"text":content}]})),
+            AgentMessage::User { content } => {
+                let mut parts = vec![json!({"text":content})];
+                if Some(index) == image_index {
+                    if let Some(image) = &request.image {
+                        parts.push(json!({"inlineData":{"mimeType":"image/jpeg","data":image}}));
+                    }
+                }
+                contents.push(json!({"role":"user","parts":parts}));
+            },
             AgentMessage::Assistant { content, tool_calls, gemini_content } => {
                 if !tool_calls.is_empty() {
                     contents.push(gemini_content.as_ref().expect("Gemini request validation requires raw model Content").clone());
@@ -270,7 +281,13 @@ fn compatible_agent_body(request: &AgentRequest, provider: Provider) -> Result<V
         "role": "system",
         "content": format!("You are Still AI, a helpful general-purpose assistant. Answer ordinary questions naturally. {} {} {} {}", guidance, AGENT_MEMORY_GUIDANCE, operation_guidance, mode_guidance)
     })];
-    messages.extend(request.messages.iter().map(|message| {
+    let image_index = request.messages.iter().rposition(|message| matches!(message, AgentMessage::User { .. }));
+    messages.extend(request.messages.iter().enumerate().map(|(index, message)| {
+        if let (Some(image), AgentMessage::User { content }) = (&request.image, message) {
+            if Some(index) == image_index {
+                return json!({"role":"user","content":[{"type":"text","text":content},{"type":"image_url","image_url":{"url":format!("data:image/jpeg;base64,{image}"),"detail":"high"}}]});
+            }
+        }
         serde_json::to_value(message).expect("agent message serialization is infallible")
     }));
 
@@ -302,6 +319,14 @@ pub fn validate_agent_request(
     expected_provider: Provider,
 ) -> Result<(), String> {
     assistant_protocol::validate_mode_instructions(request.mode_instructions.as_deref())?;
+    if let Some(image) = &request.image {
+        if expected_provider == Provider::Deepseek {
+            return Err("DeepSeek does not support screenshots.".into());
+        }
+        if image.len() > 2_800_000 || !image.starts_with("/9j/") || !image.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte)) {
+            return Err("Invalid widget screenshot.".into());
+        }
+    }
     if request.provider != expected_provider
         || !valid_agent_model(&request.model, expected_provider)
     {
@@ -854,12 +879,31 @@ mod tests {
             provider: Provider::Openai,
             model: "gpt-4o-mini".into(),
             messages,
+            image: None,
             mode_instructions: None,
             session_id: None,
             enable_add_widget_tool: false,
             enable_safe_workspace_action_tool: false,
             enable_assistant_memory_tool: false,
         }
+    }
+
+    #[test]
+    fn screenshot_is_attached_to_the_latest_user_message() {
+        let mut r = request(vec![AgentMessage::User { content: "Look here".into() }]);
+        r.image = Some("/9j/AA==".into());
+        let openai = openai_agent_body(&r).unwrap();
+        assert_eq!(openai["messages"][1]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,/9j/AA==");
+        r.provider = Provider::Gemini;
+        r.model = "gemini-2.5-flash".into();
+        let gemini = gemini_agent_body(&r).unwrap();
+        assert_eq!(gemini["contents"][0]["parts"][1]["inlineData"]["data"], "/9j/AA==");
+        r.image = Some("invalid".into());
+        assert!(gemini_agent_body(&r).is_err());
+        r.provider = Provider::Deepseek;
+        r.model = "deepseek-chat".into();
+        r.image = Some("/9j/AA==".into());
+        assert!(deepseek_agent_body(&r).is_err());
     }
 
     #[test]

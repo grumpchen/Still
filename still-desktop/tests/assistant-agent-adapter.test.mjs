@@ -5,6 +5,47 @@ import {mockIPC,clearMocks} from '@tauri-apps/api/mocks';
 import {runProviderAgent} from '../src/platform/assistant.ts';
 import {createStillWorkspaceToolRegistry} from '../src/domain/assistantTools.ts';
 
+test('workspace inspection attaches a screenshot to the next agent request',async()=>{
+ const dom=new JSDOM('',{url:'http://localhost'}),{window}=dom,old=new Map();
+ for(const key of ['window','document','navigator','__TAURI_INTERNALS__'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+ const requests=[];let captures=0;
+ try{
+  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,__TAURI_INTERNALS__:{}}))Object.defineProperty(globalThis,key,{configurable:true,value});
+  mockIPC((command,args)=>{
+   assert.equal(command,'assistant_agent_turn');requests.push(args.request);
+   if(requests.length===1)return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'inspect-1',type:'function',function:{name:'inspect_workspace',arguments:'{}'}}]},calls:[{id:'inspect-1',name:'inspect_workspace',input:{}}]};
+   return {kind:'final',response:{intent:'chat',reply:'I can see it.',layout:[],actions:[]}};
+  },{shouldMockEvents:true});
+  const registry=createStillWorkspaceToolRegistry({getSnapshot:()=>({workspace:{id:'study',widgets:[],groups:[]},savedTrayItems:[],workspaces:[],revision:'1'}),validate(){},validateIntent(){},execute:async()=>''});
+  await runProviderAgent({provider:'openai',model:'gpt-test',sessionId:'study',messages:[{role:'user',content:'What is on my workspace?'}],toolRegistry:registry,captureImage:async()=>{captures++;return '/9j/AA=='}});
+  assert.equal(requests[0].image,undefined);
+  assert.equal(requests[1].image,'/9j/AA==');
+  assert.equal(captures,1);
+ }finally{
+  clearMocks();dom.window.close();
+  for(const key of old.keys()){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
+ }
+});
+
+test('a screenshot capture failure is reported instead of being presented as a successful inspection',async()=>{
+ const dom=new JSDOM('',{url:'http://localhost'}),{window}=dom,old=new Map();
+ for(const key of ['window','document','navigator','__TAURI_INTERNALS__'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+ let requests=0;
+ try{
+  for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,__TAURI_INTERNALS__:{}}))Object.defineProperty(globalThis,key,{configurable:true,value});
+  mockIPC((command)=>{
+   assert.equal(command,'assistant_agent_turn');requests++;
+   if(requests===1)return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'inspect-1',type:'function',function:{name:'inspect_workspace',arguments:'{}'}}]},calls:[{id:'inspect-1',name:'inspect_workspace',input:{}}]};
+   return {kind:'final',response:{intent:'chat',reply:'The screenshot is unavailable.',layout:[],actions:[]}};
+  },{shouldMockEvents:true});
+  const registry=createStillWorkspaceToolRegistry({getSnapshot:()=>({workspace:{id:'study',widgets:[],groups:[]},savedTrayItems:[],workspaces:[],revision:'1'}),validate(){},validateIntent(){},execute:async()=>''});
+  await assert.rejects(runProviderAgent({provider:'openai',model:'gpt-test',sessionId:'study',messages:[{role:'user',content:'What is on my workspace?'}],toolRegistry:registry,captureImage:async()=>{throw new Error('Screenshot failed. Turn off screenshot sharing and send again.')}}),/Screenshot failed/);
+ }finally{
+  clearMocks();dom.window.close();
+  for(const key of old.keys()){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
+ }
+});
+
 test('stopping a provider turn prevents a late tool call from running',async()=>{
  const dom=new JSDOM('',{url:'http://localhost'}),{window}=dom;
  const globals={window,document:window.document,navigator:window.navigator,__TAURI_INTERNALS__:{}};

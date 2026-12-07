@@ -761,8 +761,14 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
           :{...requestContext,...(!libraryResource&&!libraryOrganisationContext?{previousLayoutPreview,...(layoutConstraints?{layoutConstraints}:{}),...appCapabilities}:{})},
       );
       if(agentMode&&libraryOrganisationContext)throw new Error(t('assistantAgentResourceLimit'));
-      if(agentMode&&turnScreenshot&&turnScreenshotWidget)throw new Error(t('assistantAgentImageLimit'));
-      image=agentMode||libraryOrganisationContext||multipleResources?undefined:shareWorkspaceImage?(turnScreenshotWidget?await widgetImage(turnScreenshotWidget.id):await workspaceImage()):turnScreenshot&&turnScreenshotWidget?await widgetImage(turnScreenshotWidget.id):undefined;
+      const captureAssistantImage=async()=>{
+        try{return turnScreenshotWidget?await widgetImage(turnScreenshotWidget.id):await workspaceImage()}
+        catch(reason){
+          const detail=reason instanceof Error?reason.message:String(reason);
+          throw new Error(locale==='zh-CN'? `截图失败：${detail}。请重试，或关闭截图分享后重新发送。` : `Screenshot failed: ${detail}. Retry, or turn off screenshot sharing and send again.`);
+        }
+      };
+      image=libraryOrganisationContext||multipleResources||requestProvider==='deepseek'?undefined:shareWorkspaceImage&&turnScreenshotWidget?await captureAssistantImage():undefined;
       const history=prepareAssistantHistory(messages);
       let result:AssistantReply;
       let verifiedNamedDelete:{widgetId:string;folder:string;path:string;folderKey:string|null}|undefined;
@@ -964,7 +970,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
             completed.push(agentExecutionReceipt(execution,proposal));
           }
           else if(completed.length){actionFailed=true;throw new Error(execution.error);}
-        },provider:requestProvider,model:requestModel,messages:agentMessages,sessionId:owner.id,modeInstructions:modeContext.trim()||undefined,toolRegistry:registry,enableSafeWorkspaceActionTool:agentSafeActionMode&&!libraryResource,enableAssistantMemoryTool:memoryRequest&&!libraryResource,validateWorkspace:()=>{const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:readAgentWorkspace?.()??live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces};if(inspectedContext!==null&&agentSnapshotRevision(partial)!==inspectedContext)throw new Error('The workspace changed while the agent was responding. Nothing was applied; try again.')}}));}catch(reason){
+        },provider:requestProvider,model:requestModel,messages:agentMessages,sessionId:owner.id,image,captureImage:shareWorkspaceImage&&requestProvider!=='deepseek'&&!libraryResource?captureAssistantImage:undefined,modeInstructions:modeContext.trim()||undefined,toolRegistry:registry,enableSafeWorkspaceActionTool:agentSafeActionMode&&!libraryResource,enableAssistantMemoryTool:memoryRequest&&!libraryResource,validateWorkspace:()=>{const live=latestContext.current;if(live.workspace.id!==owner.id)throw new Error('The active workspace changed while the agent was responding. Try again.');const partial={workspace:readAgentWorkspace?.()??live.workspace,savedTrayItems:live.trayItems,workspaces:live.workspaces};if(inspectedContext!==null&&agentSnapshotRevision(partial)!==inspectedContext)throw new Error('The workspace changed while the agent was responding. Nothing was applied; try again.')}}));}catch(reason){
           publishPartial();
           if(!organizedFiles&&!actionFailed&&completed.length&&alive.current&&isInvalidClosingReply(reason)){
             setTurnFailure(null);setError('');
@@ -1266,7 +1272,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
       <label>{formatAssistantText(t('aiApiKey'),{provider:PROVIDER_NAMES[provider]})}<input type="password" autoComplete="off" spellCheck={false} value={key} onChange={event=>setKey(event.target.value)} placeholder={formatAssistantText(t('aiEnterKey'),{provider:PROVIDER_NAMES[provider]})} disabled={!geminiAssistant.available||busy}/></label>
       <small>{t('aiSecureKeyNotice')}</small>
       {import.meta.env.DEV&&geminiAssistant.available&&<section className="assistant-memory" aria-label={locale==='zh-CN'?'AI 调试记录':'AI live diagnostics'}><strong>{locale==='zh-CN'?'AI 实时调试':'AI live diagnostics'}</strong><label className="assistant-check"><input type="checkbox" checked={liveDiagnostics} onChange={event=>{const enabled=event.target.checked;setLiveDiagnostics(enabled);saveAiDiagnosticsPreference(enabled);if(!enabled)void geminiAssistant.diagnosticLog(false).catch(()=>console.error('AI diagnostics could not stop the local development log.'))}}/>{locale==='zh-CN'?'共享对话和 AI 界面状态到本机开发日志':'Share chat and AI UI state to the local dev log'}</label><small>{locale==='zh-CN'?'仅写入此开发进程日志；不记录 API key，不上传。关闭后停止记录。':'Written only to this development process log. API keys are excluded; nothing is uploaded. Turn off to stop.'}</small></section>}
-      <label className="assistant-check"><input type="checkbox" aria-label={t('aiShareWorkspace')} checked={shareWorkspaceImage} disabled={busy||agentMode} onChange={event=>{setShareWorkspaceImage(event.target.checked);saveWorkspaceImagePreference(event.target.checked)}}/>{t('aiShareWorkspace')}</label>
+      <label className="assistant-check"><input type="checkbox" aria-label={t('aiShareWorkspace')} checked={shareWorkspaceImage} disabled={busy} onChange={event=>{setShareWorkspaceImage(event.target.checked);saveWorkspaceImagePreference(event.target.checked)}}/>{t('aiShareWorkspace')}</label>
       <small>{t('aiScreenshotPrivacy')}</small>
       <div className="assistant-row"><button className="primary" disabled={!key.trim()||busy||!geminiAssistant.available}>{t('connect')}</button>{configured&&<button type="button" disabled={busy} onClick={()=>void disconnect()}>{t('forget')}</button>}</div>
       </>}
@@ -1301,7 +1307,7 @@ useEffect(()=>{const create=(event:Event)=>{const detail=(event as CustomEvent<{
     {error&&<p className="assistant-error" role="alert">{error}</p>}
     <form className="assistant-compose" onSubmit={event=>{event.preventDefault();submit()}}>
       {selectedMentions.length>0&&<div className="assistant-mentions" aria-label={t('shareWidgets')}>{selectedMentions.map(item=><button type="button" key={item.id} onClick={()=>{setInput(current=>removeAssistantWidgetMention(current,workspace,item.id));setMentions(current=>current.filter(value=>value.id!==item.id))}} aria-label={formatAssistantText(t('removeFromMessage'),{label:item.label})}>@ {item.label} ×</button>)}</div>}
-      {screenshotWidget&&provider!=='deepseek'&&<label className="assistant-check"><input type="checkbox" checked={screenshot} disabled={busy} onChange={event=>setScreenshot(event.target.checked)}/>{formatAssistantText(t('shareScreenshot'),{widget:widgetLabel(screenshotWidget)})}</label>}
+      {screenshotWidget&&provider!=='deepseek'&&<label className="assistant-check"><input type="checkbox" checked={shareWorkspaceImage} disabled={busy} onChange={event=>{setShareWorkspaceImage(event.target.checked);saveWorkspaceImagePreference(event.target.checked)}}/>{formatAssistantText(t('shareScreenshot'),{widget:widgetLabel(screenshotWidget)})}</label>}
       {screenshotWidget&&provider!=='deepseek'&&<small className="assistant-inline-note">{t('imageModelRequired')}</small>}{provider==='deepseek'&&shareWorkspaceImage&&<small className="assistant-inline-note">DeepSeek does not support workspace screenshots; widget and layout text can still be read.</small>}
       <div className="assistant-input-wrap">
         {mentionOpen&&<div className="assistant-mention-picker" role="listbox" aria-label={t('selectWidgets')}>{visibleMentions.length?visibleMentions.map((item,index)=><button type="button" role="option" aria-selected={index===mentionIndex} key={item.id} onMouseDown={event=>event.preventDefault()} onClick={()=>selectMention(item)}>{item.label}</button>):<p>{t('noMatchingWidgets')}</p>}</div>}

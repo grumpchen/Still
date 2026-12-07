@@ -58,7 +58,7 @@ export const geminiAssistant = {
   keySetup:(provider:AssistantProvider)=>invoke<void>('assistant_key_setup',{provider}),
   setKey:(provider:AssistantProvider,key:string)=>invoke<string[]>('assistant_set_key',{provider,key}),
   async send(request:AssistantRequest,signal?:AbortSignal){return parseAssistantReply(await invokeAssistantRequest<unknown>('assistant_chat',{request},signal));},
-  async agentTurn(request:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];session_id:string;mode_instructions?:string;enable_add_widget_tool?:boolean;enable_safe_workspace_action_tool?:boolean;enable_assistant_memory_tool?:boolean},signal?:AbortSignal){
+  async agentTurn(request:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];session_id:string;image?:string;mode_instructions?:string;enable_add_widget_tool?:boolean;enable_safe_workspace_action_tool?:boolean;enable_assistant_memory_tool?:boolean},signal?:AbortSignal){
     const turn=request.provider==='chatgpt'
       ? await invokeAssistantRequest<ProviderAgentTurn>('chatgpt_plan_agent_turn',{request:{...request,provider:'openai'}},signal)
       : await invokeAssistantRequest<ProviderAgentTurn>('assistant_agent_turn',{request},signal);
@@ -75,12 +75,13 @@ export async function setSystemVolume(percent:number):Promise<number>{
   return result.percent;
 }
 
-export async function runProviderAgent(options:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];sessionId:string;modeInstructions?:string;inspectWorkspace?:()=>unknown|Promise<unknown>;readFiles?:AgentToolHandler;deleteFile?:AgentToolHandler;organizeFiles?:AgentToolHandler;validateWorkspace?:()=>void;toolRegistry?:StillWorkspaceToolRegistry;enableSafeWorkspaceActionTool?:boolean;enableAssistantMemoryTool?:boolean;legacyNotesTool?:boolean;signal?:AbortSignal;autoApply?:(proposal:ProviderAgentProposal)=>boolean;onApplied?:(execution:AgentToolExecution,proposal:ProviderAgentProposal)=>void}):Promise<ProviderAgentOutcome>{
-  let oversizedWorkspaceResult=false,memoryToolUsed=false;
+export async function runProviderAgent(options:{provider:AssistantProvider;model:string;messages:ProviderAgentMessage[];sessionId:string;image?:string;captureImage?:()=>Promise<string>;modeInstructions?:string;inspectWorkspace?:()=>unknown|Promise<unknown>;readFiles?:AgentToolHandler;deleteFile?:AgentToolHandler;organizeFiles?:AgentToolHandler;validateWorkspace?:()=>void;toolRegistry?:StillWorkspaceToolRegistry;enableSafeWorkspaceActionTool?:boolean;enableAssistantMemoryTool?:boolean;legacyNotesTool?:boolean;signal?:AbortSignal;autoApply?:(proposal:ProviderAgentProposal)=>boolean;onApplied?:(execution:AgentToolExecution,proposal:ProviderAgentProposal)=>void}):Promise<ProviderAgentOutcome>{
+  let oversizedWorkspaceResult=false,memoryToolUsed=false,currentImage=options.image;
   const inspectWorkspace:AgentToolHandler=async(input:unknown):Promise<AgentToolDispatchResult>=>{
     const registered=options.toolRegistry?.tools.inspect_workspace;
     if(registered){
       const result=await registered(input);
+      if(result.status==='succeeded'&&!currentImage&&options.captureImage)currentImage=await options.captureImage();
       if(result.status==='succeeded'&&JSON.stringify(result).length>MAX_AGENT_TOOL_RESULT_CHARS){oversizedWorkspaceResult=true;return {status:'failed',mutation:'none',error:'The current workspace context is too large for the agent preview. Select fewer widgets or use the standard assistant mode.'}}
       return result;
     }
@@ -112,7 +113,7 @@ export async function runProviderAgent(options:{provider:AssistantProvider;model
     maxSteps: options.enableSafeWorkspaceActionTool ? 16 : undefined,
     requestModel: async (history,signal) => {
       if (oversizedWorkspaceResult) throw new Error('The current workspace context is too large for the agent preview. Select fewer widgets or use the standard assistant mode.');
-      const request = (modeInstructions=options.modeInstructions) => waitForAssistantRequest(()=>geminiAssistant.agentTurn({provider:options.provider,model:options.model,messages:[...history],session_id:options.sessionId,mode_instructions:modeInstructions,enable_add_widget_tool:enableNotesOnlyTool,enable_safe_workspace_action_tool:!!options.enableSafeWorkspaceActionTool,enable_assistant_memory_tool:!!options.enableAssistantMemoryTool},signal),signal);
+      const request = (modeInstructions=options.modeInstructions) => waitForAssistantRequest(()=>geminiAssistant.agentTurn({provider:options.provider,model:options.model,messages:[...history],session_id:options.sessionId,image:currentImage,mode_instructions:modeInstructions,enable_add_widget_tool:enableNotesOnlyTool,enable_safe_workspace_action_tool:!!options.enableSafeWorkspaceActionTool,enable_assistant_memory_tool:!!options.enableAssistantMemoryTool},signal),signal);
       try {
         const turn=await request();
         if(turn.kind!=='final'||!options.organizeFiles||!options.enableSafeWorkspaceActionTool)return turn;
@@ -182,6 +183,7 @@ export async function runProviderAgent(options:{provider:AssistantProvider;model
       response:result.response,
       ...(result.response.intent==='clarification'&&result.response.reply.trim()?{
         answerClarification:async(answer:string,signal?:AbortSignal)=>{
+          currentImage=undefined;
           const history:ProviderAgentMessage[]=[...result.history,
             {role:'assistant',content:result.response.reply},
             {role:'user',content:answer}];

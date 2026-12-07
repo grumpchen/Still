@@ -92,9 +92,16 @@ pub fn body(mut wire: Value) -> Result<(AgentRequest, Value), String> {
         .as_str()
         .ok_or("Could not prepare ChatGPT agent instructions.")?;
     let mut input = Vec::new();
-    for (message, reasoning) in request.messages.iter().zip(context) {
+    let image_index = request.messages.iter().rposition(|message| matches!(message, AgentMessage::User { .. }));
+    for (index, (message, reasoning)) in request.messages.iter().zip(context).enumerate() {
         match message {
-            AgentMessage::User { content } => input.push(json!({"role":"user","content":content})),
+            AgentMessage::User { content } => {
+                if let Some(image) = request.image.as_ref().filter(|_| Some(index) == image_index) {
+                    input.push(json!({"role":"user","content":[{"type":"input_text","text":content},{"type":"input_image","image_url":format!("data:image/jpeg;base64,{image}"),"detail":"high"}]}));
+                } else {
+                    input.push(json!({"role":"user","content":content}));
+                }
+            },
             AgentMessage::Assistant {
                 content,
                 tool_calls,
@@ -373,6 +380,14 @@ fn parse_turn(response: Value, request: &AgentRequest) -> Result<Value, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_request_carries_the_selected_screenshot() {
+        let (_, payload) = body(json!({"provider":"openai","model":"gpt-6.1-sol","image":"/9j/AA==",
+            "messages":[{"role":"user","content":"Look at this"}]})).unwrap();
+        assert_eq!(payload["input"][0]["content"][1]["type"], "input_image");
+        assert_eq!(payload["input"][0]["content"][1]["image_url"], "data:image/jpeg;base64,/9j/AA==");
+    }
 
     #[test]
     fn sends_plan_request_with_namespaced_tools_and_no_server_history() {
