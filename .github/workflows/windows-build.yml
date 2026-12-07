@@ -5,6 +5,7 @@ on:
     branches:
       - agent/codex/still-workbench
       - agent/codex/workbench-feedback
+      - agent/codex/tauri-updater
       - agent/luna/**
     paths:
       - still-desktop/src/**
