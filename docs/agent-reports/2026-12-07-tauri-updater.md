@@ -14,12 +14,13 @@
 - `still-desktop/src/UpdaterNotice.tsx`
 - `still-desktop/src/main.tsx`
 - `still-desktop/package.json` and `still-desktop/pnpm-lock.yaml`
-- `still-desktop/src-tauri/Cargo.toml`
+- `still-desktop/src-tauri/Cargo.toml` and `still-desktop/src-tauri/Cargo.lock`
 - `still-desktop/src-tauri/tauri.conf.json`
 - `still-desktop/src-tauri/capabilities/main.json`
 - `still-desktop/src-tauri/src/main.rs`
 - `.github/workflows/windows-build.yml`
 - `.github/workflows/windows-release.yml`
+- `still-desktop/README.md` and `still-desktop/docs/updater.md`
 
 ## Checks
 - Hosted TypeScript check passed.
