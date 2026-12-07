@@ -127,6 +127,8 @@ test('inspection is read-only and omits note bodies and local paths',async()=>{
   const result=await registry.tools.inspect_workspace({});
   assert.equal(result.status,'succeeded');
   assert.equal(result.mutation,'none');
+  const {widgetCatalog}=await import('../src/domain/widgetCatalog.ts');
+  assert.equal(result.result.widgetTypes.find(type=>type.id==='files').description,widgetCatalog.files.description);
   const json=JSON.stringify(result.result);
   assert.match(json,/Chemistry/);
   assert.match(json,/Draft/);

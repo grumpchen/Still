@@ -1,7 +1,7 @@
 import test,{afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialState,createWorkspace,createWidget} from '../src/domain/workspaces.ts';
-import {configureCollectionOperationHost} from '../src/platform/collectionOperations.ts';
+import {configureCollectionOperationHost,executeCollectionOperation} from '../src/platform/collectionOperations.ts';
 import {localFiles} from '../src/platform/files.ts';
 import {createWorkbenchService} from '../src/platform/workbenchOperations.ts';
 
@@ -163,6 +163,9 @@ test('file.createFolder writes only to the selected current Files view and check
   const [created]=await service.executeWorkbenchActions([action],prompt,target);
   assert.deepEqual(requests,[{widgetId:files.id,path:'Course/Week 3',action:{type:'createFolder'}}]);
   assert.equal(created.status,'succeeded');assert.equal(created.changed,true);assert.match(created.summary,/Created Course\/Week 3/);
+  const manual=await executeCollectionOperation({type:'file.createFolder',widgetId:files.id,parentPath:'Course',name:'Week 3'},{source:'manual'});
+  assert.equal(manual.status,'succeeded');
+  assert.deepEqual(requests[1],requests[0],'manual and assistant creation use the same native request');
   nativeOutcome='failed';
   const [failed]=await service.executeWorkbenchActions([action],prompt,target);
   assert.equal(failed.status,'failed');assert.match(failed.summary,/already exists/);

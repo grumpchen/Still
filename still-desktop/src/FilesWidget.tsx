@@ -88,9 +88,8 @@ function FolderWidget({widget,update,notify,workspaceActive=true,workspaceWidget
   if(!name||/[<>:"/\\|?*\u0000-\u001f]/.test(name)||/[ .]$/.test(name)||name==='.'||name==='..'){setError(zh?'请输入有效文件夹名称。':'Enter a valid folder name.');return}
   setBusy(true);setError('');
   try{
-   const path=folder.location?folder.location+'/'+name:name;
-   const result=await localFiles.manageResource(widget.id,path,{type:'createFolder'});
-   if(result.action!=='createFolder'||result.destinationPath!==path)throw new Error('Could not confirm folder creation. Refresh the folder before retrying.');
+   const result=await executeCollectionOperation({type:'file.createFolder',widgetId:widget.id,parentPath:folder.location,name},{source:'manual'});
+   if(result.status!=='succeeded')throw new Error(result.summary);
    setNewFolderName(null);
    const listing=await localFiles.list(widget.id,folder.location);
    if(active.current)setFolder(listing);

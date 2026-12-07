@@ -1,4 +1,5 @@
 import {widgetNames} from './assistant.ts';
+import {widgetCatalog} from './widgetCatalog.ts';
 import type { AgentToolExecution, AgentToolHandler } from './agentLoop.ts';
 import type { AssistantAction, AssistantTrayItem, AssistantWorkspaceChoice } from './assistant.ts';
 import { widgetTypes, widgetTagColors, type WidgetType, type Workspace } from './workspaces.ts';
@@ -14,7 +15,7 @@ export type StillToolSnapshot = {
 };
 
 export type StillWorkspaceInspection = {
-  widgetTypes: Array<{id:WidgetType; names:string[]}>;
+  widgetTypes: Array<{id:WidgetType; names:string[]; description:string}>;
   revision: string;
   activeWorkspace: { id: string; name: string; fixedCanvas: boolean };
   workspaces: AssistantWorkspaceChoice[];
@@ -292,7 +293,7 @@ function inspect(snapshot: StillToolSnapshot, selectedIds: readonly string[] = [
     ...(widget.type === 'calendar' ? {calendarEvents:widget.calendarEvents.slice(0,80).map(({id,date,title,time,category})=>({id,date,title,time,category}))} : {}),
   }));
   return {
-    widgetTypes: widgetTypes.map(id=>({id,names:[...new Set(widgetNames(id))]})),
+    widgetTypes: widgetTypes.map(id=>({id,names:[...new Set(widgetNames(id))],description:widgetCatalog[id].description})),
     revision: snapshot.revision,
     activeWorkspace: {
       id: snapshot.workspace.id,
