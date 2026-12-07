@@ -8,3 +8,8 @@ export function isClearAllFavoriteItemsCommand(prompt:string):boolean{
  const requestsAll=/\b(?:all|every|everything)\b|全部|所有|所有的/i.test(text);
  return mentionsFavorites&&removes&&requestsAll;
 }
+
+/** The Favorites collection contains app shortcuts; widget types are stored separately. */
+export function withoutFavoriteAppShortcuts<T extends {type:string}>(items:T[]):T[]{
+ return items.filter(item=>item.type!=='apps');
+}

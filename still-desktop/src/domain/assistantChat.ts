@@ -6,7 +6,7 @@ const SAVED_CHAT_CHARACTER_LIMIT=200_000;
 
 function checkedMessages(value:unknown):ChatMessage[]{
  if(!Array.isArray(value))return [];
- const valid=value.flatMap(item=>item&&typeof item==='object'&&(item.role==='user'||item.role==='model')&&typeof item.text==='string'?[{role:item.role,text:item.text.slice(0,12_000)} as ChatMessage]:[]).slice(-SAVED_CHAT_MESSAGE_LIMIT);
+ const valid=value.flatMap(item=>item&&typeof item==='object'&&(item.role==='user'||item.role==='model')&&typeof item.text==='string'?[{role:item.role,text:item.text.slice(0,12_000),...(item.role==='model'&&(item.kind==='status'||item.kind==='receipt')?{kind:item.kind}:{})} as ChatMessage]:[]).slice(-SAVED_CHAT_MESSAGE_LIMIT);
  let total=0;
  const kept:ChatMessage[]=[];
  for(const message of [...valid].reverse()){

@@ -2,6 +2,7 @@
 export const widgetCatalog = {
   group: {name:'Group', icon:'group', description:'Named tray collections · reusable widget types and course links', width:400, height:360, minWidth:344, minHeight:240},
   desmos: {name:'Calculator', icon:'desmos', description:'Live Desmos scientific calculator', width:440, height:490, minWidth:280, minHeight:300},
+  fx570: {name:'fx-570 Calculator', icon:'desmos', description:'Offline fx-570ES-style scientific calculator', width:360, height:520, minWidth:280, minHeight:390},
   notes: {name:'Notes', icon:'notes', description:'Independent notes, saved locally', width:400, height:340, minWidth:240, minHeight:180},
   flashcards: {name:'Flashcards', icon:'study', description:'Review saved cards and generate decks from Notes with AI', width:380, height:400, minWidth:280, minHeight:280},
   focus: {name:'Focus', icon:'focus', description:'A timer for your next study session', width:360, height:430, minWidth:280, minHeight:330},

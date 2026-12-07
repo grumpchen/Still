@@ -200,6 +200,27 @@ export function createWorkspace(name: string, types: WidgetType[],role:Workspace
   if(role==='library')for(const widget of widgets)if(widget.type==='files'){widget.title='Downloads Inbox';widget.folderKey='still-downloads-inbox'}
   return { id: crypto.randomUUID(), name: workspaceName(name), widgets, groups, layout:'canvas',role };
 }
+/** Pick an unused browser-style tab name, for example "Workspace", "Workspace 2". */
+export function nextWorkspaceTabName(workspaces: ReadonlyArray<Pick<Workspace,'name'>>, base='Workspace'): string {
+  const clean=base.trim()||'Workspace';
+  const used=new Set(workspaces.map(workspace=>workspace.name.trim().toLocaleLowerCase()));
+  if(!used.has(clean.toLocaleLowerCase()))return clean;
+  let suffix=2;
+  while(used.has(`${clean} ${suffix}`.toLocaleLowerCase()))suffix+=1;
+  return `${clean} ${suffix}`;
+}
+/** Move a tab to a visible strip position, keeping the dashboard out of the tab strip. */
+export function moveWorkspaceTabToIndex<T extends {id:string;role:string}>(items:readonly T[],sourceId:string,index:number):T[] {
+  const tabs=items.filter(item=>item.role!=='dashboard');
+  const sourceIndex=tabs.findIndex(item=>item.id===sourceId);
+  if(sourceIndex<0)return [...items];
+  const reordered=[...tabs];
+  const [moved]=reordered.splice(sourceIndex,1);
+  reordered.splice(Math.max(0,Math.min(index,reordered.length)),0,moved);
+  if(reordered.every((item,position)=>item.id===tabs[position].id))return [...items];
+  let cursor=0;
+  return items.map(item=>item.role==='dashboard'?item:reordered[cursor++]);
+}
 export function duplicateWorkspace(original: Workspace, name: string): Workspace {
   const target=createWorkspace(name,[]);
   return cloneGlobalWorkspaceLayout(original,target,'replace');

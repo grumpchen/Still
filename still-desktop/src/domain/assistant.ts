@@ -11,7 +11,7 @@ import {shortcutError,shortcutsError,type Shortcut,type WorkspaceShortcuts} from
 import {parseWorkbenchActions,validateWorkbenchActionBatch,type WorkbenchAction} from './workbenchActions.ts';
 
 export type AssistantProvider = 'gemini' | 'openai' | 'opencode' | 'deepseek' | 'chatgpt';
-export type ChatMessage = {role:'user'|'model'; text:string};
+export type ChatMessage = {role:'user'|'model'; text:string; kind?:'status'|'receipt'; needsWording?:boolean};
 export function resolveAcceptedNotesOffer(prompt:string,messages:ChatMessage[]):{action:AssistantAction;intent:string}|null{
   if(!/^(?:yes|yeah|yep|sure|ok|okay|please|do it|go ahead|yes please)[.!?]*$/i.test(prompt.trim()))return null;
   const previousAssistant=messages.at(-1);
@@ -74,15 +74,16 @@ export function assistantKeyError(reason:unknown):string {
   return detail.trim()||'Could not verify the API key.';
 }
 /** Resolve an in-chat confirmation in place so the provider history remains user/model alternating. */
-export function settleAssistantConfirmation(messages:ChatMessage[],text:string):ChatMessage[]{
+export function settleAssistantConfirmation(messages:ChatMessage[],text:string,kind:NonNullable<ChatMessage['kind']>='status'):ChatMessage[]{
   const last=messages.length-1;
-  if(last<0||messages[last].role!=='model')return [...messages,{role:'model',text}];
-  const next=[...messages];next[last]={...next[last],text};return next;
+  const receipt:ChatMessage={role:'model',text,kind,needsWording:true};
+  if(last<0||messages[last].role!=='model'||!messages[last].needsWording)return [...messages,receipt];
+  return [...messages.slice(0,last),receipt];
 }
 /** Keep complete user/assistant turns within the transport's UTF-8 budget. */
 export function prepareAssistantHistory(messages:ChatMessage[]):ChatMessage[]{
   const encoder=new TextEncoder(),recent:ChatMessage[]=[];
-  for(const message of messages.slice(-HISTORY_LIMIT)){
+  for(const message of messages.filter(message=>!message.needsWording).slice(-HISTORY_LIMIT)){
     const text=message.text.trim()?message.text:message.role==='model'?'No response was recorded for the previous message.':'No message text was recorded.';
     const previous=recent.at(-1);
     if(previous?.role===message.role)previous.text+='\n\n'+text;
@@ -170,7 +171,7 @@ export function layoutFingerprint(workspace:Workspace):string {
 }
 export function layoutContext(workspace:Workspace,width:number,height:number) {
   return {canvas:{width,height,padding:20},widgets:workspace.widgets.map(w=>({
-    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,linkedWidgetOffset:w.linkedWidgetOffset??0,
+    id:w.id,title:widgetLabel(w),type:w.type,tagColor:w.tagColor??null,placement:w.placement,minimized:w.minimized,locked:!!(w.lockPluginEnabled&&w.locked),linkedWidgetId:w.linkedWidgetId??null,linkedWidgetSide:w.linkedWidgetSide??null,linkedWidgetOffset:w.linkedWidgetOffset??0,
     minimumWidth:Math.max(widgetCatalog[w.type].minWidth,w.appPanelOpen?w.appMinWidth??0:0),
     minimumHeight:Math.max(widgetCatalog[w.type].minHeight,w.appPanelOpen?w.appMinHeight??0:0),
   }))};
@@ -270,17 +271,14 @@ export function parseAssistantReply(value:unknown):AssistantReply {
   if(calendarProposals.length&&(items.length||actions.length))throw new Error('The AI mixed calendar event proposals with workspace changes. Nothing was changed. Try again.');
   if(actions.filter(action=>action.type==='add_widget'||action.type==='open_saved').reduce((total,action)=>total+action.ids.length,0)>MAX_ASSISTANT_BATCH)throw new Error('The AI returned too many widget actions. Nothing was changed. Try a smaller request.');
   if(actions.filter(action=>action.type==='edit_widget'||action.type==='set_widget_plugin'||action.type==='set_sidebar_plugin').reduce((total,action)=>total+action.ids.length,0)>MAX_ASSISTANT_BATCH)throw new Error('The AI returned too many workspace changes. Nothing was changed. Try a smaller request.');
-  const conflictingLegacyProposal=!intent&&items.length>0&&actions.length>0;
-  const safeIntent:AssistantResponseIntent|undefined=conflictingLegacyProposal?'clarification':intent;
+  if(!intent&&items.length&&actions.length)throw new Error('The AI returned conflicting workspace proposals. Nothing was changed.');
+  const safeIntent=intent;
   const safeLayout=safeIntent==='chat'||safeIntent==='clarification'||safeIntent==='workspace_action'?[]:items;
   const safeActions=safeIntent==='chat'||safeIntent==='clarification'||safeIntent==='layout'?[]:actions;
-  if(!reply.trim()&&!safeActions.length&&!safeLayout.length&&!workbenchActions.length&&!calendarProposals.length&&!libraryProposal)throw new Error('The AI returned no reply. Try again.');
-  const normalizedReply=conflictingLegacyProposal
-    ?'I received conflicting workspace suggestions, so I did not change anything. What would you like me to do?'
-    :reply.trim()?reply:libraryProposal?'Review the proposed Library changes before applying them.':workbenchActions.length?'formā will report the outcome of the requested change.':safeActions.length?'Workspace actions requested.':calendarProposals.length?'Review the proposed calendar events before adding them.':'Workspace layout proposal.';
+  if(!reply.trim()&&!safeActions.length&&!safeLayout.length&&!workbenchActions.length&&!fileProposals.length&&!calendarProposals.length&&!libraryProposal)throw new Error('The AI returned no reply. Try again.');
    const safeFileProposals=safeIntent==='clarification'?[]:fileProposals;
    const safeCalendarProposals=safeIntent==='clarification'?[]:calendarProposals;
-   return {...(safeIntent?{intent:safeIntent}:{}),...(libraryProposal&&safeIntent!=='clarification'?{libraryProposal}:{}),reply:normalizedReply,layout:safeLayout,actions:safeActions,...(workbenchActions.length?{workbenchActions}:{}),...(safeFileProposals.length?{fileProposals:safeFileProposals}:{}),...(safeCalendarProposals.length?{calendarProposals:safeCalendarProposals}:{})};
+   return {...(safeIntent?{intent:safeIntent}:{}),...(libraryProposal&&safeIntent!=='clarification'?{libraryProposal}:{}),reply:reply.trim(),layout:safeLayout,actions:safeActions,...(workbenchActions.length?{workbenchActions}:{}),...(safeFileProposals.length?{fileProposals:safeFileProposals}:{}),...(safeCalendarProposals.length?{calendarProposals:safeCalendarProposals}:{})};
 }
 /** Structural validation only: snapshot binding and native authorization remain mandatory at review/apply. */
 export function checkedAssistantLibraryProposal(value:unknown):AssistantLibraryProposal{
@@ -362,7 +360,7 @@ const assistantSettings:Record<string,string[]>={
   theme:['light','dark'],density:['comfortable','compact'],background:['solid','dots','transparent'],appearance:['minimal','liquid-glass'],canvasFrameRate:['30','60','display'],followWidgetToWorkspace:['on','off'],autoOpenCourseEnvironments:['on','off'],locale:['en','zh-CN'],
   glassOpacity:Array.from({length:46},(_,index)=>String(index+45)),glassBackgroundEffect:['wave-wallpaper','light-wallpaper'],
   appShutdownBehavior:['minimize','close','leaveOpen'],launchAtSignIn:['on','off'],closeAppOnWidgetClose:['on','off'],saveAppShortcutsOnAttach:['on','off'],showAppAttachAction:['on','off'],showAppDetachAction:['on','off'],showAppSaveAction:['on','off'],showWidgetExportPngAction:['on','off'],passThroughTransparentBackground:['on','off'],enableWholeWindowClickThrough:['on','off'],
-  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],
+  widgetRelaunchMode:['automatic','manual'],widgetRelaunchPluginStatus:['enabled','disabled','removed'],screenshotPluginMode:['global','tag-colors','off'],clockPluginMode:['global','tag-colors','off'],assistantFastExecutionEnabled:['on','off'],
   ...Object.fromEntries(widgetTagColors.flatMap(color=>[[`widgetRelaunchColor-${color}`,['follow','automatic','manual']],[`screenshotPluginColor-${color}`,['on','off']],[`screenshotPluginOverride-${color}`,['follow','on','off']],[`clockPluginColor-${color}`,['on','off']],[`clockPluginOverride-${color}`,['follow','on','off']]])),
 };
 function isSupportedSettingValue(key:string,value:unknown):value is string{return Object.hasOwn(assistantSettings,key)&&typeof value==='string'&&assistantSettings[key].includes(value)}
@@ -372,7 +370,7 @@ function isQuestionOrExplanation(text:string):boolean{
 }
 export function assistantRemovedControlReply(text:string):string|null{
   if(isQuestionOrExplanation(text))return null;
-  return /\b(?:enable|disable|show|hide|turn on|turn off)\b[\s\S]{0,40}\b(?:relaunch|reopen)\s+button\b/i.test(text)?'The widget reopen button has been removed, so there is no setting for it to change.':null;
+  return /\b(?:enable|disable|show|hide|turn on|turn off)\b[\s\S]{0,40}\b(?:relaunch|reopen)\s+button\b/i.test(text)?'The app no longer exposes a widget reopen button setting.':null;
 }
 const TIMER_DURATION=/\b(\d+(?:\.\d+)?)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b/i;
 export function extractAssistantTimerSeconds(text:string):number|null{
@@ -414,8 +412,8 @@ export function assistantTimerControlClarification(text:string,workspace:Workspa
   const operation=actions.includes('control_timer')?requestedTimerOperation(text):actions.length===1&&actions[0]==='set_timer'?'start':null;
   if(!operation)return null;
   const candidates=assistantTimerTargets(text,workspace,selectedWidgetIds);
-  if(!candidates.length&&(operation!=='start'||selectedWidgetIds.length||/\bfocus\b/i.test(text)))return 'I couldn’t find the requested timer in this workspace. Choose a Focus widget or a widget with the Clock timer enabled.';
-  if(candidates.length>1)return `Which timer should I ${operation}? I found ${candidates.slice(0,8).map(widgetLabel).join(', ')}. Please choose one; I control one timer at a time.`;
+  if(!candidates.length&&(operation!=='start'||selectedWidgetIds.length||/\bfocus\b/i.test(text)))return 'Missing: timer target. Eligible targets: Focus widgets and widgets with the Clock timer enabled.';
+  if(candidates.length>1)return `Timer operation: ${operation}. Missing: one timer target. Candidates: ${candidates.slice(0,8).map(widgetLabel).join(', ')}`;
   return null;
 }
 function isNotesStyleRequest(text:string):boolean{
@@ -448,20 +446,20 @@ function notesStyleTargets(text:string,workspace:Workspace,selectedWidgetIds:str
 export function assistantNoteStyleClarification(text:string,workspace:Workspace,selectedWidgetIds:string[]=[]):string|null{
   if(!isNotesStyleRequest(text))return null;
   const targets=notesStyleTargets(text,workspace,selectedWidgetIds);
-  if(!targets.length)return 'There is no Notes widget in this workspace to format. Add a Notes widget first.';
-  if(targets.length>1)return `Which Notes widget should I format? I found ${targets.slice(0,8).map(widgetLabel).join(', ')}. Please choose one.`;
-  if(!requestedNotesStyle(text,targets[0]))return 'Which font or text size should I use? Choose Sans serif, Serif, or Monospace, or a text size of 12, 14, 16, 18, 20, 24, or 28px.';
+  if(!targets.length)return 'Unavailable: no Notes widget to format in the active workspace.';
+  if(targets.length>1)return `Missing: Notes widget target for formatting. Candidates: ${targets.slice(0,8).map(widgetLabel).join(', ')}`;
+  if(!requestedNotesStyle(text,targets[0]))return 'Missing: note font or size. Supported fonts: sans serif, serif, monospace. Supported sizes in pixels: 12, 14, 16, 18, 20, 24, 28.';
   return null;
 }
 export function assistantNoteTagClarification(text:string,workspace:Workspace,selectedWidgetIds:string[]=[]):string|null{
   if(!isNotesTagRequest(text))return null;
   const notes=workspace.widgets.filter(widget=>widget.type==='notes'),named=notes.filter(widget=>widget.title.trim()&&text.toLocaleLowerCase().includes(widget.title.trim().toLocaleLowerCase())),selected=notes.filter(widget=>selectedWidgetIds.includes(widget.id)),targets=named.length?named:selected.length?selected:notes;
-  if(!targets.length)return 'There is no Notes widget in this workspace yet. Add one first, then I can tag its note.';
-  if(targets.length!==1)return `Which Notes widget should I tag? I found ${targets.slice(0,8).map(widgetLabel).join(', ')}.`;
+  if(!targets.length)return 'Unavailable: no Notes widget in the active workspace to tag.';
+  if(targets.length!==1)return `Missing: Notes widget target for tagging. Candidates: ${targets.slice(0,8).map(widgetLabel).join(', ')}`;
   const docs=targets[0].noteDocuments,matching=docs.filter(document=>document.title.trim()&&text.toLocaleLowerCase().includes(document.title.trim().toLocaleLowerCase()));
-  if(matching.length>1)return `Which note should I tag in ${widgetLabel(targets[0])}? I found more than one match.`;
-  if(!docs.length)return `There are no note documents in ${widgetLabel(targets[0])} to tag.`;
-  if(!matching.length&&docs.length>1&&!/\b(?:this|current|active)\s+note\b/i.test(text))return `Which note in ${widgetLabel(targets[0])} should I tag? Open notes: ${docs.map(document=>document.title||'Untitled note').slice(0,8).join(', ')}.`;
+  if(matching.length>1)return `Missing: one note document to tag in ${widgetLabel(targets[0])}; multiple matches.`;
+  if(!docs.length)return `Unavailable: no note documents to tag in ${widgetLabel(targets[0])}.`;
+  if(!matching.length&&docs.length>1&&!/\b(?:this|current|active)\s+note\b/i.test(text))return `Missing: note document to tag in ${widgetLabel(targets[0])}. Open notes: ${docs.map(document=>document.title||'Untitled note').slice(0,8).join(', ')}.`;
   return null;
 }
 export function resolveAssistantSetting(text:string):{key:string;value:string}|null{
@@ -474,6 +472,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
     [/\b(?:set|change)\s+(?:the\s+)?(?:motion|frame)\s+rate\s+(?:to\s+)?(30|60|display refresh|smoothest)(?:\s*fps)?\b/i,'canvasFrameRate',value=>value==='30'||value==='60'?value:'display'],
     [/\b(?:set|change)\s+(?:the\s+)?language\s+(?:to\s+)?(english|simplified chinese|chinese)\b/i,'locale',value=>/^english$/i.test(value)?'en':'zh-CN'],
     [/\b(?:turn|switch)\s+(?:the\s+)?(?:follow widget to workspace|workspace following)\s+(on|off)\b/i,'followWidgetToWorkspace',value=>value.toLowerCase()],
+    [/\b(?:turn|switch)\s+(?:the\s+)?(?:global\s+)?(?:ai command\s+)?(?:fast|quick) execution\s+(on|off)\b/i,'assistantFastExecutionEnabled',value=>value.toLowerCase()],
     [/\b(?:set|change)\s+(?:the\s+)?(?:(?:liquid\s+)?glass\s+)?opacity\s+(?:to\s+)?(\d{2})\s*%?\b/i,'glassOpacity',value=>value],
     [/\b(?:set|change)\s+(?:the\s+)?background\s+(?:effect\s+)?(?:to\s+)?(light|dark)\s+wallpaper\b/i,'glassBackgroundEffect',value=>/light/i.test(value)?'light-wallpaper':'wave-wallpaper'],
     [/\b(?:set|change)\s+(?:the\s+)?(?:when still closes|still closing|attached app close behavior)\s+(?:to\s+)?(minimize(?: attached apps)?|close(?: attached apps)?|leave(?: attached apps)? open)\b/i,'appShutdownBehavior',value=>/^minimize/i.test(value)?'minimize':/^close/i.test(value)?'close':'leaveOpen'],
@@ -492,6 +491,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(toggle){const verb=toggle[1].toLowerCase(),label=toggle[2].toLowerCase().replace(/\s+/g,' ').trim(),value=verb==='on'||verb==='enable'?'on':'off';let key:string|null=null;
     if(/^(?:automatic course environments|automatic(?:ally)? open(?:ing)? (?:linked )?course environments)$/.test(label))key='autoOpenCourseEnvironments';
     else if(/\b(?:launch|start|open) still\b[\s\S]*\bsign[- ]?in\b|\b(?:launch|start|open) at (?:windows )?sign[- ]?in\b|^still (?:at|when) (?:windows )?sign[- ]?in\b/.test(label))key='launchAtSignIn';
+    else if(/(?:global )?(?:ai command )?(?:fast|quick) execution/.test(label))key='assistantFastExecutionEnabled';
     else if(/save (?:app )?shortcut on attach/.test(label))key='saveAppShortcutsOnAttach';
     else if(/attach button/.test(label))key='showAppAttachAction';else if(/detach button/.test(label))key='showAppDetachAction';else if(/save(?: to tray)? button/.test(label))key='showAppSaveAction';else if(/export(?: png)? button/.test(label))key='showWidgetExportPngAction';
     else if(/transparent (?:background )?clicks?/.test(label))key='passThroughTransparentBackground';else if(/whole window click through/.test(label))key='enableWholeWindowClickThrough';
@@ -507,7 +507,7 @@ export function resolveAssistantSetting(text:string):{key:string;value:string}|n
   if(pluginColor){const key=`${pluginColor[3].toLowerCase()==='clock'?'clockPluginColor':'screenshotPluginColor'}-${pluginColor[2].toLowerCase()}`,value=pluginColor[1].toLowerCase();return{key,value}}
   return null;
 }
-function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in)\b/i.test(text)}
+function isAssistantSettingRequest(text:string):boolean{return !!resolveAssistantSetting(text)||/\b(?:set|change|switch|turn on|turn off|enable|disable|remove|close|minimize|leave|launch|start|open)\b[\s\S]{0,90}\b(?:theme|colour mode|color mode|appearance|background|opacity|glass|spacing|density|motion rate|frame rate|language|follow widget to workspace|relaunch|attached apps?|apps? widget|attach button|detach button|save button|relaunch button|export button|transparent clicks|click through|screenshot plugin|clock plugin|sign[- ]?in|global fast execution|quick execution)\b/i.test(text)}
 function assistantWorkspaceName(text:string):string|null{
   const match=text.match(/\b(?:workspace|space)\s+(?:named|called|to)\s+["'“]?([\s\S]+?)\s*["'”]?[.!?]*$/i);
   const name=match?.[1]?.split(/\s+(?:with|including)\b/i)[0]?.trim();
@@ -541,24 +541,24 @@ function resolveAssistantMove(text:string,workspace:Workspace,selectedWidgetIds:
 }
 export function assistantWorkspaceClarification(text:string,workspaces:AssistantWorkspaceChoice[]=[]):string|null{
   const requested=assistantActionRequest(text,[],workspaces);
-  if(requested.includes('create_workspace')&&!assistantWorkspaceName(text))return 'What would you like to name the new workspace? I will leave it unchanged until you tell me.';
-  if(requested.includes('switch_workspace')&&!resolveWorkspaceTarget(text,workspaces)){const names=workspaces.map(item=>item.name);const list=names.length?` Available workspaces: ${names.join(', ')}.`:'';return `Which workspace should I switch to? Tell me its name and I will leave the current workspace unchanged until I know the target.${list}`;}
+  if(requested.includes('create_workspace')&&!assistantWorkspaceName(text))return 'Missing: new workspace name.';
+  if(requested.includes('switch_workspace')&&!resolveWorkspaceTarget(text,workspaces)){const names=workspaces.map(item=>item.name);const list=names.length?` Available workspaces: ${names.join(', ')}.`:'';return `Missing: destination workspace name.${list}`;}
   return null;
 }
 export function assistantNoteDocumentClarification(text:string,workspace:Workspace,selectedWidgetIds:string[]=[]):string|null{
   const requested=assistantActionRequest(text),opensDocument=requested.includes('open_note_document'),closesDocument=requested.includes('close_note_document');
   if(!opensDocument&&!closesDocument&&!requested.includes('create_note_document'))return null;
   const notes=workspace.widgets.filter(widget=>widget.type==='notes');
-  if(!notes.length)return opensDocument?'There is no Notes widget in this workspace yet. Add one first, then I can open a note in it.':closesDocument?'There is no Notes widget in this workspace yet.':'There is no Notes widget in this workspace yet. Add one first, then I can create note files inside it.';
+  if(!notes.length)return opensDocument?'Unavailable: no Notes widget to open a document.':closesDocument?'Unavailable: no Notes widget in the active workspace.':'Unavailable: no Notes widget for the new note document.';
   const selected=notes.filter(widget=>selectedWidgetIds.includes(widget.id));
   const named=notes.filter(widget=>text.toLocaleLowerCase().includes(widgetLabel(widget).toLocaleLowerCase()));
   const targets=selected.length===1?selected:named.length===1?named:notes.length===1?notes:[];
-  if(closesDocument&&!targets.length)return 'Which Notes widget contains the note tab you want to close? I found '+notes.slice(0,8).map(widgetLabel).join(', ')+'.';
-  if(closesDocument){const documents=targets[0].noteDocuments,titleMatches=documents.filter(document=>document.title&&text.toLocaleLowerCase().includes(document.title.toLocaleLowerCase())),active=documents.find(document=>document.id===targets[0].activeNoteDocumentId)??documents[0],explicitCurrent=/\b(?:this|current|active)\s+(?:note|tab)\b/i.test(text);if(titleMatches.length>1)return 'I found multiple open notes matching that title in '+widgetLabel(targets[0])+'. Which one should I close?';if(titleMatches.length===1||explicitCurrent||documents.length===1)return null;if(!documents.length)return 'There are no open note tabs in '+widgetLabel(targets[0])+'.';return 'Which note tab should I close in '+widgetLabel(targets[0])+'? Open notes: '+documents.map(document=>document.title||'Untitled note').slice(0,8).join(', ')+'. '+(active?'You can say “close the current note” to close the selected tab.':'')}
-  if(!targets.length)return opensDocument?`Which Notes widget contains the note? I found ${notes.slice(0,8).map(widgetLabel).join(', ')}. You can also select one with @.`:`Which Notes widget should I put the new note file in? I found ${notes.slice(0,8).map(widgetLabel).join(', ')}. You can also select one with @.`;
-  if(opensDocument){const documents=targets[0].noteDocuments,titleMatches=documents.filter(document=>document.title&&text.toLocaleLowerCase().includes(document.title.toLocaleLowerCase())),namesSpecificNote=/\b(?:named|called|titled)\b/i.test(text)||/\b(?!the\b|this\b|that\b|a\b|my\b)[\w'’-]{2,60}\s+note\b/i.test(text);if(titleMatches.length>1)return `I found multiple notes matching that title in ${widgetLabel(targets[0])}. Which one should I open?`;if(titleMatches.length===1)return null;if(!documents.length)return `There are no open note documents in ${widgetLabel(targets[0])} yet.`;if(documents.length===1&&!namesSpecificNote)return null;return `Which note should I open in ${widgetLabel(targets[0])}? Open notes: ${documents.map(document=>document.title||'Untitled note').slice(0,8).join(', ')}.`}
+  if(closesDocument&&!targets.length)return 'Missing: Notes widget containing the tab to close. Candidates: '+notes.slice(0,8).map(widgetLabel).join(', ')+'.';
+  if(closesDocument){const documents=targets[0].noteDocuments,titleMatches=documents.filter(document=>document.title&&text.toLocaleLowerCase().includes(document.title.toLocaleLowerCase())),active=documents.find(document=>document.id===targets[0].activeNoteDocumentId)??documents[0],explicitCurrent=/\b(?:this|current|active)\s+(?:note|tab)\b/i.test(text);if(titleMatches.length>1)return 'Ambiguous note title in '+widgetLabel(targets[0])+'. Missing: one note tab to close.';if(titleMatches.length===1||explicitCurrent||documents.length===1)return null;if(!documents.length)return 'Unavailable: no open note tabs in '+widgetLabel(targets[0])+'.';return 'Missing: note tab to close in '+widgetLabel(targets[0])+'. Open notes: '+documents.map(document=>document.title||'Untitled note').slice(0,8).join(', ')+'. '+(active?'The user can refer to the active tab as the current note.':'')}
+  if(!targets.length)return opensDocument?`Missing: Notes widget containing the document. Candidates: ${notes.slice(0,8).map(widgetLabel).join(', ')}. @ selection supported.`:`Missing: Notes widget for the new note document. Candidates: ${notes.slice(0,8).map(widgetLabel).join(', ')}. @ selection supported.`;
+  if(opensDocument){const documents=targets[0].noteDocuments,titleMatches=documents.filter(document=>document.title&&text.toLocaleLowerCase().includes(document.title.toLocaleLowerCase())),namesSpecificNote=/\b(?:named|called|titled)\b/i.test(text)||/\b(?!the\b|this\b|that\b|a\b|my\b)[\w'’-]{2,60}\s+note\b/i.test(text);if(titleMatches.length>1)return `Ambiguous note title in ${widgetLabel(targets[0])}. Missing: one note document to open.`;if(titleMatches.length===1)return null;if(!documents.length)return `Unavailable: no open note documents in ${widgetLabel(targets[0])}.`;if(documents.length===1&&!namesSpecificNote)return null;return `Missing: note document to open in ${widgetLabel(targets[0])}. Open notes: ${documents.map(document=>document.title||'Untitled note').slice(0,8).join(', ')}.`}
   const amount=assistantRequestedItemCount(text)??1;
-  if(targets[0].noteDocuments.length+amount>NOTE_DOCUMENT_LIMIT)return `That Notes widget already has ${targets[0].noteDocuments.length} open documents. It supports up to ${NOTE_DOCUMENT_LIMIT}; close a tab before adding more.`;
+  if(targets[0].noteDocuments.length+amount>NOTE_DOCUMENT_LIMIT)return `Note document limit reached: ${targets[0].noteDocuments.length} open of ${NOTE_DOCUMENT_LIMIT} allowed. An open tab must be closed before adding more.`;
   return null;
 }
 const shortcutTargets:Record<string,typeof ASSISTANT_SHORTCUT_IDS[number]>={
@@ -584,7 +584,7 @@ function resolveAssistantShortcut(text:string):{id:typeof ASSISTANT_SHORTCUT_IDS
 }
 export function assistantShortcutClarification(text:string):string|null{
   if(!assistantActionRequest(text).includes('set_shortcut'))return null;
-  return resolveAssistantShortcut(text)?null:'Which formā shortcut should I change, and what key combination should it use? For example: “Set the shortcut for workspace 2 to Ctrl+Alt+K.” I will leave it unchanged until both are clear.';
+  return resolveAssistantShortcut(text)?null:'Missing: supported shortcut action and key combination.';
 }
 export function updateAssistantShortcut(shortcuts:WorkspaceShortcuts,id:string,value:Shortcut):WorkspaceShortcuts{
   if(!ASSISTANT_SHORTCUT_IDS.includes(id as typeof ASSISTANT_SHORTCUT_IDS[number])||shortcutError(value))throw new Error('Choose one supported shortcut and key combination. Nothing was changed.');
@@ -597,11 +597,11 @@ export function updateAssistantShortcut(shortcuts:WorkspaceShortcuts,id:string,v
 export function assistantMoveClarification(text:string,workspace:Workspace,selectedWidgetIds:string[],workspaces:AssistantWorkspaceChoice[]=[]):string|null{
   if(!assistantMoveRequested(text,workspaces))return null;
   const target=resolveAssistantMoveDestination(text,workspaces);
-  if(!target){const names=workspaces.filter(item=>item.id!==workspace.id).map(item=>item.name);return `Which workspace should I move it to?${names.length?` Available workspaces: ${names.join(', ')}.`:''} I will leave it where it is until you choose.`}
+  if(!target){const names=workspaces.filter(item=>item.id!==workspace.id).map(item=>item.name);return `Missing: destination workspace.${names.length?` Available workspaces: ${names.join(', ')}.`:''}`}
   const selected=workspace.widgets.filter(widget=>selectedWidgetIds.includes(widget.id)),types=widgetTypes.filter(type=>widgetNameMentioned(text,type)),named=workspace.widgets.filter(widget=>types.includes(widget.type)||text.toLocaleLowerCase().includes(widgetLabel(widget).toLocaleLowerCase())),candidates=/\b(?:all|every|each)\b/i.test(text)?workspace.widgets:named.length?named:selected;
-  if(target.id===workspace.id)return 'That widget is already in this workspace. Choose a different destination workspace.';
-  if(candidates.length===0)return `Which widget in ${workspace.name} should I move to ${target.name}? I will leave the workspace unchanged until you identify it.`;
-  if(candidates.length>1)return `Which widget should I move to ${target.name}? I found ${candidates.slice(0,8).map(widgetLabel).join(', ')}. Please choose one; I move one at a time.`;
+  if(target.id===workspace.id)return 'Invalid destination: widget already in that workspace. Missing: another destination workspace.';
+  if(candidates.length===0)return `Missing: widget to move from ${workspace.name} to ${target.name}.`;
+  if(candidates.length>1)return `Missing: one widget to move to ${target.name}. Candidates: ${candidates.slice(0,8).map(widgetLabel).join(', ')}`;
   return null;
 }
 function courseEnvironmentRequest(text:string):{title:string;destination:string|null}|null{
@@ -618,7 +618,7 @@ function resolveCourseEnvironment(text:string,workspace:Workspace,selectedIds:st
   return {type:'set_course_environment',ids:[courses[0].widget.id,courses[0].entry.id],enabled:request.destination!==null,...(request.destination!==null?{workspaceId:destinations[0].id}:{})};
 }
 export function assistantCourseEnvironmentClarification(text:string,workspace:Workspace,selectedIds:string[],workspaces:AssistantWorkspaceChoice[]):string|null{
-  return courseEnvironmentRequest(text)&&!resolveCourseEnvironment(text,workspace,selectedIds,workspaces)?'Which course and workspace should I use? Check the exact names and select a Timetable if more than one course matches.':null;
+  return courseEnvironmentRequest(text)&&!resolveCourseEnvironment(text,workspace,selectedIds,workspaces)?'Missing: exact course and destination workspace. A selected Timetable can disambiguate duplicate courses.':null;
 }
 function courseAutoOpenRequest(text:string):{title:string;enabled:boolean}|null{
   const prompt=text.trim().replace(/^@.{1,80}?\s+(?=(?:please|can you|could you|would you|enable|disable|turn on|turn off|switch on|switch off)\b)/i,'');
@@ -631,7 +631,7 @@ function resolveCourseAutoOpen(text:string,workspace:Workspace,selectedIds:strin
   return matches.length===1?{type:'set_course_auto_open',ids:[matches[0].widget.id,matches[0].entry.id],enabled:request.enabled}:null;
 }
 export function assistantCourseAutoOpenClarification(text:string,workspace:Workspace,selectedIds:string[]):string|null{
-  return courseAutoOpenRequest(text)&&!resolveCourseAutoOpen(text,workspace,selectedIds)?'Which linked course should I change? Use its exact name and select its Timetable if more than one matches.':null;
+  return courseAutoOpenRequest(text)&&!resolveCourseAutoOpen(text,workspace,selectedIds)?'Missing: exact linked course for auto-open. A selected Timetable can disambiguate duplicates.':null;
 }
 export function isFilesWidgetOpenCommand(text:string):boolean{
   return /^(?:(?:please|can you|could you|would you)\s+)*open\s+(?:(?:a|an)\s+(?:new\s+)?|new\s+)files(?:\s+(?:widget|card))?(?:\s+please)?[.!?]*$/i.test(text.trim());
@@ -723,11 +723,11 @@ function resolveWidgetLinkPair(prompt:string,workspace:Workspace,selectedWidgetI
 
 export function assistantLinkClarification(text:string,workspace:Workspace,selectedWidgetIds:string[]):string|null{
   const operation=isWidgetLinkRequest(text);if(!operation)return null;
-  if(operation==='link_widget')return resolveWidgetLinkPair(text,workspace,selectedWidgetIds)?null:'Which two widgets should I link? Select both with @ or name them; you can also say above, below, left, or right to choose their arrangement.';
+  if(operation==='link_widget')return resolveWidgetLinkPair(text,workspace,selectedWidgetIds)?null:'Missing: two widgets to link. Targets can be named or selected. Supported sides: above, below, left, right.';
   const selected=selectedWidgetIds.map(id=>workspace.widgets.find(widget=>widget.id===id)).filter((widget):widget is WidgetInstance=>!!widget),named=workspace.widgets.filter(widget=>widgetLabel(widget).trim()&&text.toLocaleLowerCase().includes(widgetLabel(widget).trim().toLocaleLowerCase()));
   if(selected.length===1||named.length===1)return null;
   if(selected.length===2||named.length===2)return null;
-  return 'Which linked widget or pair should I unlink? Select a widget with @ or name it.';
+  return 'Missing: linked widget or pair to unlink.';
 }
 
 export function assistantActionRequest(text:string,savedTrayItems:AssistantTrayItem[]=[],workspaces:AssistantWorkspaceChoice[]=[]):AssistantActionType[]{
@@ -787,14 +787,14 @@ export function assistantCreationClarification(text:string):string|null{
   if(quantity!==null||!connector){
     if(types.includes('notes')&&types.includes('files')&&!connector&&/\bnotes?\s+files?\b/i.test(text)){
       const countLabel=assistantRequestedItemCountPhrase(text)??String(quantity??'several');
-      return 'Do you mean '+countLabel+' separate note documents in one Notes widget, or '+countLabel+' separate Notes widgets? I will not change anything until you confirm.';
+      return 'Ambiguous creation of '+countLabel+' items: note documents in one Notes widget, or separate Notes widgets.';
     }
     if(types.includes('notes')&&types.includes('files')){
       const count=quantity??1;
       const plural=count===1?'':'s';
-      return 'Do you mean '+count+' Notes widget'+plural+', or '+count+' Files widget'+plural+'? I will not change anything until you confirm.';
+      return 'Ambiguous creation of '+count+' items: Notes widget'+plural+' or Files widget'+plural+'.';
     }
-    return 'I found more than one possible widget type ('+typeList+'). Which one should I add, and how many? I will not change anything until you confirm.';
+    return 'Missing: widget type and quantity. Possible types: '+typeList+'.';
   }
   return null;
 }
@@ -810,8 +810,8 @@ export function assistantEditClarification(text:string):string|null{
   const likelyCreation=assistantActionRequest(prompt).includes('add_widget')&&!vague;
   if((changeDetails||concreteOperation)&&!vague||likelyCreation)return null;
   const target=widgetTypes.find(type=>widgetNameMentioned(prompt,type));
-  if(target==='timetable')return 'Sure—what should I change in the timetable? Tell me which class or event and the new details.';
-  if(target==='notes')return 'Sure—what should I change in the note: its title, formatting, or text?';
+  if(target==='timetable')return 'Missing: timetable change details, including class or event if applicable.';
+  if(target==='notes')return 'Missing: note change details. Editable fields: title, formatting, text.';
   return null;
 }
 export function assistantReplyNeedsClarification(reply:string):boolean{
@@ -836,11 +836,40 @@ function assistantResizeTargets(text:string,workspace:Workspace,selectedIds:stri
 }
 export function assistantResizeClarification(text:string,workspace:Workspace,selectedIds:string[]):string|null{
   if(!assistantResizeRequested(text))return null;
-  return assistantResizeTargets(text,workspace,selectedIds).length===1?null:'Which expanded widget should I resize? Name or select one widget.';
+  return assistantResizeTargets(text,workspace,selectedIds).length===1?null:'Missing: one expanded widget to resize.';
+}
+type LayoutSide='left'|'right'|'top'|'bottom';
+/** Capture explicitly named canvas sides so a proposal can be checked against the request. */
+export function assistantNamedLayoutSides(text:string,workspace:Workspace):{id:string;side:LayoutSide}[]{
+  const clauses=text.toLocaleLowerCase().split(/[,;.!?。！？；，]|\band\b/u);
+  const widgets=workspace.widgets.filter(widget=>!widget.minimized);
+  return widgets.flatMap(widget=>{
+    const label=widgetLabel(widget).toLocaleLowerCase();
+    if(widgets.filter(other=>widgetLabel(other).toLocaleLowerCase()===label).length!==1)return [];
+    for(const clause of clauses){
+      const index=clause.indexOf(label);
+      if(index<0)continue;
+      const side=clause.slice(index+label.length).match(/^\s*(?:on|at|to)\s+(?:the\s+)?(left|right|top|bottom)(?:\s+side)?\s*(?:of\s+(?:the\s+)?(?:canvas|workspace))?\s*$/)?.[1] as LayoutSide|undefined;
+      if(side)return [{id:widget.id,side}];
+    }
+    return [];
+  });
+}
+function validateNamedLayoutSides(text:string,workspace:Workspace,items:LayoutItem[]){
+  const sides=assistantNamedLayoutSides(text,workspace);
+  const positions=(side:LayoutSide)=>sides.filter(item=>item.side===side).flatMap(({id})=>items.filter(item=>item.id===id));
+  for(const [before,after,center] of [
+    ['left','right',(item:LayoutItem)=>item.x+item.width/2],
+    ['top','bottom',(item:LayoutItem)=>item.y+item.height/2],
+  ] as const){
+    if(positions(before).some(a=>positions(after).some(b=>center(a)>=center(b))))
+      throw new Error(`The proposed widget positions do not match the requested ${before} and ${after} sides.`);
+  }
 }
 export function validateAssistantLayoutIntent(text:string,workspace:Workspace,items:LayoutItem[],selectedIds:string[]):void{
   if(assistantFillWorkspaceRequested(text))return;
   if(!assistantResizeRequested(text)){
+    validateNamedLayoutSides(text,workspace,items);
     if(items.some(item=>{const original=workspace.widgets.find(widget=>widget.id===item.id);return original&&(item.width!==original.placement.width||item.height!==original.placement.height)}))throw new Error('The arrangement changed widget sizes without a resize request. Nothing was changed.');
     return;
   }
@@ -929,10 +958,10 @@ export function unsupportedAssistantRequest(text:string):'clear_tray'|'delete_wi
 export function assistantRemovalClarification(text:string,workspace:Workspace,selectedWidgetIds:string[],savedTrayItems:AssistantTrayItem[]=[],workspaces:AssistantWorkspaceChoice[]=[]):string|null{
   if(!assistantActionRequest(text,savedTrayItems,workspaces).includes('remove_widget'))return null;
   const excludedRemoval=resolveBulkRemovalExclusion(text,workspace);
-  if(excludedRemoval===null)return 'Which widget should I keep? Use its full name or widget type. Nothing was removed.';
-  if(excludedRemoval?.length===0)return 'There are no other unlocked widgets to remove.';
+  if(excludedRemoval===null)return 'Missing: widget to keep. Accepted targets: full widget name or type.';
+  if(excludedRemoval?.length===0)return 'Unavailable: no other unlocked widgets to remove.';
   if(resolveDirectAssistantActions(text,workspace,selectedWidgetIds,savedTrayItems,workspaces)?.some(action=>action.type==='remove_widget'))return null;
-  return 'Which widget should I remove? Name or select one widget, or say all if you mean every matching widget.';
+  return 'Missing: removal scope. Accepts one named or selected widget, or explicit removal of all matches.';
 }
 /** Resolve unambiguous local commands without asking the language model to reconstruct workspace IDs. */
 export function resolveDirectAssistantActions(text:string,workspace:Workspace,selectedWidgetIds:string[],savedTrayItems:AssistantTrayItem[]=[],workspaces:AssistantWorkspaceChoice[]=[]):AssistantAction[]|null{
@@ -1204,7 +1233,7 @@ export function addFocusForAssistantTimer(workspace:Workspace,width:number,heigh
 export function assistantWidgetPluginClarification(prompt:string,workspace:Workspace,selectedWidgetIds:string[]):string|null{
   if(!assistantActionRequest(prompt).includes('set_widget_plugin'))return null;
   if(resolveDirectAssistantActions(prompt,workspace,selectedWidgetIds)?.some(action=>action.type==='set_widget_plugin'))return null;
-  return 'Which widget should receive that plugin change? Name or select one widget, or say all widgets.';
+  return 'Missing: widget target or explicit all-widgets scope for the plugin change.';
 }
 export function validateAssistantActionIntent(prompt:string,workspace:Workspace,actions:AssistantAction[],savedTrayItems:AssistantTrayItem[]=[],workspaces:AssistantWorkspaceChoice[]=[],selectedWidgetIds:string[]=[]):void{
   const expected=assistantActionRequest(prompt,savedTrayItems,workspaces);

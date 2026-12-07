@@ -12,6 +12,7 @@ import TimerWidget from './TimerWidget.tsx';
 import NotesWidget from './NotesWidget.tsx';
 import DeepTutorWidget from './DeepTutorWidget.tsx';
 import FlashcardsWidget from './FlashcardsWidget.tsx';
+import Fx570CalculatorWidget from './Fx570CalculatorWidget.tsx';
 
 
 import { Icon } from './Icon.tsx';
@@ -48,5 +49,5 @@ function AiCommand({ widget, update, minimize }: WidgetProps) {
   </div>;
 }
 export interface WidgetDefinition { id:WidgetType; name:string; description:string; icon:string; component:ComponentType<WidgetProps> }
-const renderers:Record<WidgetType,ComponentType<WidgetProps>>={group:GroupWidget,desmos:Calculator,notes:NotesWidget,flashcards:FlashcardsWidget,focus:props=><TimerWidget {...props} variant="focus" workspaceActive={props.workspaceActive}/>,ai:Assistant,aiCommand:AiCommand,deeptutor:DeepTutorWidget,files:FilesWidget,apps:AppsWidget,browser:()=>null,timetable:TimetableWidget,calendar:CalendarWidget};
+const renderers:Record<WidgetType,ComponentType<WidgetProps>>={group:GroupWidget,desmos:Calculator,fx570:Fx570CalculatorWidget,notes:NotesWidget,flashcards:FlashcardsWidget,focus:props=><TimerWidget {...props} variant="focus" workspaceActive={props.workspaceActive}/>,ai:Assistant,aiCommand:AiCommand,deeptutor:DeepTutorWidget,files:FilesWidget,apps:AppsWidget,browser:()=>null,timetable:TimetableWidget,calendar:CalendarWidget};
 export const widgetRegistry=Object.fromEntries(Object.entries(widgetCatalog).map(([id,meta])=>[id,{id:id as WidgetType,...meta,component:renderers[id as WidgetType]}])) as unknown as Record<WidgetType,WidgetDefinition>;
