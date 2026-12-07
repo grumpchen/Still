@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to update with this branch's build
+        description: Workbench preview tag with matching release notes (for example v0.2372-workbench.14)
         required: true
         type: string
+      publish:
+        description: Publish the release and update feed
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -67,7 +71,12 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: pnpm tauri build --bundles nsis
+        shell: pwsh
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw 'Configure the TAURI_SIGNING_PRIVATE_KEY Actions secret before building a signed installer.'
+          }
+          pnpm tauri build --bundles nsis
       - name: Prepare release assets and update manifest
         id: release-assets
         shell: pwsh
@@ -82,30 +91,30 @@ jobs:
           Copy-Item $source "still-desktop/$name"
           $hash = (Get-FileHash "still-desktop/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           $bundleDir = 'still-desktop/src-tauri/target/release/bundle/nsis'
-          $updater = Get-ChildItem $bundleDir -Filter '*.nsis.zip' | Select-Object -First 1
-          if (-not $updater) { throw "Tauri did not produce an NSIS updater archive in $bundleDir" }
-          $signaturePath = "$($updater.FullName).sig"
+          $installers = @(Get-ChildItem $bundleDir -File -Filter '*-setup.exe')
+          if ($installers.Count -ne 1) { throw "Expected one NSIS installer in $bundleDir, found $($installers.Count)." }
+          $installer = $installers[0]
+          $signaturePath = "$($installer.FullName).sig"
           if (-not (Test-Path $signaturePath)) { throw "Missing updater signature: $signaturePath" }
-          $installer = Get-ChildItem $bundleDir -Filter '*.exe' | Select-Object -First 1
-          if (-not $installer) { throw "Tauri did not produce an NSIS installer in $bundleDir" }
+          $signature = (Get-Content $signaturePath -Raw).Trim()
+          if (-not $signature) { throw 'The updater signature is empty.' }
           $preview = [regex]::Match($tag, 'workbench\.(\d+)$').Groups[1].Value
           $notesPath = "docs/release-notes/workbench-preview-$preview.md"
           $notes = Get-Content $notesPath -Raw
           $notes = $notes -replace '(?m)\r?\nWindows x64 SHA-256:.*$', ''
           $notes += [Environment]::NewLine + "Windows x64 SHA-256: $hash" + [Environment]::NewLine
           Set-Content $notesPath -Value $notes -NoNewline
-          $updaterName = "still-update-$version.nsis.zip"
-          Copy-Item $updater.FullName "still-desktop/$updaterName"
           $installerName = "still-installer-$version.exe"
           Copy-Item $installer.FullName "still-desktop/$installerName"
-          $escapedAsset = [uri]::EscapeDataString($updaterName)
+          Copy-Item $signaturePath "still-desktop/$installerName.sig"
+          $escapedAsset = [uri]::EscapeDataString($installerName)
           $manifest = [ordered]@{
             version = $version
             notes = $notes
             pub_date = (Get-Date).ToUniversalTime().ToString('o')
             platforms = @{
               'windows-x86_64' = @{
-                signature = (Get-Content $signaturePath -Raw).Trim()
+                signature = $signature
                 url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$escapedAsset"
               }
             }
@@ -113,10 +122,20 @@ jobs:
           Set-Content 'still-desktop/latest.json' -Value $manifest -NoNewline -Encoding utf8
           "exe=$name" >> $env:GITHUB_OUTPUT
           "installer=$installerName" >> $env:GITHUB_OUTPUT
-          "updater=$updaterName" >> $env:GITHUB_OUTPUT
           "notes=$notesPath" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
+      - name: Keep signed build artifacts for verification
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows-preview
+          if-no-files-found: error
+          path: |
+            still-desktop/${{ steps.release-assets.outputs.installer }}
+            still-desktop/${{ steps.release-assets.outputs.installer }}.sig
+            still-desktop/latest.json
       - name: Publish GitHub prerelease
+        if: ${{ github.event_name == 'push' || inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-version.outputs.tag }}
@@ -125,17 +144,19 @@ jobs:
           files: |
             still-desktop/${{ steps.release-assets.outputs.exe }}
             still-desktop/${{ steps.release-assets.outputs.installer }}
-            still-desktop/${{ steps.release-assets.outputs.updater }}
+            still-desktop/${{ steps.release-assets.outputs.installer }}.sig
             still-desktop/latest.json
           fail_on_unmatched_files: true
           overwrite_files: true
           body_path: ${{ steps.release-assets.outputs.notes }}
       - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'push' || inputs.publish }}
         with:
           ref: updater-feed
           path: updater-feed
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the prerelease update feed
+        if: ${{ github.event_name == 'push' || inputs.publish }}
         shell: pwsh
         env:
           PUBLISH_VERSION: ${{ steps.release-version.outputs.version }}
