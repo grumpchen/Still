@@ -13,7 +13,7 @@ export function linkWidgetPair(widgets:WidgetInstance[],anchorId:string,peerId:s
  const anchorPeer=widgets.find(item=>item.id===anchor.linkedWidgetId&&item.linkedWidgetId===anchor.id),peerPeer=widgets.find(item=>item.id===peer.linkedWidgetId&&item.linkedWidgetId===peer.id);
  if(anchorPeer&&anchorPeer.id!==peer.id||peerPeer&&peerPeer.id!==anchor.id)throw new Error('Unlink each widget from its current partner before linking it to another widget.');
  if(anchor.lockPluginEnabled&&anchor.locked||peer.lockPluginEnabled&&peer.locked)throw new Error('Unlock both widgets before linking them.');
- const offset=side==='left'||side==='right'?peer.placement.y-anchor.placement.y:peer.placement.x-anchor.placement.x;
+ const offset=0;
  const desired=adjacentWidget(anchor.placement,peer.placement,side,offset),placement=peer.type==='group'&&peer.groupCollapsed
   ?constrainGroupCollapsedPlacement(desired,width,height)
   :constrainPlacement(peer.type,desired,width,{width:peer.type==='apps'&&peer.appPanelOpen?peer.appMinWidth:undefined,height:peer.type==='apps'&&peer.appPanelOpen?peer.appMinHeight:undefined},height);

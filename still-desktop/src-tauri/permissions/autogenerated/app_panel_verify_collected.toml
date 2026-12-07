@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-panel-verify-collected"
+description = "Enables the app_panel_verify_collected command without any pre-configured scope."
+commands.allow = ["app_panel_verify_collected"]
+
+[[permission]]
+identifier = "deny-app-panel-verify-collected"
+description = "Denies the app_panel_verify_collected command without any pre-configured scope."
+commands.deny = ["app_panel_verify_collected"]

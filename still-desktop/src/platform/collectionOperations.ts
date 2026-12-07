@@ -11,6 +11,17 @@ type JournalEntry={key:string;result:CollectionOperationResult;state:'running'|'
 let host:CollectionOperationHost|null=null;
 /** The app shell binds its current state and commit function once; all callers use the same dispatcher. */
 export function configureCollectionOperationHost(value:CollectionOperationHost):void{host=value}
+
+export async function moveSelectedFiles(widgetId:string,paths:readonly string[],destinationFolder:string,source:'manual'|'assistant',signal?:AbortSignal){
+ const moved:string[]=[],failed:{path:string;reason:string}[]=[];
+ for(const path of new Set(paths)){
+  if(signal?.aborted)break;
+  const result=await executeCollectionOperation({type:'file.move',widgetId,path,destinationFolder},{source});
+  if(result.status==='succeeded')moved.push(path);
+  else failed.push({path,reason:result.summary});
+ }
+ return {moved,failed,remaining:paths.length-moved.length-failed.length};
+}
 function readJournal():JournalEntry[]{const parsed=JSON.parse(localStorage.getItem(JOURNAL_KEY)||'[]');if(!Array.isArray(parsed)||parsed.some(item=>!item||typeof item.key!=='string'||!item.result||item.state!=='running'&&item.state!=='complete'))throw new Error('The collection operation journal is invalid.');return parsed as JournalEntry[]}
 function writeJournal(value:JournalEntry[]):void{if(value.length>5000)throw new Error('The collection operation journal is full. Export or clear old receipts before continuing.');localStorage.setItem(JOURNAL_KEY,JSON.stringify(value))}
 

@@ -2,6 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {JSDOM} from 'jsdom';
 import {currentFileRequest,currentFilesView,focusFilesView,visiblePdfPage} from '../src/platform/currentFilesView.ts';
+import {fileDeletionArgument,fileNameAnswer,resolveFileDeletion} from '../src/platform/assistantFileDeletion.ts';
+
+test('a deletion can use a unique filename stem or a clarified filename, but never guesses between matches',()=>{
+ const txt={name:'test.txt',path:'Current/test.txt',directory:false};
+ const md={name:'test.md',path:'Current/test.md',directory:false};
+ const request=fileDeletionArgument('delete test');
+ assert.equal(resolveFileDeletion([txt],request,true,false),txt);
+ assert.equal(resolveFileDeletion([txt,md],request,true,false),undefined);
+ assert.equal(resolveFileDeletion([txt],request,true,true),undefined);
+ assert.equal(resolveFileDeletion([txt,md],fileNameAnswer('test.txt'),true,false),txt);
+ assert.equal(resolveFileDeletion([txt],fileDeletionArgument('delete text.txt'),true,false),undefined);
+});
 
 test('the file commands reported by a tester resolve without needing a provider',()=>{
  assert.deepEqual(currentFileRequest('can u add one md file in current page of files widget'),{kind:'create',name:'Untitled.md'});

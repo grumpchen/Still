@@ -12,7 +12,7 @@ impl FolderRoots {
             .filter(|bytes| bytes.len() <= 1_000_000).and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
         Self(Mutex::new(roots))
     }
-    fn root(&self, id: &str) -> Result<PathBuf, String> {
+    pub(crate) fn root(&self, id: &str) -> Result<PathBuf, String> {
         self.0.lock().map_err(|_| "Folder state is unavailable")?.get(id).cloned().ok_or_else(|| "Choose a folder to get started.".into())
     }
     pub(crate) fn register_drop(&self, id: &str, path: &Path) -> Result<(), String> {
@@ -75,7 +75,7 @@ pub(crate) struct StillInbox { listing:FolderListing,path:String }
 pub(crate) struct FileMoveResult { source_path:String, destination_path:String }
 #[derive(Deserialize)]
 #[serde(tag="type",rename_all="camelCase")]
-pub(crate) enum ManagedFileAction { Rename{name:String},Move{destination_folder:String},Delete,EditText{text:String,expected_text:String},CreateText{text:String},CreateFolder }
+pub(crate) enum ManagedFileAction { Rename{name:String},Move{#[serde(rename="destinationFolder", alias="destination_folder")] destination_folder:String},Delete,EditText{text:String,expected_text:String},CreateText{text:String},CreateFolder }
 #[derive(Debug,Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct ManagedFileResult { action:String,source_path:String,destination_path:String }
@@ -536,7 +536,7 @@ pub async fn files_move_resource(webview:Webview,roots:State<'_,FolderRoots>,id:
     let root=roots.root(&id)?;
     tauri::async_runtime::spawn_blocking(move||move_file_within_root(&root,&source_path,&destination_folder)).await.map_err(|_|"Could not file this item")?
 }
-fn managed_resource(root:&Path,relative:&str)->Result<PathBuf,String>{
+pub(crate) fn managed_resource(root:&Path,relative:&str)->Result<PathBuf,String>{
     let root=root.canonicalize().map_err(|_|"The selected folder is unavailable. Choose it again.")?;
     if relative.is_empty()||relative.len()>1000||relative.contains(':')||relative.contains('\\')||relative.contains('\0')||relative.split('/').any(|part|!valid_filing_segment(part)){
         return Err("Choose an item within the selected Files folder.".into())
@@ -634,6 +634,14 @@ pub async fn files_manage_resource(webview:Webview,roots:State<'_,FolderRoots>,i
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn managed_move_accepts_the_frontend_destination_field() {
+        let action: ManagedFileAction = serde_json::from_value(serde_json::json!({
+            "type": "move",
+            "destinationFolder": "videos"
+        })).unwrap();
+        assert!(matches!(action, ManagedFileAction::Move { destination_folder } if destination_folder == "videos"));
+    }
     fn temp_root(label:&str)->PathBuf{let root=std::env::temp_dir().join(format!("still-library-{label}-{}",uuid::Uuid::new_v4()));fs::create_dir_all(&root).unwrap();root}
     #[test]
     fn managed_create_folder_is_scoped_and_never_replaces_an_item(){

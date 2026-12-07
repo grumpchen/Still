@@ -2,6 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {addAssistantMemory,assistantMemoryContext,clearAssistantMemory,deleteAssistantMemory,readAssistantMemory,memoryRequestedInPrompt,validateRequestedMemory,ASSISTANT_MEMORY_ENTRY_LIMIT,ASSISTANT_MEMORY_TEXT_LIMIT,AssistantMemoryError} from '../src/domain/assistantMemory.ts';
 
+test('a standing preference can be saved through chat and newer instructions are shown first',()=>{
+ const earlier='以后如果选中的组件明显符合，就直接操作。';
+ const newer='以后不确定是哪个组件时，先问我。';
+ assert.doesNotThrow(()=>validateRequestedMemory(earlier,earlier));
+ assert.doesNotThrow(()=>validateRequestedMemory(newer,newer));
+ assert.equal(memoryRequestedInPrompt('这一次不用问我，直接操作'),false);
+ const context=assistantMemoryContext([{id:'old',text:earlier,createdAt:1},{id:'new',text:newer,createdAt:2}]);
+ assert.ok(context.indexOf(newer)<context.indexOf(earlier));
+});
+
 test('explicit memory requests support English and Chinese and reject negation',()=>{
  for(const prompt of ['Remember I prefer concise answers','请记住我喜欢简短的回答','把这个记下来：我学数学'])assert.equal(memoryRequestedInPrompt(prompt),true,prompt);
  for(const prompt of ["Do not remember my name",'不要记住我的名字','别记下来','我喜欢数学'])assert.equal(memoryRequestedInPrompt(prompt),false,prompt);

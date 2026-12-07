@@ -95,10 +95,9 @@ export function createWorkbenchService(options:WorkbenchServiceOptions){
   if(action.operation==='file.createFolder'){
    const state=options.getState(),owner=state.workspaces.find(item=>item.id===state.activeId);
    const view=owner&&options.currentFilesTarget?.(owner,selectedIds);
-   const creatingFolder=/\b(?:create|make|add|new)\b[^.!?]*\b(?:folder|directory)\b|(?:新建|创建|添加)[^。！？]*(?:文件夹|目录)/i.test(prompt);
    const words=prompt.normalize('NFKC').toLocaleLowerCase(),name=action.name.normalize('NFKC').toLocaleLowerCase();
    const nameMentioned=words.includes(name);
-   if(!creatingFolder||!nameMentioned||/^(?:how|where|why|what)\b|\b(?:do not|don.t|never|instead of)\b|不要|别创建|怎么|如何/i.test(prompt.trim()))
+   if(!nameMentioned||/^(?:how|where|why|what)\b|\b(?:do not|don.t|never|instead of)\b|不要|别创建|怎么|如何/i.test(prompt.trim()))
     return clarification(action,'State the exact new folder name and ask to create it in Files.');
    if(!view||view.widgetId!==action.widgetId||view.folder!==action.parentPath)
     return clarification(action,'Open or select the destination folder in Files and retry.');

@@ -131,6 +131,10 @@ pub fn body(mut wire: Value) -> Result<(AgentRequest, Value), String> {
         .map(|tool| {
             let mut definition = tool["function"].clone();
             definition["type"] = json!("function");
+            // Still validates returned workspace actions against its own contract.
+            if definition["name"] == "propose_workspace_action" {
+                definition["strict"] = json!(false);
+            }
             definition
         })
         .collect();
@@ -248,6 +252,8 @@ fn plan_error(code: Option<&str>, status: Option<u16>) -> &'static str {
         (Some("subscription_sharing_user_not_eligible"), _) => "This ChatGPT account or workspace is not eligible to use its plan in Still.",
         (Some("subscription_sharing_usage_limit_exceeded"), _) => "The ChatGPT plan usage limit for this request was reached. Check ChatGPT Settings → Usage.",
         (Some("subscription_sharing_usage_unavailable"), _) => "ChatGPT could not check plan usage. Try again later.",
+        (Some("invalid_function_parameters" | "invalid_json_schema"), _) => "ChatGPT rejected the formā workspace tool definition.",
+        (_, Some(400 | 422)) => "ChatGPT rejected the request for this model.",
         (_, Some(401)) => "ChatGPT could not authorize the current plan connection. Reconnect in AI settings.",
         (_, Some(403)) => "ChatGPT plan usage is unavailable for this account, workspace, or region.",
         (_, Some(404)) => "That ChatGPT plan model is unavailable. Choose another model in Still.",

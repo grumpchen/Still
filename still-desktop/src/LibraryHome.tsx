@@ -112,6 +112,5 @@ export default function LibraryHome({workspace,workspaces,update,notify,workspac
  if (!dashboardPage) return libraryPanel;
  return <div ref={page} className="dashboard-library-page">
   <DashboardHome {...dashboardPage}/>
-  {libraryPanel}
  </div>;
 }

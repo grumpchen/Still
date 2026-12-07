@@ -1,7 +1,7 @@
 import {createContext,useRef,useState,type ReactNode} from 'react';
 import {noteHistoryIdentity,noteHistoryKey,type NoteHistoryEntry,type NoteHistoryIdentity} from './domain/noteHistory.ts';
 import {createNoteDocument,NOTE_DOCUMENT_TEXT_LIMIT,type NoteDocument} from './domain/noteDocuments.ts';
-import {useT} from './localization.tsx';
+import {useLocale,useT} from './localization.tsx';
 import {notesLibrary} from './platform/notesLibrary.ts';
 
 export const NotesHomeContent = createContext<((widgetId: string, onOpened: () => void) => ReactNode) | null>(null);
@@ -15,10 +15,12 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
  openNote?:(entry:NoteHistoryEntry)=>void;
  create:(entry:NoteHistoryEntry)=>void;
  edit:(identity:NoteHistoryIdentity,patch:Partial<Pick<NoteDocument,'title'|'text'>>)=>void;
- remove:(identity:NoteHistoryIdentity)=>void;
+ remove:(identity:NoteHistoryIdentity[])=>void;
 }){
- const t=useT();
+ const t=useT(),cn=useLocale()==='zh-CN';
  const [query,setQuery]=useState(''),[markdownOnly,setMarkdownOnly]=useState(false),[selectedId,setSelectedId]=useState('');
+ const [selecting,setSelecting]=useState(false),[selectedKeys,setSelectedKeys]=useState<Set<string>>(()=>new Set());
+ const [confirmDelete,setConfirmDelete]=useState<NoteHistoryIdentity[]|null>(null);
  const [draft,setDraft]=useState<{id:string;text:string;expected:string}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const input=useRef<HTMLInputElement>(null);
  const saving=useRef(false);
@@ -65,10 +67,18 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
   finally{saving.current=false;setBusy(false)}
  }
  function deleteSelected(){
-  if(!note||!window.confirm(t('deleteNotePrompt').replace('{note}',note.title||t('untitledNote'))))return;
-  try{if(entry)remove(noteHistoryIdentity(entry));show(undefined)}catch(reason){setError(String(reason))}
+  if(entry&&note)setConfirmDelete([noteHistoryIdentity(entry)]);
+ }
+ function deleteChecked(){
+  const selected=entries.filter(item=>selectedKeys.has(noteHistoryKey(item)));
+  if(selected.length)setConfirmDelete(selected.map(noteHistoryIdentity));
  }
  return <div className="shared-notes-home">
+  {confirmDelete&&<div role="alertdialog" aria-modal="true" aria-label={cn?'确认删除笔记':'Confirm note deletion'} className="shared-notes-confirm">
+   <p>{cn?`确定删除选中的 ${confirmDelete.length} 条笔记？`:`Delete ${confirmDelete.length} selected note${confirmDelete.length===1?'':'s'}?`}</p>
+   <button type="button" onClick={()=>setConfirmDelete(null)}>{cn?'取消':'Cancel'}</button>
+   <button type="button" onClick={()=>{try{remove(confirmDelete);setSelectedKeys(new Set());setSelecting(false);show(undefined);setConfirmDelete(null)}catch(reason){setError(String(reason))}}}>{cn?'删除':'Delete'}</button>
+  </div>}
   <div className="shared-notes-actions">
    <button type="button" className="primary" onClick={createBlank} disabled={busy}>{t('newNote')}</button>
    <button type="button" onClick={()=>input.current?.click()} disabled={busy}>{t('openMarkdown')}</button>
@@ -83,9 +93,12 @@ export default function NotesHome({entries,create,edit,remove,openNote}:{
     <div className="shared-notes-filters">
      <button type="button" aria-pressed={!markdownOnly} onClick={()=>setMarkdownOnly(false)}>{t('allSavedNotes')}</button>
      <button type="button" aria-pressed={markdownOnly} onClick={()=>setMarkdownOnly(true)}>{t('markdownHistory')}</button>
+     <button type="button" aria-pressed={selecting} onClick={()=>{setSelecting(!selecting);setSelectedKeys(new Set())}}>{selecting?(cn?'取消':'Cancel'):(cn?'选择':'Select')}</button>
+     {selecting&&<button type="button" disabled={busy||!selectedKeys.size} onClick={deleteChecked}>{cn?'删除':'Delete'} ({selectedKeys.size})</button>}
     </div>
     <div className="shared-notes-list">
-     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>{try{openOrPreview(item)}catch(reason){setError(String(reason))}}}>
+     {matches.map(item=><button type="button" key={noteHistoryKey(item)} disabled={busy} aria-pressed={selecting?selectedKeys.has(noteHistoryKey(item)):undefined} aria-current={noteHistoryKey(item)===selectedId?'true':undefined} onClick={()=>{if(selecting){const key=noteHistoryKey(item);setSelectedKeys(current=>{const next=new Set(current);if(next.has(key))next.delete(key);else next.add(key);return next});return}try{openOrPreview(item)}catch(reason){setError(String(reason))}}}>
+      {selecting&&<span aria-hidden="true">{selectedKeys.has(noteHistoryKey(item))?'☑':'☐'}</span>}
       <strong>{item.document.title||t('untitledNote')}</strong>
       <small>{[markdownFile(item),item.workspaceName,...(item.document.tags??[]).map(tag=>'#'+tag)].filter(Boolean).join(' · ')||item.document.text.slice(0,90)}</small>
      </button>)}

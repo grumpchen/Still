@@ -11,6 +11,14 @@
 .still-console-ai{display:grid;gap:12px}
 .still-console-ai-section{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px}
 .still-console-ai-section > summary{cursor:pointer;font-weight:600}
+.still-console-memory-clear{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
+.still-console-memory-clear>div:first-child{display:grid;gap:3px;min-width:180px;flex:1}
+.still-console-memory-clear b{font-size:11px}
+.still-console-memory-clear small{font-size:10px;color:var(--muted);line-height:1.45}
+.still-console-memory-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px}
+.still-console-memory-confirm>span{flex-basis:100%;color:var(--muted)}
+.still-console button.still-console-memory-confirm-clear{color:#a63232;border-color:#a6323266}
+.still-console-memory-error{flex-basis:100%;color:#a63232!important}
 .still-console-ai-section > div > .assistant-settings{max-height:none;padding:12px 0 0;border:0;overflow:visible}
 .still-console-ai .still-console-ai-status{margin:0;padding:0;background:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .still-console-ai-task{display:grid;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere}

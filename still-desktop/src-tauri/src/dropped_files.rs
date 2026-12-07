@@ -3,7 +3,7 @@ use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, Webview, Window};
 use tauri_plugin_dialog::DialogExt;
 
-/// Exact document grants come only from the OS drop handler or a native picker.
+/// Exact document grants come from a native picker, an OS drop or a connected Files folder.
 /// Folder grants stay in FolderRoots so existing Files widgets can reuse them.
 pub struct DocumentGrants(Mutex<HashMap<String, PathBuf>>);
 impl DocumentGrants {
@@ -298,6 +298,25 @@ pub async fn document_open(webview: Webview, grants: State<'_, DocumentGrants>, 
     crate::security::authorize(&webview)?;
     let target = grants.target(&source_id)?;
     tauri_plugin_opener::open_path(&target, None::<&str>).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn files_pin_resource(app: AppHandle, webview: Webview, id: String, path: String) -> Result<DropEntry, String> {
+    crate::security::authorize(&webview)?;
+    let folders = app.state::<crate::files::FolderRoots>();
+    let target = crate::files::managed_resource(&folders.root(&id)?, &path)?;
+    let source = source_id()?;
+    let (target, mut entry) = classify(&target)?;
+    if entry.kind == "folder" {
+        folders.register_drop(&source, &target)?;
+        crate::files::persist_roots(&app, &folders)?;
+        entry.source_id = Some(source);
+        return Ok(entry);
+    }
+    let documents = app.state::<DocumentGrants>();
+    let entry = documents.register(&source, &target)?;
+    documents.persist(&app.path().app_data_dir().map_err(|error| error.to_string())?)?;
+    Ok(entry)
 }
 
 #[tauri::command]

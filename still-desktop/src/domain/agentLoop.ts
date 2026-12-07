@@ -6,7 +6,7 @@
 
 export const DEFAULT_AGENT_MAX_STEPS = 5;
 export const DEFAULT_AGENT_MAX_TOOL_CALLS = 20;
-export const MAX_AGENT_STEPS = 12;
+export const MAX_AGENT_STEPS = 16;
 export const MAX_AGENT_TOOL_CALLS = 32;
 export const MAX_AGENT_TOOL_CALLS_PER_TURN = 32;
 

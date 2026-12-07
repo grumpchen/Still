@@ -8,12 +8,12 @@ import {widgetTagColors,type GlobalWorkspaceLayout,type Workspace,type Workspace
 import {isWidgetAddonEnabled,widgetTypeAddonCatalog,widgetsOfType,widgetTypesForAddon,type WidgetTypeAddonScope} from './domain/widgetTypeAddons.ts';
 import {widgetCatalog,widgetTypes,type WidgetType} from './domain/widgetCatalog.ts';
 import type {WidgetRelaunchOverride} from './domain/widgetRelaunch.ts';
+import {clearAssistantMemory} from './domain/assistantMemory.ts';
 import './stillConsole.css';
 
 type Plugin={id:string;name:string;description:string;addon?:boolean};
 const plugins:Plugin[]=[
  {id:'color-tag',name:'Color Tags',description:'Color label widgets so related work is easy to spot.',addon:true},
- {id:'task-status',name:'Task Status',description:'Mark widgets as To do, In progress, or Done.',addon:true},
  {id:'clock-timer',name:'Clock Timer',description:'Add a focus timer directly to supported widgets.',addon:true},
  {id:'sticky-note',name:'Sticky Note',description:'Use a Notes widget as a clean, text-only note.'},
  {id:'screenshot',name:'Screenshots',description:'Capture a widget or workspace region from its actions.'},
@@ -33,7 +33,7 @@ interface Props{
 }
 const words=(locale:string,en:string,zh:string)=>locale==='zh-CN'?zh:en;
 function colorName(color:WidgetTagColor,locale:string){const zh:Record<WidgetTagColor,string>={red:'红色',orange:'橙色',yellow:'黄色',green:'绿色',blue:'蓝色',purple:'紫色',gray:'灰色'};return locale==='zh-CN'?zh[color]:color[0].toUpperCase()+color.slice(1)}
-function pluginName(id:string,locale:string){const cn:Record<string,string>={'color-tag':'颜色标签','task-status':'任务状态','clock-timer':'时钟计时器',screenshot:'截图',lock:'锁定','pin-to-front':'置顶','widget-relaunch':'启动时恢复'};return locale==='zh-CN'?cn[id]??id:plugins.find(item=>item.id===id)?.name??id}
+function pluginName(id:string,locale:string){const cn:Record<string,string>={'color-tag':'颜色标签','clock-timer':'时钟计时器',screenshot:'截图',lock:'锁定','pin-to-front':'置顶','widget-relaunch':'启动时恢复'};return locale==='zh-CN'?cn[id]??id:plugins.find(item=>item.id===id)?.name??id}
 
 export default function StillConsole(props:Props){
  const locale=useLocale(),t=useT();
@@ -47,6 +47,14 @@ export default function StillConsole(props:Props){
  const drag=useRef<{pointerId:number;x:number;y:number;left:number;top:number;width:number;height:number;dx:number;dy:number}|null>(null);
  const dragFrame=useRef(0);
  useEffect(()=>()=>cancelAnimationFrame(dragFrame.current),[]);
+ useEffect(()=>{
+  if(!props.open)return;
+  const element=panel.current;if(!element)return;
+  const notifyPanels=()=>window.dispatchEvent(new Event('still-app-panel-occlusion-changed'));
+  const resize=new ResizeObserver(notifyPanels);resize.observe(element);
+  notifyPanels();
+  return()=>{resize.disconnect();notifyPanels()};
+ },[props.open]);
 
  function trackDrag(event:PointerEvent<HTMLElement>){
   const gesture=drag.current;
@@ -57,7 +65,7 @@ export default function StillConsole(props:Props){
   gesture.dy=Math.min(maxTop,Math.max(0,gesture.top+event.clientY-gesture.y))-gesture.top;
   if(!dragFrame.current)dragFrame.current=requestAnimationFrame(()=>{
    dragFrame.current=0;
-   if(panel.current)panel.current.style.translate=`${gesture.dx}px ${gesture.dy}px`;
+   if(panel.current){panel.current.style.translate=`${gesture.dx}px ${gesture.dy}px`;window.dispatchEvent(new Event('still-app-panel-occlusion-changed'))}
   });
  }
 
@@ -80,7 +88,7 @@ export default function StillConsole(props:Props){
  const visibleWidgets=props.workspace.widgets.filter(item=>!taggedOnly||!!item.tagColor);
  const selectedWidget=visibleWidgets.find(item=>item.id===selectedWidgetId)??visibleWidgets[0];
  const tabs:[Tab,string,string][]=[['widgets','Widgets','组件'],['ai','AI','AI'],['workspaces','Workspaces','工作区'],['plugins','Plugins','插件']];
- return <section ref={panel} className="still-console" role="dialog" aria-label="Console"
+ return <section ref={panel} className="still-console" data-app-panel-hide="" role="dialog" aria-label="Console"
    onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.stopPropagation();props.close()}}}>
   <header className="still-console-head"
     onPointerDown={event=>{
@@ -115,7 +123,7 @@ export default function StillConsole(props:Props){
     {tab==='workspaces'&&<section role="tabpanel" aria-label="Workspaces">
      <div className="still-console-section-title"><div><h3>{words(locale,'Workspaces','工作区')}</h3><p>{words(locale,'Switch spaces and reuse saved layouts.','切换工作区并复用已保存布局。')}</p></div><button type="button" onClick={props.createWorkspace}>＋ {words(locale,'New','新建')}</button></div>
      <div className="still-console-workspaces">
-      {props.state.workspaces.map(item=>{
+      {props.state.workspaces.filter(item=>item.role!=='library').map(item=>{
        const builtin=item.role==='dashboard'||item.role==='library';
        const current=item.id===props.workspace.id;
        const deleteLabel=words(locale,`Delete workspace ${item.name}`,`删除工作区 ${item.name}`);
@@ -135,7 +143,7 @@ export default function StillConsole(props:Props){
       {!props.state.globalLayouts.length&&<div className="still-console-empty">{words(locale,'Save a layout from any workspace to reuse it here.','从任意工作区保存布局，即可在此重复使用。')}</div>}
      </div>
     </section>}
-    {tab==='plugins'&&<section role="tabpanel" aria-label="Plugins"><div className="still-console-section-title"><div><h3>{words(locale,'Plugins','插件')}</h3><p>{words(locale,'Turn features on or off globally. Off plugins keep their saved settings and per-widget data.','全局开启或关闭功能。关闭时仍保留设置和组件数据。')}</p></div></div><div className="still-console-plugin-list">{plugins.map(plugin=><label key={plugin.id} className="still-console-plugin-row"><span className="still-console-plugin-icon"><Icon name={plugin.id==='color-tag'?'stack':plugin.id==='task-status'?'study':plugin.id==='clock-timer'?'clock':plugin.id==='sticky-note'?'notes':plugin.id==='screenshot'?'camera':plugin.id==='lock'?'lock':'pin'}/></span><span className="still-console-plugin-copy"><b>{pluginName(plugin.id,locale)}</b><small>{words(locale,plugin.description,plugin.id==='color-tag'?'为相关组件添加颜色标签。':plugin.id==='task-status'?'标记为待办、进行中或已完成。':plugin.id==='clock-timer'?'在支持的组件上添加专注计时器。':plugin.id==='sticky-note'?'将 Notes 组件切换为纯文本便签。':plugin.id==='screenshot'?'通过组件操作截取组件或工作区区域。':plugin.id==='lock'?'防止组件移动或关闭。':'将选中的组件置于其他卡片上方。')}</small></span><ConsoleSwitch checked={enabled[plugin.id]!==false} onChange={()=>props.togglePlugin(plugin.id)} label={`${pluginName(plugin.id,locale)} ${words(locale,'enabled','已启用')}`}/></label>)}</div><div className="still-console-color-management"><div><b>{words(locale,'Color Tag management','颜色标签管理')}</b><small>{words(locale,'Keep labels on widgets, even while this plugin is off.','关闭插件时也会保留组件的标签。')}</small></div><div className="still-console-tag-counts">{widgetTagColors.map(color=>{const count=props.state.workspaces.flatMap(item=>item.widgets).filter(widget=>widget.tagColor===color).length;return <span key={color}><i className="still-console-color-dot" data-tag-color={color}/>{colorName(color,locale)} <b>{count}</b></span>})}</div><button type="button" disabled={!props.workspace.widgets.some(widget=>widget.tagColor)} onClick={()=>{setTaggedOnly(true);setWidgetPage('instances');setTab('widgets');setSelectedWidgetId(props.workspace.widgets.find(widget=>widget.tagColor)?.id??'')}}>{words(locale,'Browse tagged widgets','查看已标记组件')}</button></div></section>}
+    {tab==='plugins'&&<section role="tabpanel" aria-label="Plugins"><div className="still-console-section-title"><div><h3>{words(locale,'Plugins','插件')}</h3><p>{words(locale,'Turn features on or off globally. Off plugins keep their saved settings and per-widget data.','全局开启或关闭功能。关闭时仍保留设置和组件数据。')}</p></div></div><div className="still-console-plugin-list">{plugins.map(plugin=><label key={plugin.id} className="still-console-plugin-row"><span className="still-console-plugin-icon"><Icon name={plugin.id==='color-tag'?'stack':plugin.id==='clock-timer'?'clock':plugin.id==='sticky-note'?'notes':plugin.id==='screenshot'?'camera':plugin.id==='lock'?'lock':'pin'}/></span><span className="still-console-plugin-copy"><b>{pluginName(plugin.id,locale)}</b><small>{words(locale,plugin.description,plugin.id==='color-tag'?'为相关组件添加颜色标签。':plugin.id==='clock-timer'?'在支持的组件上添加专注计时器。':plugin.id==='sticky-note'?'将 Notes 组件切换为纯文本便签。':plugin.id==='screenshot'?'通过组件操作截取组件或工作区区域。':plugin.id==='lock'?'防止组件移动或关闭。':'将选中的组件置于其他卡片上方。')}</small></span><ConsoleSwitch checked={enabled[plugin.id]!==false} onChange={()=>props.togglePlugin(plugin.id)} label={`${pluginName(plugin.id,locale)} ${words(locale,'enabled','已启用')}`}/></label>)}</div><div className="still-console-color-management"><div><b>{words(locale,'Color Tag management','颜色标签管理')}</b><small>{words(locale,'Keep labels on widgets, even while this plugin is off.','关闭插件时也会保留组件的标签。')}</small></div><div className="still-console-tag-counts">{widgetTagColors.map(color=>{const count=props.state.workspaces.flatMap(item=>item.widgets).filter(widget=>widget.tagColor===color).length;return <span key={color}><i className="still-console-color-dot" data-tag-color={color}/>{colorName(color,locale)} <b>{count}</b></span>})}</div><button type="button" disabled={!props.workspace.widgets.some(widget=>widget.tagColor)} onClick={()=>{setTaggedOnly(true);setWidgetPage('instances');setTab('widgets');setSelectedWidgetId(props.workspace.widgets.find(widget=>widget.tagColor)?.id??'')}}>{words(locale,'Browse tagged widgets','查看已标记组件')}</button></div></section>}
    </div>
   </div>
  </section>
@@ -210,8 +218,9 @@ type ConsoleAiProps=Pick<Props,'activity'|'activeMode'|'studyModes'|'selectMode'
  setDraft:(text?:string)=>void;
 };
 function ConsoleAiControls({activity,activeMode,studyModes,selectMode,manageModes,saveInstructions,assistantSettingsRef,draft,setDraft}:ConsoleAiProps){
- const locale=useLocale(),zh=locale==='zh-CN';
+ const locale=useLocale(),t=useT(),zh=locale==='zh-CN';
  const [error,setError]=useState('');
+ const [confirmMemoryClear,setConfirmMemoryClear]=useState(false),[memoryClearError,setMemoryClearError]=useState('');
  const text=draft??activeMode.instructions;
  const dirty=text!==activeMode.instructions;
  const automatic=activity.automatic;
@@ -255,6 +264,11 @@ function ConsoleAiControls({activity,activeMode,studyModes,selectMode,manageMode
   </form>
   <details className="still-console-ai-section">
    <summary>{words(locale,'Model, permissions and memory','模型、权限和记忆')}</summary>
+   <div className="still-console-memory-clear">
+    <div><b>{words(locale,'Clear saved AI memory','清除已保存的 AI 记忆')}</b><small>{words(locale,'Clears saved memory shared across workspaces. Chat history remains available.','清除所有工作区共享的已保存记忆。聊天记录会保留。')}</small></div>
+    {!confirmMemoryClear?<button type="button" onClick={()=>{setConfirmMemoryClear(true);setMemoryClearError('')}}>{words(locale,'Clear memory','清除记忆')}</button>:<div className="still-console-memory-confirm"><span>{words(locale,'Clear all saved assistant memory?','确定清除所有已保存的助手记忆吗？')}</span><button type="button" onClick={()=>setConfirmMemoryClear(false)}>{t('cancel')}</button><button type="button" className="still-console-memory-confirm-clear" onClick={()=>{if(clearAssistantMemory()){setConfirmMemoryClear(false);setMemoryClearError('');window.dispatchEvent(new Event('still-assistant-memory-changed'))}else setMemoryClearError(t('assistantMemoryStorageError'))}}>{t('assistantMemoryClear')}</button></div>}
+    {memoryClearError&&<small className="still-console-memory-error" role="alert">{memoryClearError}</small>}
+   </div>
    <div ref={assistantSettingsRef}/>
   </details>
  </section>;
@@ -265,7 +279,6 @@ function WidgetInspector({widget,locale,global,update,locate,openPlugins}:{widge
  return <article className="still-console-inspector"><div className="still-console-widget-top"><span className="still-console-widget-icon"><Icon name={widget.type==='notes'?'notes':widget.type==='files'?'files':widget.type==='ai'||widget.type==='aiCommand'?'ai':'arrange'}/></span><div className="still-console-widget-name"><b>{widget.title||t('widget_'+widget.type)}</b><small>{t('widget_'+widget.type)}</small></div><button type="button" className="still-console-locate" onClick={locate}>{words(locale,'Locate','定位')}</button></div>
   <section className="still-console-inspector-section"><h4>{words(locale,'Add-ons','插件')}</h4><div className="still-console-addons">{addons.map(addon=>{const active=addon.isEnabled(widget),available=global[addon.id]!==false;return <label key={addon.id} className={!available?'is-unavailable':''}><input type="checkbox" checked={active} disabled={!available} onChange={()=>update(widget.id,addon.toggle(widget))}/><span>{t(addon.label)}</span>{!available&&<button type="button" onClick={openPlugins}>{words(locale,'Enable','启用')}</button>}</label>})}</div>
    {global['color-tag']!==false&&<label className="still-console-inspector-row"><span>{words(locale,'Color Tag','颜色标签')}</span><select value={widget.tagColor??''} onChange={event=>update(widget.id,{tagColor:(event.target.value||null) as WidgetTagColor|null})}><option value="">{words(locale,'No tag','无标签')}</option>{widgetTagColors.map(color=><option key={color} value={color}>{colorName(color,locale)}</option>)}</select></label>}
-   {global['task-status']!==false&&<label className="still-console-inspector-row"><span>{words(locale,'Task status','任务状态')}</span><select value={widget.taskStatus??''} onChange={event=>update(widget.id,{taskStatus:(event.target.value||null) as WidgetInstance['taskStatus']})}><option value="">{words(locale,'Off for this widget','此组件关闭')}</option><option value="todo">{words(locale,'To do','待办')}</option><option value="in-progress">{words(locale,'In progress','进行中')}</option><option value="done">{words(locale,'Done','已完成')}</option></select></label>}
   </section>
   <section className="still-console-inspector-section"><h4>{words(locale,'Behavior','行为')}</h4><label className="still-console-behavior"><span>{words(locale,'On startup','启动时')}</span><select value={widget.relaunchOverride} onChange={event=>update(widget.id,{relaunchOverride:event.target.value as WidgetRelaunchOverride})}><option value="follow">{words(locale,'Follow global setting','遵循全局设置')}</option><option value="automatic">{words(locale,'Open automatically','自动打开')}</option><option value="manual">{words(locale,'Open manually','手动打开')}</option></select></label>{global.lock!==false&&<label className="still-console-inspector-row"><span>{words(locale,'Lock widget','锁定组件')}</span><input type="checkbox" checked={widget.lockPluginEnabled&&widget.locked} onChange={event=>update(widget.id,{lockPluginEnabled:true,locked:event.target.checked})}/></label>}{global['pin-to-front']!==false&&<label className="still-console-inspector-row"><span>{words(locale,'Pin to front','置于最前')}</span><input type="checkbox" checked={widget.pinPluginEnabled&&widget.pinned} onChange={event=>update(widget.id,{pinPluginEnabled:true,pinned:event.target.checked})}/></label>}{widget.type==='notes'&&global['sticky-note']!==false&&<label className="still-console-inspector-row"><span>{words(locale,'Sticky note mode','便签模式')}</span><input type="checkbox" checked={!!widget.notesStickyMode} onChange={event=>update(widget.id,{notesStickyMode:event.target.checked})}/></label>}</section>
  </article>

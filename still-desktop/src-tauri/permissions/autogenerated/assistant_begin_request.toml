@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-begin-request"
+description = "Enables the assistant_begin_request command without any pre-configured scope."
+commands.allow = ["assistant_begin_request"]
+
+[[permission]]
+identifier = "deny-assistant-begin-request"
+description = "Denies the assistant_begin_request command without any pre-configured scope."
+commands.deny = ["assistant_begin_request"]

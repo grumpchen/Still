@@ -348,12 +348,12 @@ pub async fn chatgpt_plan_disconnect(app: AppHandle, webview: Webview) -> Result
     Ok(result.is_ok_and(|response| response.status().is_success()))
 }
 
-async fn access_token(app: &AppHandle, client: &reqwest::Client) -> Result<String, String> {
+async fn access_token(app: &AppHandle, client: &reqwest::Client, rejected_token: Option<&str>) -> Result<String, String> {
     let (path, _lock, mut record) = open_record(app)?;
     let Some(session) = record.session.as_ref() else {
         return Err("Continue with ChatGPT in AI settings first.".into());
     };
-    if !session.needs_refresh() {
+    if !session.needs_refresh() && rejected_token != Some(session.access_token.as_str()) {
         return Ok(session.access_token.clone());
     }
     let jwks = chatgpt_auth::fetch_openai_jwks(client).await?;
@@ -373,21 +373,31 @@ pub async fn chatgpt_plan_models(
 ) -> Result<Vec<PlanModel>, String> {
     crate::security::authorize(&webview)?;
     let client = chatgpt_auth::bounded_openai_http_client()?;
-    let token = access_token(&app, &client).await?;
-    chatgpt_responses::models(&client, &token).await
+    let token = access_token(&app, &client, None).await?;
+    match chatgpt_responses::models(&client, &token).await {
+        Err(error) if error.starts_with("ChatGPT could not authorize the current plan connection.") => {
+            let renewed = access_token(&app, &client, Some(&token)).await?;
+            chatgpt_responses::models(&client, &renewed).await
+        }
+        result => result,
+    }
 }
 
 #[tauri::command]
 pub async fn chatgpt_plan_agent_turn(
     app: AppHandle,
     webview: Webview,
+    requests: tauri::State<'_, crate::assistant::AssistantRequests>,
     request: serde_json::Value,
+    request_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     crate::security::authorize(&webview)?;
-    let (request, body) = chatgpt_responses::body(request)?;
-    let client = chatgpt_auth::bounded_openai_http_client()?;
-    let token = access_token(&app, &client).await?;
-    chatgpt_responses::turn(&client, &token, &request, body).await
+    requests.run(request_id, async {
+        let (request, body) = chatgpt_responses::body(request)?;
+        let client = chatgpt_auth::bounded_openai_http_client()?;
+        let token = access_token(&app, &client, None).await?;
+        chatgpt_responses::turn(&client, &token, &request, body).await
+    }).await
 }
 
 #[cfg(test)]

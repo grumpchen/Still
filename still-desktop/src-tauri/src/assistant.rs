@@ -1,4 +1,4 @@
-use std::{collections::HashMap,sync::Mutex};
+use std::{collections::HashMap,sync::{Mutex,atomic::{AtomicBool,Ordering}}};
 use tauri::{State, Webview};
 use crate::assistant_protocol::{self, Provider, Reply, Request};
 use crate::assistant_agent_protocol;
@@ -7,6 +7,116 @@ use tauri_plugin_opener::OpenerExt;
 // Keys live only in memory here; Windows Credential Manager owns persisted copies.
 #[derive(Default)]
 pub struct AssistantState { keys: Mutex<HashMap<Provider,String>> }
+
+#[derive(Default)]
+pub struct AssistantRequests(Mutex<HashMap<String, RequestSlot>>);
+
+struct RequestSlot {
+    stop: tokio::sync::oneshot::Sender<()>,
+    cancelled: Option<tokio::sync::oneshot::Receiver<()>>,
+}
+
+impl AssistantRequests {
+    fn begin(&self, id: String) -> Result<(), String> {
+        if id.len() != 36 || uuid::Uuid::parse_str(&id).is_err() {
+            return Err("Invalid AI request identifier.".into());
+        }
+        let mut requests = self.0.lock().map_err(|_| "AI requests are unavailable.")?;
+        if requests.len() >= 32 || requests.contains_key(&id) {
+            return Err("Could not start another AI request.".into());
+        }
+        let (stop, cancelled) = tokio::sync::oneshot::channel();
+        requests.insert(id, RequestSlot { stop, cancelled: Some(cancelled) });
+        Ok(())
+    }
+
+    fn cancel(&self, id: &str) {
+        if let Ok(mut requests) = self.0.lock() {
+            if let Some(slot) = requests.remove(id) {
+                let _ = slot.stop.send(());
+            }
+        }
+    }
+
+    pub(crate) async fn run<T>(
+        &self,
+        id: Option<String>,
+        work: impl std::future::Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let Some(id) = id else { return work.await };
+        let cancelled = self.0.lock().map_err(|_| "AI requests are unavailable.")?
+            .get_mut(&id).and_then(|slot| slot.cancelled.take());
+        let Some(cancelled) = cancelled else { return Err("AI response stopped.".into()) };
+        let result = tokio::select! {
+            biased;
+            _ = cancelled => Err("AI response stopped.".into()),
+            result = work => result,
+        };
+        self.cancel(&id);
+        result
+    }
+}
+
+#[tauri::command]
+pub fn assistant_begin_request(webview: Webview, requests: State<'_, AssistantRequests>, request_id: String) -> Result<(), String> {
+    crate::security::authorize(&webview)?;
+    requests.begin(request_id)
+}
+
+#[tauri::command]
+pub fn assistant_cancel_request(webview: Webview, requests: State<'_, AssistantRequests>, request_id: String) -> Result<(), String> {
+    crate::security::authorize(&webview)?;
+    requests.cancel(&request_id);
+    Ok(())
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancelling_drops_pending_work_and_rejects_a_late_start() {
+        struct MarkDropped<'a>(&'a AtomicBool);
+        impl Drop for MarkDropped<'_> {
+            fn drop(&mut self) { self.0.store(true, Ordering::Relaxed); }
+        }
+        let requests = AssistantRequests::default();
+        let id = uuid::Uuid::new_v4().to_string();
+        requests.begin(id.clone()).unwrap();
+        let dropped = AtomicBool::new(false);
+        let running = requests.run(Some(id.clone()), async {
+            let _guard = MarkDropped(&dropped);
+            std::future::pending::<Result<(), String>>().await
+        });
+        let stopping = async {
+            tokio::task::yield_now().await;
+            requests.cancel(&id);
+        };
+        let (result, ()) = tokio::join!(running, stopping);
+        assert!(result.is_err());
+        assert!(dropped.load(Ordering::Relaxed));
+        assert!(requests.run(Some(id), async { Ok(()) }).await.is_err());
+    }
+}
+static DIAGNOSTICS_ENABLED:AtomicBool=AtomicBool::new(false);
+#[tauri::command]
+pub fn assistant_diagnostic_log(enabled:bool,event:Option<serde_json::Value>)->Result<(),String>{
+    if !cfg!(debug_assertions){return Err("AI diagnostics are available only in development builds.".into());}
+    DIAGNOSTICS_ENABLED.store(enabled,Ordering::Relaxed);
+    if !enabled{eprintln!("[AI-DIAGNOSTICS] disabled");return Ok(());}
+    let event=event.ok_or_else(||"A diagnostic event is required while sharing is enabled.".to_string())?;
+    let serialized=serde_json::to_string(&event).map_err(|_|"The diagnostic event could not be serialized.".to_string())?;
+    if serialized.len()>24_000{return Err("The diagnostic event is too large.".into());}
+    eprintln!("[AI-DIAGNOSTICS] {serialized}");
+    Ok(())
+}
+fn log_deepseek_envelope(stage:&str,value:&serde_json::Value){
+    if !cfg!(debug_assertions)||!DIAGNOSTICS_ENABLED.load(Ordering::Relaxed){return}
+    let choice=&value["choices"][0];let message=&choice["message"];
+    let finish=match choice["finish_reason"].as_str(){Some("stop")=>"stop",Some("length")=>"length",Some("content_filter")=>"content_filter",Some("tool_calls")=>"tool_calls",Some(_)=>"other",None=>"missing"};
+    let content=message["content"].as_str().unwrap_or("");
+    eprintln!("[AI-RESPONSE] stage={} finish={} choice={} message={} content_chars={} non_whitespace_chars={} valid_json={} refusal={} tool_calls={}",stage,finish,choice.is_object(),message.is_object(),content.chars().count(),content.chars().filter(|c|!c.is_whitespace()).count(),serde_json::from_str::<serde_json::Value>(content.trim()).is_ok(),!message["refusal"].is_null(),message["tool_calls"].as_array().map_or(0,|a|a.len()));
+}
 impl AssistantState {
     pub fn from_environment() -> Self {
         let mut keys=HashMap::new();
@@ -181,8 +291,12 @@ pub async fn assistant_set_key(webview:Webview,state:State<'_,AssistantState>,pr
     Ok(models)
 }
 #[tauri::command]
-pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,request:Request) -> Result<Reply,String> {
+pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,requests:State<'_,AssistantRequests>,request:Request,request_id:Option<String>) -> Result<Reply,String> {
     crate::security::authorize(&webview)?;
+    requests.run(request_id, assistant_chat_request(&state, request)).await
+}
+
+async fn assistant_chat_request(state:&AssistantState,request:Request) -> Result<Reply,String> {
     let provider=request.provider;
     let key=state.keys.lock().map_err(|_|"AI settings are unavailable.")?.get(&provider).cloned().unwrap_or_default();
     if key.trim().is_empty() { return Err(format!("Connect an {} API key in AI settings first.",match provider {Provider::Gemini=>"Gemini",Provider::Openai=>"OpenAI",Provider::Opencode=>"OpenCode Go",Provider::Deepseek=>"DeepSeek"})); }
@@ -202,10 +316,12 @@ pub async fn assistant_chat(webview:Webview,state:State<'_,AssistantState>,reque
         }
     };
     let value = read_chat_response(builder.try_clone().ok_or("Could not prepare the AI request.")?.json(&body), provider, &key).await?;
+    if provider == Provider::Deepseek {log_deepseek_envelope("initial",&value);}
     if provider == Provider::Deepseek && assistant_protocol::deepseek_needs_structured_retry(&value) {
         let repair = builder.try_clone().ok_or("Could not retry the AI request.")?
             .timeout(std::time::Duration::from_secs(30)).json(&assistant_protocol::deepseek_repair_body(body.clone()));
         let repaired = read_chat_response(repair, provider, &key).await?;
+        log_deepseek_envelope("repair",&repaired);
         // Text-only recovery is only available when neither request returned content and no layout was requested.
         let layout_request = serde_json::from_str::<serde_json::Value>(&request.context).ok()
             .is_some_and(|context|context.get("canvasAndWidgets").is_some()&&context.get("capabilities").is_none());
@@ -246,8 +362,12 @@ async fn read_chat_response(builder: reqwest::RequestBuilder, provider: Provider
 /// executes only allowlisted calls and sends their exact receipts on the next
 /// invocation; existing assistant_chat behavior remains unchanged.
 #[tauri::command]
-pub async fn assistant_agent_turn(webview:Webview,state:State<'_,AssistantState>,request:assistant_agent_protocol::AgentRequest) -> Result<assistant_agent_protocol::AgentTurn,String> {
+pub async fn assistant_agent_turn(webview:Webview,state:State<'_,AssistantState>,requests:State<'_,AssistantRequests>,request:assistant_agent_protocol::AgentRequest,request_id:Option<String>) -> Result<assistant_agent_protocol::AgentTurn,String> {
     crate::security::authorize(&webview)?;
+    requests.run(request_id, assistant_agent_request(&state, request)).await
+}
+
+async fn assistant_agent_request(state:&AssistantState,request:assistant_agent_protocol::AgentRequest) -> Result<assistant_agent_protocol::AgentTurn,String> {
     let provider=request.provider;
     let key=state.keys.lock().map_err(|_|"AI settings are unavailable.")?.get(&provider).cloned().unwrap_or_default();
     if key.trim().is_empty() {

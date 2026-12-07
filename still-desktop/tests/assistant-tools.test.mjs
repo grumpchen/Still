@@ -1,7 +1,109 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createStillWorkspaceToolRegistry} from '../src/domain/assistantTools.ts';
-import {createWidget} from '../src/domain/workspaces.ts';
+import {collectWidgetIntoGroup,createWidget,createWorkspace,restoreCollectedWidget} from '../src/domain/workspaces.ts';
+import {applyAssistantWidgetActions,validateAssistantActions} from '../src/domain/assistant.ts';
+
+test('a newly created widget can be collected without duplicating an existing group item',async()=>{
+ const canvas=createWorkspace('Study',['desmos','group']);
+ const [original]=canvas.widgets;
+ const [group]=canvas.groups;
+ const state={revision:'before',workspace:collectWidgetIntoGroup(canvas,original.id,group.id,original.placement),savedTrayItems:[],workspaces:[]};
+ const registry=createStillWorkspaceToolRegistry({
+  getSnapshot:()=>({...state}),readCommittedWorkspace:()=>state.workspace,canvasOnly:true,
+  validate:(snapshot,actions)=>validateAssistantActions(snapshot.workspace,actions),
+  validateIntent:()=>{},
+  execute(snapshot,actions){
+   const [action]=actions;
+   state.workspace=action.type==='collect_group_widget'
+    ?collectWidgetIntoGroup(snapshot.workspace,action.ids[1],action.ids[0])
+    :applyAssistantWidgetActions(snapshot.workspace,actions,1800,1200);
+   state.revision+='-next';
+   return 'Applied.';
+  },
+ });
+ async function propose(action){
+  const proposal=await registry.tools.propose_workspace_action({snapshotRevision:state.revision,action});
+  assert.equal(proposal.status,'requires_confirmation');
+  return proposal.proposal;
+ }
+ const creation=await registry.executeConfirmedAction(await propose({type:'add_widget',ids:['desmos']}));
+ const [created]=creation.result.createdWidgets;
+ const pending=await propose({type:'collect_group_widget',ids:[group.id,created.id]});
+ assert.equal(state.workspace.widgets.some(widget=>widget.id===created.id),true);
+ const collected=await registry.executeConfirmedAction(pending);
+ assert.deepEqual(collected.result.removedWidgetIds,[]);
+ assert.equal(collected.result.collectedWidgets[0].id,created.id);
+ assert.deepEqual(state.workspace.groups[0].widgets.map(widget=>widget.id),[original.id,created.id]);
+});
+
+test('a Group restore proposal only moves the collected widget after approval',async()=>{
+ const canvas=createWorkspace('Study',['notes','group']);
+ const [widget]=canvas.widgets;
+ const [group]=canvas.groups;
+ const state={revision:'group-revision',workspace:collectWidgetIntoGroup(canvas,widget.id,group.id,widget.placement),savedTrayItems:[],workspaces:[]};
+ const registry=createStillWorkspaceToolRegistry({
+  getSnapshot:()=>state,canvasOnly:true,
+  validate:(snapshot,actions)=>validateAssistantActions(snapshot.workspace,actions),
+  validateIntent:()=>{},
+  execute(snapshot,actions){
+   state.workspace=restoreCollectedWidget(snapshot.workspace,actions[0].ids[1],1800,1200);
+   return 'Moved onto the canvas.';
+  },
+ });
+ const inspection=await registry.tools.inspect_workspace({});
+ assert.equal(inspection.result.canvasGroups[0].collectedWidgets[0].id,widget.id);
+ const request={snapshotRevision:state.revision,action:{type:'restore_group_widget',ids:[group.id,widget.id]}};
+ const pending=await registry.tools.propose_workspace_action(request);
+ assert.equal(pending.status,'requires_confirmation');
+ assert.equal(state.workspace.widgets.some(item=>item.id===widget.id),false);
+ const result=await registry.executeConfirmedAction(pending.proposal);
+ assert.equal(result.status,'succeeded');
+ assert.equal(state.workspace.widgets.some(item=>item.id===widget.id),true);
+ assert.equal(state.workspace.groups[0].widgets.length,0);
+});
+
+test('reviewed canvas steps expose committed IDs, hide saved targets, and never repeat an approval',async()=>{
+  let state=snapshot();
+  const anchor=createWidget('group');
+  anchor.placement={...anchor.placement,x:20,y:20};
+  state.workspace={...state.workspace,widgets:[anchor]};
+  state.savedTrayItems.push({id:'group-template',name:'Test template',type:'group',kind:'group'});
+  const registry=createStillWorkspaceToolRegistry({
+    getSnapshot:()=>state,
+    readCommittedWorkspace:()=>state.workspace,
+    canvasOnly:true,
+    selectedWidgetIds:[anchor.id,'group-template'],
+    inspectWorkbench:()=>({groups:['Test template']}),
+    validate(){},
+    validateIntent(){},
+    execute(before,actions){
+      state={...before,revision:before.revision+'-next',workspace:applyAssistantWidgetActions(before.workspace,actions,2400,1800)};
+      return 'Applied.';
+    },
+  });
+  const inspection=await registry.tools.inspect_workspace({});
+  assert.deepEqual(inspection.result.selectedWidgetIds,[anchor.id]);
+  assert.deepEqual(inspection.result.savedItems,[]);
+  assert.equal(inspection.result.workbench,undefined);
+  async function propose(action){
+    const proposal=await registry.tools.propose_workspace_action({snapshotRevision:state.revision,action});
+    assert.equal(proposal.status,'requires_confirmation');
+    return proposal.proposal;
+  }
+  const create=await propose({type:'add_widget',ids:['files']});
+  const created=await registry.executeConfirmedAction(create);
+  assert.equal(created.status,'succeeded');
+  const [widget]=created.result.createdWidgets;
+  assert.equal(widget.type,'files');
+  assert.equal((await registry.executeConfirmedAction(create)).status,'failed');
+  const edit=await registry.executeConfirmedAction(await propose({type:'edit_widget',ids:[widget.id],tagColor:'blue'}));
+  assert.equal(edit.result.changedWidgets[0].tagColor,'blue');
+  const link=await registry.executeConfirmedAction(await propose({type:'link_widget',ids:[anchor.id,widget.id],side:'right'}));
+  assert.equal(link.status,'succeeded');
+  assert.equal(link.result.changedWidgets.find(item=>item.id===widget.id).linkedWidgetId,anchor.id);
+  assert.equal(state.workspace.widgets.length,2);
+});
 
 function snapshot(revision='rev-1'){
   const notes=createWidget('notes');

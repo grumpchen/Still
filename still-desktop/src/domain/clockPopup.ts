@@ -1,7 +1,7 @@
 export interface ClockPopupRect {top:number;bottom:number;right:number}
 export interface ClockPopupPosition {top:number;right:number;maxHeight:number;side:'above'|'below'}
 
-export function clockPopupPosition(rect:ClockPopupRect,viewport:{width:number;height:number},width=208,height=248,gap=8,margin=8,minRoom=120):ClockPopupPosition{
+export function clockPopupPosition(rect:ClockPopupRect,viewport:{width:number;height:number},width=280,height=420,gap=8,margin=8,minRoom=160):ClockPopupPosition{
  const above=Math.max(0,rect.top-gap-margin),below=Math.max(0,viewport.height-rect.bottom-gap-margin);
  const minimum=Math.min(height,minRoom);
  const side:ClockPopupPosition['side']=above>=minimum?'above':below>=minimum?'below':above>=below?'above':'below';

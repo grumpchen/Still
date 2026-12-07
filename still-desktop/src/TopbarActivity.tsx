@@ -60,6 +60,10 @@ export default function TopbarActivity({workspaces,clockPluginEnabled,saveStatus
   function toggleTimer(){
     if(!timer)return;
     const {widget}=timer;
+    if(widget.type==='focus'&&widget.end&&widget.alarmEnd===widget.end){
+      updateWidget(widget.id,{end:null,alarmEnd:null});
+      return;
+    }
     if(widget.end){
       const seconds=Math.ceil((widget.end-Date.now())/1000);
       if(seconds<=0)return;
@@ -75,7 +79,7 @@ export default function TopbarActivity({workspaces,clockPluginEnabled,saveStatus
     {timer&&<div className="topbar-timer">
       <button type="button" popoverTarget={timerPopupId} aria-label={(zh?'计时器 ':'Timer ')+countdown}>{countdown}{!timer.widget.end?' ⏸':''}</button>
       <div id={timerPopupId} ref={timerPopover} popover="auto" className="topbar-timer-options">
-        <button type="button" onClick={toggleTimer}>{timer.widget.end?(zh?'暂停':'Pause'):(zh?'继续':'Resume')}</button>
+        <button type="button" onClick={toggleTimer}>{timer.widget.end&&timer.widget.alarmEnd===timer.widget.end?(zh?'取消闹钟':'Cancel alarm'):timer.widget.end?(zh?'暂停':'Pause'):(zh?'继续':'Resume')}</button>
         <button type="button" onClick={()=>{timerPopover.current?.hidePopover();openTimer(timer.workspace.id,timer.widget.id)}}>{zh?'打开计时器':'Open timer'}</button>
       </div>
     </div>}

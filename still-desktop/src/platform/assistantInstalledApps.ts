@@ -28,8 +28,8 @@ export async function openAssistantInstalledApp(request:NonNullable<ReturnType<t
    :`Matching apps: ${list}. Say “Open app ${names[0]}” or specify another full name.`};
  }
  const app=candidates[0];
- if(!request.external&&(embedRequested||/^Google Chrome(?: (?:Beta|Dev|Canary))?$/i.test(app.name))){
-  if(!embedChrome)throw new Error(zh?'当前无法嵌入 Chrome。':'formā could not start the embedded app widget.');
+ if(!request.external&&(embedChrome||embedRequested||/^Google Chrome(?: (?:Beta|Dev|Canary))?$/i.test(app.name))){
+  if(!embedChrome)throw new Error(zh?'当前无法嵌入应用。':'formā could not start the embedded app widget.');
   const source=await appPanel.selectInstalled(app.id);
   return {handled:true,message:await embedChrome(app,source)};
  }

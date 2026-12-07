@@ -35,6 +35,7 @@ fn main() {
         })
         .setup(|app| {
             app.manage(assistant::AssistantState::from_environment());
+            app.manage(assistant::AssistantRequests::default());
             app.manage(files::FolderRoots::load(app.handle())); app.manage(shortcuts::ShortcutState::default());
             app.manage(dropped_files::DocumentGrants::load(app.handle()));
             automation_runtime::install(app.handle())?;
@@ -57,14 +58,14 @@ fn main() {
             automation_runtime::automation_ticks_since, automation_runtime::automation_runtime_status, automation_runtime::window_minimize_to_tray,
             media_controls::media_current,media_controls::media_next,media_controls::media_previous,media_controls::media_toggle,
             system_volume::system_volume,
-            assistant::assistant_configured, assistant::assistant_models, assistant::assistant_set_key, assistant::assistant_chat, assistant::assistant_agent_turn, assistant::assistant_key_setup,
+            assistant::assistant_configured, assistant::assistant_models, assistant::assistant_set_key, assistant::assistant_chat, assistant::assistant_agent_turn, assistant::assistant_key_setup, assistant::assistant_diagnostic_log, assistant::assistant_begin_request, assistant::assistant_cancel_request,
             chatgpt_plan::chatgpt_plan_status, chatgpt_plan::chatgpt_plan_connect, chatgpt_plan::chatgpt_plan_disconnect, chatgpt_plan::chatgpt_plan_models, chatgpt_plan::chatgpt_plan_agent_turn,
             chrome::chrome_open, capture::widget_capture, capture::widget_export,
             files::files_choose,files::files_save_to_directory,files::files_still_inbox, files::files_list,files::files_search,files::files_library_search, files::files_open,files::files_reuse,files::files_preview,files::files_extract_pdf_text,files::files_move_resource,files::files_manage_resource,
             files::notes_library_choose,files::notes_library_list,files::notes_library_search,files::notes_library_read,files::notes_library_write,files::notes_library_create,
-            dropped_files::document_open, dropped_files::document_choose,dropped_files::document_preview,
+            dropped_files::document_open, dropped_files::document_choose,dropped_files::document_preview,dropped_files::files_pin_resource,
             dropped_files::app_open, dropped_files::app_choose,
-            app_panel::app_panel_open,app_panel::app_panel_prepare_launch,app_panel::app_panel_windows,app_panel::app_panel_identity,app_panel::app_panel_attach,app_panel::app_panel_present,app_panel::app_panel_release,app_panel::app_panel_suspend,app_panel::app_panel_resume,app_panel::app_panel_configure_shutdown,
+            app_panel::app_panel_open,app_panel::app_panel_prepare_launch,app_panel::app_panel_windows,app_panel::app_panel_identity,app_panel::app_panel_verify_collected,app_panel::app_panel_attach,app_panel::app_panel_present,app_panel::app_panel_release,app_panel::app_panel_suspend,app_panel::app_panel_resume,app_panel::app_panel_configure_shutdown,
             app_capture::app_capture_enable,
             app_picker::app_picker_windows,app_picker::app_picker_prepare,app_picker::app_picker_icon,app_picker::app_picker_preview,
             app_picker::app_picker_installed,app_picker::app_picker_installed_icon,app_picker::app_picker_select_installed,app_picker::app_picker_launch_installed,

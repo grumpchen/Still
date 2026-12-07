@@ -24,12 +24,19 @@ function uniqueMatches<T>(values:T[],names:(value:T)=>string[],text:string):T[]{
  return values.filter(value=>names(value).some(name=>mentioned(text,name)));
 }
 
+export function isGroupRestoreRequest(text:string):boolean{
+ return /\bgroup\b/i.test(text)&&(
+  /\b(?:restore|return|bring|recover)\b/i.test(text)&&/\b(?:from|out of|in|inside)\b/i.test(text)
+  || /^(?:please\s+)?(?:move|take|pull)\b[^.!?]*\b(?:out of|from)\b[^.!?]*\bgroup\b[.!?]?$/i.test(text)
+ );
+}
+
 /** Resolve only explicit collect/restore requests against exact current workspace names. */
-export function resolveAssistantGroupRequest(prompt:string,workspaces:Workspace[]):AssistantGroupRequest{
+export function resolveAssistantGroupRequest(prompt:string,workspaces:Workspace[],activeWorkspaceId?:string):AssistantGroupRequest{
  const text=prompt.trim();
  if(!/\bgroup\b/i.test(text)||/^(?:how|what|why|where|when|which)\b/i.test(text)||/^(?:can\s+(?:formā(?:\s+ai)?|still(?:\s+ai)?)|is it possible)/i.test(text))return null;
  const collectIntent=/\b(?:collect|put|move|add|save|store)\b/i.test(text)&&/\b(?:to|into|in)\b/i.test(text);
- const restoreIntent=/\b(?:restore|return|bring|recover)\b/i.test(text)&&/\b(?:from|out of|in|inside)\b/i.test(text);
+ const restoreIntent=isGroupRestoreRequest(text);
  if(!collectIntent&&!restoreIntent)return null;
  const matches:Array<Exclude<AssistantGroupRequest,null>>=[];
  for(const workspace of workspaces){
@@ -43,6 +50,21 @@ export function resolveAssistantGroupRequest(prompt:string,workspaces:Workspace[
   }else{
    const widgets=uniqueMatches(workspace.widgets.filter(widget=>widget.type!=='group'),widgetNames,text);
    for(const group of groups)for(const widget of widgets)matches.push({kind:'collect',workspaceId:workspace.id,widgetId:widget.id,groupId:group.id,widgetName:widget.title||widgetCatalog[widget.type].name,groupName:group.name||'Group'});
+  }
+ }
+ if(restoreIntent&&!matches.length&&activeWorkspaceId){
+  const workspace=workspaces.find(item=>item.id===activeWorkspaceId);
+  const groupIds=new Set(workspace?.widgets.filter(widget=>widget.type==='group').map(widget=>widget.groupId));
+  const visibleGroups=workspace?.groups.filter(group=>groupIds.has(group.id))??[];
+  const namedGroups=uniqueMatches(visibleGroups,group=>groupNames(group.name),text);
+  const group=namedGroups.length===1?namedGroups[0]:!namedGroups.length&&visibleGroups.length===1&&/\b(?:the|this|that) group[.!?]?$/i.test(text)?visibleGroups[0]:undefined;
+  if(workspace&&group){
+   const entries=group.widgets.filter(entry=>entry.kind==='collected');
+   if(!entries.length)return{kind:'clarification',message:'That Group has no collected widgets to move onto the canvas.'};
+   if(entries.length===1&&/\b(?:the|this|that) (?:item|widget)\s|\bit\s+(?:out of|from)/i.test(text)){
+    const entry=entries[0];
+    return{kind:'restore',workspaceId:workspace.id,entryId:entry.id,widgetName:entry.name,groupName:group.name||'Group'};
+   }
   }
  }
  if(matches.length===1)return matches[0];

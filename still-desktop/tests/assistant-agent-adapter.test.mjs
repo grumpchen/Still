@@ -5,6 +5,38 @@ import {mockIPC,clearMocks} from '@tauri-apps/api/mocks';
 import {runProviderAgent} from '../src/platform/assistant.ts';
 import {createStillWorkspaceToolRegistry} from '../src/domain/assistantTools.ts';
 
+test('stopping a provider turn prevents a late tool call from running',async()=>{
+ const dom=new JSDOM('',{url:'http://localhost'}),{window}=dom;
+ const globals={window,document:window.document,navigator:window.navigator,__TAURI_INTERNALS__:{}};
+ const old=new Map(Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
+ try{
+  for(const [key,value] of Object.entries(globals))Object.defineProperty(globalThis,key,{configurable:true,value});
+  let started,finish;
+  const waiting=new Promise(resolve=>{started=resolve});
+  const providerResponse=new Promise(resolve=>{finish=resolve});
+  const commands=[];
+  mockIPC((command,args)=>{
+   commands.push({command,requestId:args.requestId});
+   if(command==='assistant_agent_turn'){started();return providerResponse}
+  },{shouldMockEvents:true});
+  const controller=new AbortController();
+  let inspections=0;
+  const turn=runProviderAgent({provider:'deepseek',model:'deepseek-flash',sessionId:'study',signal:controller.signal,messages:[{role:'user',content:'Inspect the workspace.'}],inspectWorkspace:()=>{inspections++;return {widgets:[]}}});
+  await waiting;
+  controller.abort();
+  await assert.rejects(turn,{name:'AbortError'});
+  finish({kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'late-inspect',type:'function',function:{name:'inspect_workspace',arguments:'{}'}}]},calls:[{id:'late-inspect',name:'inspect_workspace',input:{}}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(inspections,0);
+  assert.deepEqual(commands.map(item=>item.command),['assistant_begin_request','assistant_agent_turn','assistant_cancel_request']);
+  assert.ok(commands[0].requestId);
+  assert.ok(commands.every(item=>item.requestId===commands[0].requestId));
+ }finally{
+  clearMocks();dom.window.close();
+  for(const [key,descriptor] of old){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key]}
+ }
+});
+
 test('agent adapter sends the actual current read result back before parsing a proposal',async()=>{
  const dom=new JSDOM('',{url:'http://localhost'}),{window}=dom,old=new Map();
  for(const key of ['window','document','navigator','__TAURI_INTERNALS__'])old.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
@@ -72,7 +104,7 @@ test('Notes tool stays gated until approval and resumes with the actual app rece
    if(requests.length===2){const inspection=JSON.parse(request.messages.at(-1).content).result;assert.equal(inspection.revision,'revision-1');return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'add-1',type:'function',function:{name:'add_widget',arguments:JSON.stringify({widgetType:'notes',snapshotRevision:inspection.revision})}}]},calls:[{id:'add-1',name:'add_widget',input:{widgetType:'notes',snapshotRevision:inspection.revision}}]}}
    const receipt=JSON.parse(request.messages.at(-1).content);assert.deepEqual(receipt,{status:'succeeded',mutation:'applied',result:{receipt:'Added a Notes widget (Notes 2).'}});return {kind:'final',response:{intent:'chat',reply:'Added a Notes widget (Notes 2).',layout:[],actions:[]}};
   },{shouldMockEvents:true});
-  const pending=await runProviderAgent({provider:'openai',model:'gpt-test',sessionId:'study',messages:[{role:'user',content:'Please add a Notes widget.'}],toolRegistry:registry});
+  const pending=await runProviderAgent({provider:'openai',model:'gpt-test',sessionId:'study',messages:[{role:'user',content:'Please add a Notes widget.'}],toolRegistry:registry,legacyNotesTool:true});
   assert.equal(pending.status,'awaiting_confirmation');assert.equal(executions,0,'provider proposal does not mutate workspace');assert.equal(validations,1);
   const approval=await pending.approve();assert.deepEqual(approval.execution,{status:'succeeded',mutation:'applied',result:{receipt:'Added a Notes widget (Notes 2).'}});assert.equal(executions,1);
   const resumed=await approval.resume();assert.equal(resumed.status,'final');assert.equal(resumed.response.reply,'Added a Notes widget (Notes 2).');assert.equal(requests.length,3);
@@ -91,7 +123,7 @@ test('safe minimize action remains separate opt-in, reviewed, and resumed with t
  const requests=[];
  try{
   for(const [key,value] of Object.entries({window,document:window.document,navigator:window.navigator,__TAURI_INTERNALS__:{}}))Object.defineProperty(globalThis,key,{configurable:true,value});
-  mockIPC((command,args)=>{assert.equal(command,'assistant_agent_turn');const request=args.request;requests.push(request);assert.equal(request.enable_add_widget_tool,true);assert.equal(request.enable_safe_workspace_action_tool,true);if(requests.length===1)return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'inspect-1',type:'function',function:{name:'inspect_workspace',arguments:'{}'}}]},calls:[{id:'inspect-1',name:'inspect_workspace',input:{}}]};if(requests.length===2){const inspected=JSON.parse(request.messages.at(-1).content).result;return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'action-1',type:'function',function:{name:'propose_workspace_action',arguments:JSON.stringify({snapshotRevision:inspected.revision,action:{type:'minimize',ids:['notes-1']}})}}]},calls:[{id:'action-1',name:'propose_workspace_action',input:{snapshotRevision:inspected.revision,action:{type:'minimize',ids:['notes-1']}}}]}}assert.deepEqual(JSON.parse(request.messages.at(-1).content),{status:'succeeded',mutation:'applied',result:{receipt:'Minimized Notes.'}});return {kind:'final',response:{intent:'chat',reply:'Minimized Notes.',layout:[],actions:[]}}},{shouldMockEvents:true});
+  mockIPC((command,args)=>{assert.equal(command,'assistant_agent_turn');const request=args.request;requests.push(request);assert.equal(request.enable_add_widget_tool,false);assert.equal(request.enable_safe_workspace_action_tool,true);if(requests.length===1)return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'inspect-1',type:'function',function:{name:'inspect_workspace',arguments:'{}'}}]},calls:[{id:'inspect-1',name:'inspect_workspace',input:{}}]};if(requests.length===2){const inspected=JSON.parse(request.messages.at(-1).content).result;return {kind:'tool_calls',assistantMessage:{role:'assistant',tool_calls:[{id:'action-1',type:'function',function:{name:'propose_workspace_action',arguments:JSON.stringify({snapshotRevision:inspected.revision,action:{type:'minimize',ids:['notes-1']}})}}]},calls:[{id:'action-1',name:'propose_workspace_action',input:{snapshotRevision:inspected.revision,action:{type:'minimize',ids:['notes-1']}}}]}}assert.deepEqual(JSON.parse(request.messages.at(-1).content),{status:'succeeded',mutation:'applied',result:{receipt:'Minimized Notes.'}});return {kind:'final',response:{intent:'chat',reply:'Minimized Notes.',layout:[],actions:[]}}},{shouldMockEvents:true});
   const pending=await runProviderAgent({provider:'openai',model:'gpt-test',sessionId:'study',messages:[{role:'user',content:'Minimize Notes.'}],toolRegistry:registry,enableSafeWorkspaceActionTool:true});
   assert.equal(pending.status,'awaiting_confirmation');assert.equal(pending.proposal.kind,'workspace_action');
   const approval=await pending.approve();assert.deepEqual(approval.execution,{status:'succeeded',mutation:'applied',result:{receipt:'Minimized Notes.'}});
@@ -181,7 +213,7 @@ test('Gemini preserves native content and thought signatures through inspect, re
    if(requests.length===2){assert.deepEqual(request.messages.at(-2),{role:'assistant',gemini_content:inspectContent});const inspected=JSON.parse(request.messages.at(-1).content).result;assert.equal(inspected.revision,'gemini-revision');return {kind:'tool_calls',assistantMessage:{role:'assistant',gemini_content:addContent},calls:[{id:'gemini-add',name:'add_widget',input:{widgetType:'notes',snapshotRevision:inspected.revision}}]};}
    assert.deepEqual(request.messages.at(-2),{role:'assistant',gemini_content:addContent});assert.deepEqual(request.messages.at(-1),{role:'tool',tool_call_id:'gemini-add',content:JSON.stringify({status:'succeeded',mutation:'applied',result:{receipt:'Added Notes.'}})});return {kind:'final',response:{intent:'chat',reply:'Added Notes.',layout:[],actions:[]}};
   },{shouldMockEvents:true});
-  const pending=await runProviderAgent({provider:'gemini',model:'gemini-test',sessionId:'study',messages:[{role:'user',content:'Add Notes.'}],toolRegistry:registry});
+  const pending=await runProviderAgent({provider:'gemini',model:'gemini-test',sessionId:'study',messages:[{role:'user',content:'Add Notes.'}],toolRegistry:registry,legacyNotesTool:true});
   assert.equal(pending.status,'awaiting_confirmation');assert.equal(executions,0);assert.equal(requests[1].messages.at(-2).gemini_content.parts[1].thoughtSignature,'opaque-signature-1');
   const approved=await pending.approve();assert.deepEqual(approved.execution,{status:'succeeded',mutation:'applied',result:{receipt:'Added Notes.'}});assert.equal(executions,1);
   const outcome=await approved.resume();assert.equal(outcome.status,'final');assert.equal(outcome.response.reply,'Added Notes.');assert.equal(requests.length,3);

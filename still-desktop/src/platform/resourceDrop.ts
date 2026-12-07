@@ -31,6 +31,7 @@ export function presetForDroppedResource(entry:DroppedResource):WidgetPreset {
 }
 export const resourceDrop={
  available:isTauri(),
+ pinFromFolder:(id:string,path:string)=>invoke<DroppedResource>('files_pin_resource',{id,path}),
  subscribe:(callback:(event:ResourceDropEvent)=>void):Promise<UnlistenFn>=>listen<ResourceDropEvent>('still-file-drop',event=>callback(event.payload)),
 };
 export const localDocuments={

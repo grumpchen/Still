@@ -54,7 +54,8 @@ export interface WidgetInstance {
   deepTutorUrl:string;
   aiCommandFastExecutionEnabled?:boolean;
   text: string;
-  remaining: number; end: number | null;
+  remaining: number; end: number | null; alarmEnd?: number | null;
+  clockStopwatchElapsed?: number; clockStopwatchStartedAt?: number | null;
    homeVersion?: number; folderName?: string;folderKey:string|null;fileKey:string|null;fileName?:string;fileKind?:FileKind;appKey:string|null;appName?:string;appIconData?:string;appPanelOpen:boolean;appWasCollected?:boolean;appReuseExisting:boolean;appMinWidth?:number;appMinHeight?:number;
   placement:Placement; minimized:boolean; restorePlacement:Placement|null; groupCollapsed:boolean;groupExpandedPlacement:Placement|null;shortcuts:WebShortcut[]; schedule:ScheduleEntry[];calendarEvents:StudyCalendarEvent[]; groupId:string|null;
 }
@@ -86,15 +87,16 @@ export interface WorkspaceState {
   clockPluginMode:ClockPluginMode;clockPluginColors:WidgetTagColor[];clockPluginColorOverrides:ClockPluginColorOverrides;
   passThroughTransparentBackground:boolean;enableWholeWindowClickThrough:boolean;
   sidebarAutoCollapse?:boolean;
+  workspaceTabsOnDesktop?:boolean;
   canvasFrameRate:CanvasFrameRate;
   followWidgetToWorkspace:boolean;
   autoOpenCourseEnvironments:boolean;
   assistantFastExecutionEnabled:boolean;
 }
 export function createWidget(type: WidgetType): WidgetInstance {
-  const id=crypto.randomUUID(),initialText='A clear space, a clear mind.\n\nStart with one important thing.\nLeave room for a new idea.',initialNote=createNoteDocument();initialNote.text=initialText;
+  const id=crypto.randomUUID(),initialNote=createNoteDocument();
   return { id, type, instanceNumber:1, title:'', tagColor:null,taskStatus:null, relaunchOverride:'follow', span: type === 'ai' ? 2 : 1,
-    clockPluginEnabled:false,aiPluginEnabled:false,pinPluginEnabled:false,pinned:false,lockPluginEnabled:false,locked:false,noteFont:'sans',noteFontSize:14,noteDocuments:type==='notes'?[initialNote]:[],activeNoteDocumentId:type==='notes'?initialNote.id:'',flashcardDecks:[],notesLibraryKey:null,fileNotes:{},fileReadingStatus:{},text: type === 'notes' ? initialText : '',
+    clockPluginEnabled:false,aiPluginEnabled:false,pinPluginEnabled:false,pinned:false,lockPluginEnabled:false,locked:false,noteFont:'sans',noteFontSize:14,noteDocuments:type==='notes'?[initialNote]:[],activeNoteDocumentId:type==='notes'?initialNote.id:'',flashcardDecks:[],notesLibraryKey:null,fileNotes:{},fileReadingStatus:{},text:'',
     remaining: 1500, end: null, placement:placement(type,null), shortcuts:[], schedule:[],groupId:null,folderKey:null,fileKey:null,appKey:null,appPanelOpen:false,appReuseExisting:false,deepTutorUrl:DEFAULT_DEEP_TUTOR_URL,browserUrl:GOOGLE_URL,
     minimized:false,restorePlacement:null,groupCollapsed:false,groupExpandedPlacement:null,calendarEvents:[],aiCommandFastExecutionEnabled:false };
 }
@@ -171,6 +173,21 @@ export function toggleGroupCollapsed(widget:WidgetInstance,canvasWidth:number,ca
 export function workspaceName(value: string): string {
   const name = value.trim(); if (!name || name.length > 60) throw new Error('Use a workspace name from 1 to 60 characters'); return name;
 }
+export function nextWorkspaceTabName(workspaces:readonly Workspace[],base:string):string {
+ const clean=workspaceName(base),used=new Set(workspaces.map(workspace=>workspace.name.trim().toLocaleLowerCase()));
+ if(!used.has(clean.toLocaleLowerCase()))return clean;
+ let suffix=2;while(used.has(`${clean} ${suffix}`.toLocaleLowerCase()))suffix+=1;
+ return `${clean} ${suffix}`;
+}
+/** Reorder visible workspace tabs while keeping the dashboard in its stored position. */
+export function moveWorkspaceTabToIndex(items:readonly Workspace[],sourceId:string,index:number):Workspace[] {
+ const tabs=items.filter(item=>item.role!=='dashboard'),sourceIndex=tabs.findIndex(item=>item.id===sourceId);
+ if(sourceIndex<0)return [...items];
+ const reordered=[...tabs],[moved]=reordered.splice(sourceIndex,1);
+ reordered.splice(Math.max(0,Math.min(index,reordered.length)),0,moved!);
+ if(reordered.every((item,position)=>item.id===tabs[position]?.id))return [...items];
+ let cursor=0;return items.map(item=>item.role==='dashboard'?item:reordered[cursor++]!);
+}
 /** One shared state transition for the sidebar toggle button and the command-palette action. */
 export function toggleSidebarCollapsed(collapsed: boolean): boolean {
   return !collapsed;
@@ -199,27 +216,6 @@ export function createWorkspace(name: string, types: WidgetType[],role:Workspace
   const groups=widgets.filter(w=>w.type==='group').map(w=>{w.groupId=crypto.randomUUID();return{id:w.groupId,name:'',shortcuts:[],widgets:[],expanded:false}});
   if(role==='library')for(const widget of widgets)if(widget.type==='files'){widget.title='Downloads Inbox';widget.folderKey='still-downloads-inbox'}
   return { id: crypto.randomUUID(), name: workspaceName(name), widgets, groups, layout:'canvas',role };
-}
-/** Pick an unused browser-style tab name, for example "Workspace", "Workspace 2". */
-export function nextWorkspaceTabName(workspaces: ReadonlyArray<Pick<Workspace,'name'>>, base='Workspace'): string {
-  const clean=base.trim()||'Workspace';
-  const used=new Set(workspaces.map(workspace=>workspace.name.trim().toLocaleLowerCase()));
-  if(!used.has(clean.toLocaleLowerCase()))return clean;
-  let suffix=2;
-  while(used.has(`${clean} ${suffix}`.toLocaleLowerCase()))suffix+=1;
-  return `${clean} ${suffix}`;
-}
-/** Move a tab to a visible strip position, keeping the dashboard out of the tab strip. */
-export function moveWorkspaceTabToIndex<T extends {id:string;role:string}>(items:readonly T[],sourceId:string,index:number):T[] {
-  const tabs=items.filter(item=>item.role!=='dashboard');
-  const sourceIndex=tabs.findIndex(item=>item.id===sourceId);
-  if(sourceIndex<0)return [...items];
-  const reordered=[...tabs];
-  const [moved]=reordered.splice(sourceIndex,1);
-  reordered.splice(Math.max(0,Math.min(index,reordered.length)),0,moved);
-  if(reordered.every((item,position)=>item.id===tabs[position].id))return [...items];
-  let cursor=0;
-  return items.map(item=>item.role==='dashboard'?item:reordered[cursor++]);
 }
 export function duplicateWorkspace(original: Workspace, name: string): Workspace {
   const target=createWorkspace(name,[]);
@@ -465,8 +461,8 @@ export function saveGroupName(workspace:Workspace,id:string,value:string):Worksp
  return updateSavedGroup(workspace,id,{name:value.trim()});
 }
 export function createInitialState(): WorkspaceState {
-  const workspaces = [createWorkspace('Dashboard',['calendar','focus','notes','timetable'],'dashboard'),createWorkspace('Library',['files','notes'],'library'),createWorkspace('Study',['desmos','notes','focus'],'study'), createWorkspace('Design',['notes','ai','files']), createWorkspace('Daily',['notes','focus']), createWorkspace('Minimal',['desmos','notes'])];
-  return { version:10,activeId:workspaces[0].id,workspaces,preventWidgetOverlap:false,globalLayouts:[],studyModes:parseStudyModes(undefined),defaultStudyModeId:DEFAULT_STUDY_MODE_ID,courseStudyModeDefaults:{},sidebarCollapsed:false,sidebarPlugins:[],presets:[],locale:'en',globalPluginEnabled:defaultGlobalPluginEnabled(),theme:'light',density:'comfortable',background:'solid',shortcuts:defaultShortcuts(),appearance:'liquid-glass',glass:defaultGlass(),saveAppShortcutsOnAttach:true,appShutdownBehavior:'leaveOpen',closeAppOnWidgetClose:true,showAppAttachAction:false,showAppDetachAction:false,showAppSaveAction:false,showWidgetRelaunchAction:true,showWidgetExportPngAction:true,widgetRelaunchMode:'automatic',widgetRelaunchPluginStatus:'enabled',widgetRelaunchColors:{},screenshotPluginMode:'global',screenshotPluginColors:[],screenshotPluginColorOverrides:{},clockPluginMode:'global',clockPluginColors:[],clockPluginColorOverrides:{},passThroughTransparentBackground:false,enableWholeWindowClickThrough:false,sidebarAutoCollapse:true,canvasFrameRate:'display',followWidgetToWorkspace:true,autoOpenCourseEnvironments:true,assistantFastExecutionEnabled:false };
+  const workspaces = [createWorkspace('Dashboard',['calendar','focus','notes','timetable'],'dashboard'),createWorkspace('Study',['desmos','notes','focus'],'study'), createWorkspace('Design',['notes','ai','files']), createWorkspace('Daily',['notes','focus']), createWorkspace('Minimal',['desmos','notes'])];
+  return { version:10,activeId:workspaces[0].id,workspaces,preventWidgetOverlap:false,globalLayouts:[],studyModes:parseStudyModes(undefined),defaultStudyModeId:DEFAULT_STUDY_MODE_ID,courseStudyModeDefaults:{},sidebarCollapsed:false,sidebarPlugins:[],presets:[],locale:'en',globalPluginEnabled:defaultGlobalPluginEnabled(),theme:'light',density:'comfortable',background:'solid',shortcuts:defaultShortcuts(),appearance:'liquid-glass',glass:defaultGlass(),saveAppShortcutsOnAttach:true,appShutdownBehavior:'leaveOpen',closeAppOnWidgetClose:true,showAppAttachAction:false,showAppDetachAction:false,showAppSaveAction:false,showWidgetRelaunchAction:true,showWidgetExportPngAction:true,widgetRelaunchMode:'automatic',widgetRelaunchPluginStatus:'enabled',widgetRelaunchColors:{},screenshotPluginMode:'global',screenshotPluginColors:[],screenshotPluginColorOverrides:{},clockPluginMode:'global',clockPluginColors:[],clockPluginColorOverrides:{},passThroughTransparentBackground:false,enableWholeWindowClickThrough:false,sidebarAutoCollapse:true,workspaceTabsOnDesktop:false,canvasFrameRate:'display',followWidgetToWorkspace:true,autoOpenCourseEnvironments:true,assistantFastExecutionEnabled:false };
 }
 const GLOBAL_PLUGIN_DEFAULTS:Record<string,boolean>={'color-tag':true,'task-status':false,'clock-timer':true,'sticky-note':true,screenshot:true,lock:true,'pin-to-front':true};
 function defaultGlobalPluginEnabled():Record<string,boolean>{return{...GLOBAL_PLUGIN_DEFAULTS}}
@@ -547,6 +543,9 @@ function checkedWidget(value: unknown): WidgetInstance {
     calendarEvents:item.type==='calendar'?checkedCalendarEvents(item.calendarEvents):[],
     remaining:typeof item.remaining==='number'&&Number.isFinite(item.remaining)&&item.remaining>=0?item.remaining:1500,
     end:typeof item.end==='number'&&Number.isFinite(item.end)?item.end:null,
+    alarmEnd:item.type==='focus'&&typeof item.alarmEnd==='number'&&Number.isFinite(item.alarmEnd)&&item.alarmEnd===item.end?item.alarmEnd:null,
+    clockStopwatchElapsed:typeof item.clockStopwatchElapsed==='number'&&Number.isFinite(item.clockStopwatchElapsed)&&item.clockStopwatchElapsed>=0?Math.floor(item.clockStopwatchElapsed):0,
+    clockStopwatchStartedAt:typeof item.clockStopwatchStartedAt==='number'&&Number.isFinite(item.clockStopwatchStartedAt)?item.clockStopwatchStartedAt:null,
     };
 }
 export function parseState(source: unknown): WorkspaceState {
@@ -578,14 +577,13 @@ export function parseState(source: unknown): WorkspaceState {
   for(const workspace of workspaces)for(const widget of workspace.widgets)if(widget.type==='timetable')widget.schedule=widget.schedule.map(entry=>{if(!entry.workspaceId||ids.has(entry.workspaceId))return entry;const {workspaceId:_stale,...unlinked}=entry;return unlinked});
   let activeId=value.activeId;
   if(!workspaces.some(workspace=>workspace.role==='dashboard')){const dashboard=createWorkspace('Dashboard',['calendar','focus','notes','timetable'],'dashboard');workspaces.unshift(dashboard);ids.add(dashboard.id);if(value.version<8)activeId=dashboard.id;}
-  if(!workspaces.some(workspace=>workspace.role==='library')){const library=createWorkspace('Library',['files','notes'],'library');workspaces.splice(Math.min(1,workspaces.length),0,library);ids.add(library.id);}
   const library=workspaces.find(workspace=>workspace.role==='library');
   if(library&&Array.isArray(value.presets))library.groups=migrateLegacyBrowserGroups(value.presets,library.groups);
   const dashboard=workspaces.find(workspace=>workspace.role==='dashboard');
   if(dashboard)for(const type of ['calendar','focus','notes','timetable'] as WidgetType[]){const existing=dashboard.widgets.find(widget=>widget.type===type);if(existing){existing.minimized=false;existing.restorePlacement=null;continue}const widget=createWidget(type);widget.instanceNumber=nextInstanceNumber(type,dashboard.widgets);widget.placement=nextPlacement(type,dashboard.widgets);dashboard.widgets.push(widget);}
   if (!ids.has(activeId)) throw new Error('Missing active workspace');
   const studyModes=parseStudyModes(value.studyModes),modeIds=new Set(studyModes.map(mode=>mode.id)),defaultStudyModeId=typeof value.defaultStudyModeId==='string'&&modeIds.has(value.defaultStudyModeId)?value.defaultStudyModeId:studyModes[0].id;
-  return {version:10,activeId,workspaces,preventWidgetOverlap:value.preventWidgetOverlap===true,noteHistory:parseNoteHistory(value.noteHistory),studyModes,defaultStudyModeId,courseStudyModeDefaults:parseCourseModeDefaults(value.courseStudyModeDefaults,new Set(workspaces.map(item=>item.id)),studyModes),globalLayouts:parseGlobalWorkspaceLayouts(value.globalLayouts),sidebarCollapsed:value.sidebarCollapsed===true,sidebarPlugins:parseSidebarPlugins(value.sidebarPlugins),presets:parsePresets(value.presets),locale:value.locale==='zh-CN'?'zh-CN':'en',globalPluginEnabled:parseGlobalPluginEnabled(value.globalPluginEnabled),widgetTypeAddonDefaults:parseWidgetTypeAddonDefaults(value.widgetTypeAddonDefaults),theme:value.theme==='dark'?'dark':'light',density:value.density==='compact'?'compact':'comfortable',background:value.background==='transparent'?'transparent':'solid',shortcuts:parseShortcuts(value.shortcuts),appearance:value.appearance==='minimal'?'minimal':'liquid-glass',glass:parseGlass(value.glass),saveAppShortcutsOnAttach:value.saveAppShortcutsOnAttach!==false,appShutdownBehavior:parseAppShutdownBehavior(value.appShutdownBehavior),closeAppOnWidgetClose:value.closeAppOnWidgetClose!==false,showAppAttachAction:value.showAppAttachAction===true,showAppDetachAction:value.showAppDetachAction===true,showAppSaveAction:value.showAppSaveAction===true,showWidgetRelaunchAction:value.showWidgetRelaunchAction!==false,showWidgetExportPngAction:value.showWidgetExportPngAction!==false,widgetRelaunchMode:parseWidgetRelaunchMode(value.widgetRelaunchMode),widgetRelaunchPluginStatus:parseWidgetRelaunchPluginStatus(value.widgetRelaunchPluginStatus),widgetRelaunchColors:parseWidgetRelaunchColors(value.widgetRelaunchColors),screenshotPluginMode:parseScreenshotPluginMode(value.screenshotPluginMode),screenshotPluginColors:parseScreenshotPluginColors(value.screenshotPluginColors),screenshotPluginColorOverrides:parseScreenshotPluginColorOverrides(value.screenshotPluginColorOverrides),clockPluginMode:parseClockPluginMode(value.clockPluginMode),clockPluginColors:parseClockPluginColors(value.clockPluginColors),clockPluginColorOverrides:parseClockPluginColorOverrides(value.clockPluginColorOverrides),passThroughTransparentBackground:value.passThroughTransparentBackground===true,enableWholeWindowClickThrough:value.enableWholeWindowClickThrough===true,sidebarAutoCollapse:value.sidebarAutoCollapse!==false,canvasFrameRate:value.canvasFrameRate===30||value.canvasFrameRate===60?value.canvasFrameRate:'display',followWidgetToWorkspace:value.followWidgetToWorkspace!==false,autoOpenCourseEnvironments:value.autoOpenCourseEnvironments!==false,assistantFastExecutionEnabled:value.assistantFastExecutionEnabled===true};
+  return {version:10,activeId,workspaces,preventWidgetOverlap:value.preventWidgetOverlap===true,noteHistory:parseNoteHistory(value.noteHistory),studyModes,defaultStudyModeId,courseStudyModeDefaults:parseCourseModeDefaults(value.courseStudyModeDefaults,new Set(workspaces.map(item=>item.id)),studyModes),globalLayouts:parseGlobalWorkspaceLayouts(value.globalLayouts),sidebarCollapsed:value.sidebarCollapsed===true,sidebarPlugins:parseSidebarPlugins(value.sidebarPlugins),presets:parsePresets(value.presets),locale:value.locale==='zh-CN'?'zh-CN':'en',globalPluginEnabled:parseGlobalPluginEnabled(value.globalPluginEnabled),widgetTypeAddonDefaults:parseWidgetTypeAddonDefaults(value.widgetTypeAddonDefaults),theme:value.theme==='dark'?'dark':'light',density:value.density==='compact'?'compact':'comfortable',background:value.background==='transparent'?'transparent':'solid',shortcuts:parseShortcuts(value.shortcuts),appearance:value.appearance==='minimal'?'minimal':'liquid-glass',glass:parseGlass(value.glass),saveAppShortcutsOnAttach:value.saveAppShortcutsOnAttach!==false,appShutdownBehavior:parseAppShutdownBehavior(value.appShutdownBehavior),closeAppOnWidgetClose:value.closeAppOnWidgetClose!==false,showAppAttachAction:value.showAppAttachAction===true,showAppDetachAction:value.showAppDetachAction===true,showAppSaveAction:value.showAppSaveAction===true,showWidgetRelaunchAction:value.showWidgetRelaunchAction!==false,showWidgetExportPngAction:value.showWidgetExportPngAction!==false,widgetRelaunchMode:parseWidgetRelaunchMode(value.widgetRelaunchMode),widgetRelaunchPluginStatus:parseWidgetRelaunchPluginStatus(value.widgetRelaunchPluginStatus),widgetRelaunchColors:parseWidgetRelaunchColors(value.widgetRelaunchColors),screenshotPluginMode:parseScreenshotPluginMode(value.screenshotPluginMode),screenshotPluginColors:parseScreenshotPluginColors(value.screenshotPluginColors),screenshotPluginColorOverrides:parseScreenshotPluginColorOverrides(value.screenshotPluginColorOverrides),clockPluginMode:parseClockPluginMode(value.clockPluginMode),clockPluginColors:parseClockPluginColors(value.clockPluginColors),clockPluginColorOverrides:parseClockPluginColorOverrides(value.clockPluginColorOverrides),passThroughTransparentBackground:value.passThroughTransparentBackground===true,enableWholeWindowClickThrough:value.enableWholeWindowClickThrough===true,sidebarAutoCollapse:value.sidebarAutoCollapse!==false,workspaceTabsOnDesktop:value.workspaceTabsOnDesktop===true,canvasFrameRate:value.canvasFrameRate===30||value.canvasFrameRate===60?value.canvasFrameRate:'display',followWidgetToWorkspace:value.followWidgetToWorkspace!==false,autoOpenCourseEnvironments:value.autoOpenCourseEnvironments!==false,assistantFastExecutionEnabled:value.assistantFastExecutionEnabled===true};
 }
 export function migratePreview(value: unknown): WorkspaceState {
   const legacy = value as {active:string;theme:string;density:string;background:string;workspaces:Record<string,Array<Record<string,unknown>>>};
