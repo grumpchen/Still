@@ -23,12 +23,10 @@
 - `still-desktop/README.md` and `still-desktop/docs/updater.md`
 
 ## Checks
-- Hosted TypeScript check passed.
-- Hosted Rust regression tests passed (152 tests); both native geometry fixture checks passed.
-- Hosted Windows executable build passed with the updater plugin.
-- Existing frontend regression suite failed across unrelated Dashboard, sidebar, shortcut, Apps, and storage expectations.
-- Existing native UI smoke checks failed at console and AI/sidebar interactions.
-- Signed release workflow was not run because the GitHub Actions signing-key secret has not been added.
+- [Latest hosted Windows build run](https://github.com/grumpchen/Still/actions/runs/47730247245): TypeScript passed, Rust regression tests passed (152), both native geometry fixtures passed, and the Windows executable build passed with the updater plugin and committed Cargo.lock.
+- The existing frontend regression suite failed across Dashboard, sidebar, shortcuts, Apps, and storage expectations outside these updater changes.
+- Existing native UI smoke checks failed when clicking the Console control and filling the AI sidebar; neither flow is touched by this change.
+- The signed release workflow was not run because the GitHub Actions signing-key secret has not been added.
 - The running local preview was not used to visually verify this branch.
 
 ## Handoff
