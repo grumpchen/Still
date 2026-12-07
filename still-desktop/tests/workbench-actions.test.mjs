@@ -90,3 +90,13 @@ test('built-in widget operations are strict, tagged actions',()=>{
  assert.throws(()=>reply([browser]));assert.deepEqual(reply([calendar]).workbenchActions,[calendar]);assert.deepEqual(reply([status]).workbenchActions,[status]);
  for(const action of [{...calendar,events:[{date:'2026-02-30',title:'Bad date',time:'',category:'study'}]},{...status,unknown:true},{operation:'widget.aiCommand.edit',widgetId:'command-1'}])assert.throws(()=>reply([action]));
 });
+
+test('file.createFolder and app.addInstalled use separately validated operation schemas',()=>{
+ const folder={operation:'file.createFolder',widgetId:'files-1',parentPath:'Course/Math',name:'Lecture Notes'};
+ assert.deepEqual(reply([folder]).workbenchActions,[folder]);
+ assert.deepEqual(reply([{...folder,parentPath:''}]).workbenchActions,[{...folder,parentPath:''}]);
+ for(const parentPath of ['../Course','C:/Course','/Course','Course//Math','Course/CON'])assert.throws(()=>reply([{...folder,parentPath}]));
+ for(const name of ['..','existing/child','name.','LPT1','a'.repeat(101)])assert.throws(()=>reply([{...folder,name}]));
+ assert.deepEqual(reply([{operation:'app.addInstalled',name:'Firefox'}]).workbenchActions,[{operation:'app.addInstalled',name:'Firefox'}]);
+ assert.throws(()=>reply([folder,{operation:'app.addInstalled',name:'Firefox'}]));
+});
