@@ -1,0 +1,12 @@
+{
+  "version": "0.237.3-preview.17",
+  "notes": "Workbench Preview 17",
+  "pub_date": "2026-12-07T08:14:48.4888407Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRbnVaL0hlNTdvb3o4VnJjQUN2Wk5uZTg1RGpyVUs1YU1HRzBaejExT0dqUlBESXEyRFV5Sms3RnltMFc1anFUalRDQWs5ZU5XeGZLdFByaFArL1lTaElKT0FDOXczZncwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjMxMjczCWZpbGU6Zm9ybcSBXzAuMjM3LjMtcHJldmlldy4xN194NjQtc2V0dXAuZXhlCXZlcnNpb246MC4yMzcuMy1wcmV2aWV3LjE3CnR5WnpWUnVHZEtMdlVFVVltd3V6OHlvZzB3dmZqWmVhVXA2K3pMcndVZXhZWFJDY2FXQlVCblZ4YzJRZkdKMVk0SWlMNjEwMWtmakZrNTM2K1RsMUN3PT0K",
+      "url": "https://github.com/grumpchen/Still/releases/download/v0.2372-workbench.17/still-installer-0.237.3-preview.17.exe"
+    }
+  }
+}
+
