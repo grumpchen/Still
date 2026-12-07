@@ -49,7 +49,7 @@ jobs:
         id: release-version
         shell: pwsh
         env:
-          RELEASE_TAG: \${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $tag = $env:GITHUB_REF_NAME
           if ($env:RELEASE_TAG) { $tag = $env:RELEASE_TAG }
@@ -65,15 +65,15 @@ jobs:
       - name: Build signed Windows installer and updater artifact
         working-directory: still-desktop
         env:
-          TAURI_SIGNING_PRIVATE_KEY: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: pnpm tauri build --bundles nsis
       - name: Prepare release assets and update manifest
         id: release-assets
         shell: pwsh
         env:
-          RELEASE_TAG: \${{ steps.release-version.outputs.tag }}
-          APP_VERSION: \${{ steps.release-version.outputs.version }}
+          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+          APP_VERSION: ${{ steps.release-version.outputs.version }}
         run: |
           $tag = $env:RELEASE_TAG
           $version = $env:APP_VERSION
@@ -119,26 +119,26 @@ jobs:
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ steps.release-version.outputs.tag }}
-          name: formā \${{ steps.release-version.outputs.tag }}
+          tag_name: ${{ steps.release-version.outputs.tag }}
+          name: formā ${{ steps.release-version.outputs.tag }}
           prerelease: true
           files: |
-            still-desktop/\${{ steps.release-assets.outputs.exe }}
-            still-desktop/\${{ steps.release-assets.outputs.installer }}
-            still-desktop/\${{ steps.release-assets.outputs.updater }}
+            still-desktop/${{ steps.release-assets.outputs.exe }}
+            still-desktop/${{ steps.release-assets.outputs.installer }}
+            still-desktop/${{ steps.release-assets.outputs.updater }}
             still-desktop/latest.json
           fail_on_unmatched_files: true
           overwrite_files: true
-          body_path: \${{ steps.release-assets.outputs.notes }}
+          body_path: ${{ steps.release-assets.outputs.notes }}
       - uses: actions/checkout@v4
         with:
           ref: updater-feed
           path: updater-feed
-          token: \${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the prerelease update feed
         shell: pwsh
         env:
-          PUBLISH_VERSION: \${{ steps.release-version.outputs.version }}
+          PUBLISH_VERSION: ${{ steps.release-version.outputs.version }}
         run: |
           Copy-Item 'still-desktop/latest.json' 'updater-feed/latest.json' -Force
           git -C updater-feed config user.name 'github-actions[bot]'
