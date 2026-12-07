@@ -22,8 +22,13 @@
 - `.github/workflows/windows-release.yml`
 
 ## Checks
-- Windows build workflow started on the feature branch; result pending.
-- Release workflow was reviewed but not run because it requires the GitHub Actions signing-key secret.
+- Hosted TypeScript check passed.
+- Hosted Rust regression tests passed (152 tests); both native geometry fixture checks passed.
+- Hosted Windows executable build passed with the updater plugin.
+- Existing frontend regression suite failed across unrelated Dashboard, sidebar, shortcut, Apps, and storage expectations.
+- Existing native UI smoke checks failed at console and AI/sidebar interactions.
+- Signed release workflow was not run because the GitHub Actions signing-key secret has not been added.
+- The running local preview was not used to visually verify this branch.
 
 ## Handoff
 - Existing portable EXE installs need one manual install of the first updater-enabled NSIS installer.
