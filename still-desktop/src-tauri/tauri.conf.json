@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "formā \u00b7 v0.2372",
+        "title": "formā · v0.2372",
         "url": "design-preview.html",
         "width": 1360,
         "height": 960,
@@ -31,10 +31,22 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "icon": [
       "icons/icon.ico",
       "icons/icon.png"
-    ]
+    ],
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEzRTg5RTdCQzc5RkI5MjcKUldRbnVaL0hlNTdvby8wQlJqczFyY3JMMldnWUVLcFV3MXJlWGFweG1BSUN0aG96SkFTTVlRUWwK",
+      "endpoints": [
+        "https://raw.githubusercontent.com/grumpchen/Still/updater-feed/latest.json"
+      ]
+    }
   }
 }

@@ -19,75 +19,130 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
         with:
           version: 11.24.0
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: still-desktop/pnpm-lock.yaml
-
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
-
       - name: Install frontend dependencies
         working-directory: still-desktop
         run: pnpm install --frozen-lockfile
-
       - name: TypeScript check
         working-directory: still-desktop
         run: pnpm check
-
       - name: Focused AI Command, Files, assistant, canvas, and workspace tests
         working-directory: still-desktop
         run: pnpm exec tsx --test --test-concurrency=1 tests/ai-command-widget.test.mjs tests/files-browse-layout.test.mjs tests/files-preview-lifecycle.test.mjs tests/assistant-sidebar.test.mjs tests/assistant.test.mjs tests/assistant-panel.test.mjs tests/assistant-tools.test.mjs tests/workbench-actions.test.mjs tests/workbench-operations.test.mjs tests/assistant-fill-layout.test.mjs tests/widget-type-addons.test.mjs tests/canvas-add-tool-menu.test.mjs tests/minimize.test.mjs tests/linked-widgets.test.mjs tests/workspace-layout.test.mjs tests/favorites-edit-mode.test.mjs tests/group-picker-new.test.mjs tests/app-panel.test.mjs tests/group-tray.test.mjs tests/external-url-permission.test.mjs
-
       - name: Rust tests
         working-directory: still-desktop/src-tauri
         run: >-
           cargo test --bin still-desktop --
           --skip app_panel::tests::real_window_fixture_tracks_bounds_clips_native_content_and_releases_without_closing
           --skip native_resize::tests::managed_resize_blocks_edge_hit_testing_but_allows_still_sizes_and_restores_on_release
-
-      - name: Build Windows executable
-        working-directory: still-desktop
-        run: pnpm tauri build --no-bundle
-
-      - name: Prepare release asset and checksum
-        id: release-asset
+      - name: Normalize preview version
+        id: release-version
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           $tag = $env:GITHUB_REF_NAME
           if ($env:RELEASE_TAG) { $tag = $env:RELEASE_TAG }
-          $version = $tag -replace '^v', ''
+          $match = [regex]::Match($tag, '^v0\.(?<minor>\d+)2-workbench\.(?<preview>\d+)$')
+          if (-not $match.Success) { throw "Unsupported prerelease tag format: $tag" }
+          $version = "0.$($match.Groups['minor'].Value).3-preview.$($match.Groups['preview'].Value)"
+          $configPath = 'still-desktop/src-tauri/tauri.conf.json'
+          $config = Get-Content $configPath -Raw | ConvertFrom-Json
+          $config.version = $version
+          $config | ConvertTo-Json -Depth 100 | Set-Content $configPath
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Build signed Windows installer and updater artifact
+        working-directory: still-desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: pnpm tauri build --bundles nsis
+      - name: Prepare release assets and update manifest
+        id: release-assets
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+          APP_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $version = $env:APP_VERSION
           $source = 'still-desktop/src-tauri/target/release/still-desktop.exe'
-          $name = "ver$version.exe"
+          $name = "ver$($tag.TrimStart('v')).exe"
           Copy-Item $source "still-desktop/$name"
           $hash = (Get-FileHash "still-desktop/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "name=$name" >> $env:GITHUB_OUTPUT
-          "sha256=$hash" >> $env:GITHUB_OUTPUT
-          $preview = $version -replace '^0\.2372-workbench\.', ''
+          $bundleDir = 'still-desktop/src-tauri/target/release/bundle/nsis'
+          $updater = Get-ChildItem $bundleDir -Filter '*.nsis.zip' | Select-Object -First 1
+          if (-not $updater) { throw "Tauri did not produce an NSIS updater archive in $bundleDir" }
+          $signaturePath = "$($updater.FullName).sig"
+          if (-not (Test-Path $signaturePath)) { throw "Missing updater signature: $signaturePath" }
+          $installer = Get-ChildItem $bundleDir -Filter '*.exe' | Select-Object -First 1
+          if (-not $installer) { throw "Tauri did not produce an NSIS installer in $bundleDir" }
+          $preview = [regex]::Match($tag, 'workbench\.(\d+)$').Groups[1].Value
           $notesPath = "docs/release-notes/workbench-preview-$preview.md"
           $notes = Get-Content $notesPath -Raw
           $notes = $notes -replace '(?m)\r?\nWindows x64 SHA-256:.*$', ''
-          $notes += "`r`nWindows x64 SHA-256: ``$hash```n"
+          $notes += [Environment]::NewLine + "Windows x64 SHA-256: $hash" + [Environment]::NewLine
           Set-Content $notesPath -Value $notes -NoNewline
+          $updaterName = "still-update-$version.nsis.zip"
+          Copy-Item $updater.FullName "still-desktop/$updaterName"
+          $installerName = "still-installer-$version.exe"
+          Copy-Item $installer.FullName "still-desktop/$installerName"
+          $escapedAsset = [uri]::EscapeDataString($updaterName)
+          $manifest = [ordered]@{
+            version = $version
+            notes = $notes
+            pub_date = (Get-Date).ToUniversalTime().ToString('o')
+            platforms = @{
+              'windows-x86_64' = @{
+                signature = (Get-Content $signaturePath -Raw).Trim()
+                url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$escapedAsset"
+              }
+            }
+          } | ConvertTo-Json -Depth 8
+          Set-Content 'still-desktop/latest.json' -Value $manifest -NoNewline -Encoding utf8
+          "exe=$name" >> $env:GITHUB_OUTPUT
+          "installer=$installerName" >> $env:GITHUB_OUTPUT
+          "updater=$updaterName" >> $env:GITHUB_OUTPUT
           "notes=$notesPath" >> $env:GITHUB_OUTPUT
-
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.release-asset.outputs.tag }}
-          name: formā ${{ steps.release-asset.outputs.tag }}
+          tag_name: ${{ steps.release-version.outputs.tag }}
+          name: formā ${{ steps.release-version.outputs.tag }}
           prerelease: true
-          files: still-desktop/${{ steps.release-asset.outputs.name }}
+          files: |
+            still-desktop/${{ steps.release-assets.outputs.exe }}
+            still-desktop/${{ steps.release-assets.outputs.installer }}
+            still-desktop/${{ steps.release-assets.outputs.updater }}
+            still-desktop/latest.json
           fail_on_unmatched_files: true
           overwrite_files: true
-          body_path: ${{ steps.release-asset.outputs.notes }}
+          body_path: ${{ steps.release-assets.outputs.notes }}
+      - uses: actions/checkout@v4
+        with:
+          ref: updater-feed
+          path: updater-feed
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the prerelease update feed
+        shell: pwsh
+        env:
+          PUBLISH_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          Copy-Item 'still-desktop/latest.json' 'updater-feed/latest.json' -Force
+          git -C updater-feed config user.name 'github-actions[bot]'
+          git -C updater-feed config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C updater-feed add latest.json
+          git -C updater-feed commit -m "chore(updater): publish $env:PUBLISH_VERSION"
+          git -C updater-feed push origin HEAD:updater-feed
