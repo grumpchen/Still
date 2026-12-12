@@ -1,0 +1,70 @@
+name: Summarize Preview 17 Windows test results
+on:
+  push:
+    branches: [agent/codex/windows-results]
+    paths: [.github/workflows/preview17-results.yml]
+permissions:
+  actions: read
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Extract only test names, counts and panic locations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import io, json, re, subprocess, time, zipfile
+
+          def api(endpoint):
+              return subprocess.run(["gh", "api", "repos/grumpchen/Still/actions/" + endpoint],
+                                    capture_output=True, timeout=60).stdout
+
+          for _ in range(60):
+              run = json.loads(api("runs/48906802087"))
+              assert run["head_sha"] == "feddc12288a00925b4830915d557eb00940e1fad"
+              if run["status"] == "completed":
+                  break
+              time.sleep(15)
+          else:
+              raise SystemExit("Windows build did not finish by the deadline.")
+
+          for _ in range(6):
+              content = api("jobs/150411729229/logs")
+              if b"Frontend regression tests" in content or b"cargo test" in content:
+                  break
+              archive = io.BytesIO(api("runs/48906802087/logs"))
+              if zipfile.is_zipfile(archive):
+                  with zipfile.ZipFile(archive) as z:
+                      content = b"\n".join(z.read(name) for name in z.namelist()
+                          if re.search(r"/\d+_(Frontend|Rust|Native).*\.txt$", name, re.I))
+                  if content:
+                      break
+              time.sleep(10)
+          else:
+              raise SystemExit("No archived test logs available.")
+
+          totals, rust, frontend, sites = [], [], [], []
+          for raw in content.decode("utf8", "replace").splitlines():
+              line = re.sub(r"\x1b\[[\d;]*m", "", raw)
+              line = re.sub(r"^\d{4}-\d\d-\d\dT\S+\s+", "", line).strip()
+              if re.match(r"^(?:ℹ |# )?(?:tests|pass|fail|skipped|cancelled|todo) \d+$", line):
+                  totals.append(line)
+              elif match := re.match(r"^test result: (?:ok|FAILED)\. \d+ passed; \d+ failed; \d+ ignored", line):
+                  totals.append(match[0])
+              elif match := re.match(r"^test ([\w:]+) \.\.\. FAILED", line):
+                  rust.append(match[1])
+              elif match := re.search(r"panicked at (?:.*?[\\/])?([\w-]+\.rs:\d+:\d+)", line):
+                  rust.append(match[1])
+              elif match := re.match(r"^test at .*?([\w-]+\.test\.mjs:\d+:\d+)", line):
+                  sites.append(match[1])
+              elif match := re.match(r"^(?:✖ |not ok \d+ - )(.{1,160})", line):
+                  frontend.append(re.sub(r" \([\d.]+ms\)$", "", match[1]))
+
+          for title, items in [("Counts", totals), ("Rust", rust), ("Locations", sites), ("Frontend", frontend)]:
+              message = " | ".join(dict.fromkeys(items)).replace("%", "%25")
+              print(f"::notice title={title}::{message[:16000] or 'No matches'}")
+          if not totals:
+              raise SystemExit("No test counts recognized.")
+          PY
