@@ -15,3 +15,8 @@
 
 ## Handoff
 - A missing audio endpoint or absent GitHub Actions credential skips only its corresponding operation. Manual creation is a control, not evidence of a model call.
+
+## Instrumented rerun
+- Emit scoped annotations for each result. Verify Flash IPC responses in live mode, use a clearly labeled synthetic provider only when unavailable, and check the application receipt and persisted widget identity after reload.
+- Verify missing-volume clarification and native dispatch. An unavailable endpoint must produce a visible error. With an endpoint, require actual writes and readback at 10 and 100 before restoration.
+- The test selectors, synthetic provider, and no-endpoint branch passed in a temporary Linux Chromium harness with simulated Tauri commands and updater. This does not count as native or live-model evidence.

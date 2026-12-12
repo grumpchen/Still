@@ -17,7 +17,7 @@ jobs:
       - name: Check live model availability
         env:
           AVAILABLE: ${{ secrets.DEEPSEEK_API_KEY != '' }}
-        run: Write-Host "DeepSeek configured on runner = $env:AVAILABLE"
+        run: Write-Host "::notice::DeepSeek configured on runner = $env:AVAILABLE"
       - uses: pnpm/action-setup@v4
         with:
           version: 11.24.0
